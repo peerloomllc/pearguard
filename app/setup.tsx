@@ -12,6 +12,7 @@ import { useRouter } from 'expo-router'
 import * as DocumentPicker from 'expo-document-picker'
 import * as FileSystem from 'expo-file-system/legacy'
 import NativeIcon from './NativeIcon'
+import { RolePicture } from '../src/rn-setup-pictures'
 import { validatePin, MAX_PIN_LENGTH } from '../src/pin-rules'
 import { colors, spacing, radius, typography, fontFamily } from '../src/rn-theme'
 
@@ -239,7 +240,10 @@ export default function SetupScreen () {
   return (
     <View style={styles.container}>
       <Text style={styles.title}>Welcome to PearGuard</Text>
-      <Text style={styles.subtitle}>How will you use this device?</Text>
+      <Text style={[styles.subtitle, styles.subtitleRole]}>Which phone is this?</Text>
+
+      <RolePicture />
+      <Text style={styles.roleLead}>You set the rules on your phone. Your child's phone follows them, even with no signal.</Text>
 
       {error && <Text style={styles.error}>{error}</Text>}
 
@@ -249,14 +253,14 @@ export default function SetupScreen () {
         <View style={styles.buttons}>
           <TouchableOpacity style={[styles.btn, styles.btnParent]} onPress={() => selectMode('parent')}>
             <NativeIcon name="Shield" size={36} color={colors.primary} />
-            <Text style={styles.btnTitle}>I'm a Parent</Text>
-            <Text style={styles.btnSub}>Monitor and manage your child's device</Text>
+            <Text style={styles.btnTitle}>This is my phone</Text>
+            <Text style={styles.btnSub}>I'm the parent. I set the rules.</Text>
           </TouchableOpacity>
 
           <TouchableOpacity style={[styles.btn, styles.btnChild]} onPress={() => selectMode('child')}>
             <NativeIcon name="User" size={36} color={colors.accent} />
-            <Text style={styles.btnTitle}>I'm a Child</Text>
-            <Text style={styles.btnSub}>This device will be monitored by a parent</Text>
+            <Text style={styles.btnTitle}>This is my child's phone</Text>
+            <Text style={styles.btnSub}>It follows the rules from my phone.</Text>
           </TouchableOpacity>
 
           <TouchableOpacity style={styles.restoreLink} onPress={restoreFromBackup}>
@@ -273,6 +277,8 @@ const styles = StyleSheet.create({
   container:   { flex: 1, backgroundColor: colors.surface.base, alignItems: 'center', justifyContent: 'center', padding: spacing.xxl },
   title:       { color: colors.text.primary, fontSize: 26, fontFamily: fontFamily.light, marginBottom: spacing.sm, textAlign: 'center' },
   subtitle:    { color: colors.text.secondary, fontSize: typography.subheading.fontSize, fontFamily: fontFamily.regular, marginBottom: spacing.xxxl - 8, textAlign: 'center' },
+  subtitleRole:{ marginBottom: spacing.xl },
+  roleLead:    { color: colors.text.secondary, fontSize: typography.body.fontSize, fontFamily: fontFamily.regular, lineHeight: 21, marginBottom: spacing.xl, textAlign: 'center' },
   error:       { color: colors.error, fontSize: typography.body.fontSize, fontFamily: fontFamily.regular, marginBottom: spacing.base, textAlign: 'center' },
   buttons:     { width: '100%', gap: spacing.base },
   btn:         { borderRadius: radius.xl, padding: spacing.xl, alignItems: 'center', gap: spacing.md - 2 },

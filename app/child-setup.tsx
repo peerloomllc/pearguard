@@ -11,7 +11,7 @@
 // No back button (gestureEnabled: false in _layout.tsx).
 
 import { useState, useEffect, useRef } from 'react'
-import { View, Text, TouchableOpacity, StyleSheet, Linking, NativeModules, ActivityIndicator, Share } from 'react-native'
+import { View, Text, TouchableOpacity, StyleSheet, Linking, NativeModules, ActivityIndicator, Share, ScrollView } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import ScannerModal from './QrScannerModal'
 import { SvgXml } from 'react-native-svg'
@@ -19,31 +19,11 @@ import { SvgXml } from 'react-native-svg'
 import QRCode from 'qrcode'
 import { getBareCaller } from './setup'
 import NativeIcon from './NativeIcon'
+import { BlockPicture, UsagePicture, SleepPicture } from '../src/rn-setup-pictures'
 import { colors, spacing, radius, typography, fontFamily } from '../src/rn-theme'
 
 type Permissions = { accessibility: boolean; usageStats: boolean; batteryOptimization: boolean; batteryOptAsked: boolean }
 
-function IconAccessibility() {
-  return (
-    <View style={styles.iconCircle}>
-      <NativeIcon name="GearSix" size={32} color={colors.primaryLight} />
-    </View>
-  )
-}
-function IconUsage() {
-  return (
-    <View style={styles.iconCircle}>
-      <NativeIcon name="ChartBar" size={32} color={colors.primaryLight} />
-    </View>
-  )
-}
-function IconBattery() {
-  return (
-    <View style={styles.iconCircle}>
-      <NativeIcon name="Battery" size={32} color={colors.primaryLight} />
-    </View>
-  )
-}
 function IconPair() {
   return (
     <View style={[styles.iconCircle, styles.iconCirclePair]}>
@@ -52,49 +32,81 @@ function IconPair() {
   )
 }
 
+// Picture cards: see src/rn-setup-pictures.tsx. Step 1's description is the
+// Accessibility disclosure Google Play asks for; keep its facts when rewording.
 const PERMISSION_STEPS = {
   1: {
-    Icon: IconAccessibility,
-    title: 'Enable Accessibility Service',
+    Picture: BlockPicture,
+    title: 'Close blocked apps',
+    lead: 'When your child opens an app you blocked, PearGuard closes it and shows a screen where they can ask you for more time.',
     description:
       'PearGuard uses the Accessibility Service to enforce parental control rules on this device. When a restricted app is opened, PearGuard detects it and closes it. PearGuard does not read screen content, does not log keystrokes and does not send any Accessibility data off this device. Only the list of allowed and blocked apps is synced peer-to-peer with the paired parent device.',
-    instructions: [
-      'Tap the button below',
-      'Find PearGuard in the list',
-      'Toggle it ON',
-      'Return to this app',
+    points: [
+      { icon: 'EyeSlash', text: 'Never reads the screen or what they type' },
+      { icon: 'LockSimple', text: 'Nothing it sees leaves this phone' },
     ],
+    hint: 'Android calls this "Accessibility". Find PearGuard in the list and turn it on, then come back.',
     buttonLabel: 'Open Accessibility Settings',
     settingsAction: 'android.settings.ACCESSIBILITY_SETTINGS',
   },
   2: {
-    Icon: IconUsage,
-    title: 'Grant Usage Access',
-    description:
-      'PearGuard needs Usage Access to track daily app time and enforce screen time limits set by your parent.',
-    instructions: [
-      'Tap the button below',
-      'Find PearGuard in the list',
-      'Toggle it ON',
-      'Return to this app',
+    Picture: UsagePicture,
+    title: 'Count time in each app',
+    lead: 'PearGuard adds up how long each app is open, so the daily limits you set end on time. You see the totals on your phone.',
+    description: '',
+    points: [
+      { icon: 'Clock', text: 'Only which app and for how long' },
+      { icon: 'EyeSlash', text: 'Not what they watch, read or send' },
     ],
+    hint: 'Android calls this "Usage access". Find PearGuard in the list and turn it on, then come back.',
     buttonLabel: 'Open Usage Access Settings',
     settingsAction: 'android.settings.USAGE_ACCESS_SETTINGS',
   },
   3: {
-    Icon: IconBattery,
-    title: 'Allow background running',
-    description:
-      'When this phone has been idle for a while (in your bag or at school), Android pauses background apps to save battery. PearGuard needs an exemption so it can stay connected to your parent and keep enforcement running. Without this, your parent may stop receiving updates after a few hours of screen-off time.',
-    instructions: [
-      'Tap the button below',
-      'Tap "Allow" on the dialog',
-      'You will return here automatically',
+    Picture: SleepPicture,
+    title: 'Keep working while it sleeps',
+    lead: 'When the phone sits in a bag at school, Android pauses apps to save battery. Allowing this keeps the rules working and your phone up to date.',
+    description: '',
+    points: [
+      { icon: 'Shield', text: 'Without it, your phone may stop getting updates after a few hours' },
     ],
+    hint: 'Tap the button, then tap Allow. You come back here by yourself.',
     buttonLabel: 'Allow Background Running',
     settingsAction: '',
   },
 } as const
+
+type StepConfig = typeof PERMISSION_STEPS[1 | 2 | 3]
+
+// The top of each permission step: progress, picture, title and what it is for.
+function StepHead ({ step, total, config }: { step: number; total: number; config: StepConfig }) {
+  return (
+    <>
+      <View style={styles.progressHead}>
+        <Text style={styles.progressText}>Setting up your child's phone</Text>
+        <Text style={styles.progressText}>{step} of {total}</Text>
+      </View>
+      <View style={styles.progressBar}>
+        {Array.from({ length: total }, (_, i) => (
+          <View key={i} style={[styles.progressSeg, i < step && styles.progressSegDone]} />
+        ))}
+      </View>
+      <Text style={styles.title}>{config.title}</Text>
+      <config.Picture />
+      <Text style={styles.lead}>{config.lead}</Text>
+      {config.description ? <Text style={styles.description}>{config.description}</Text> : null}
+      <View style={styles.points}>
+        {config.points.map((p) => (
+          <View key={p.text} style={styles.point}>
+            <NativeIcon name={p.icon} size={20} color={colors.primaryLight} />
+            <Text style={styles.pointText}>{p.text}</Text>
+          </View>
+        ))}
+      </View>
+      <Text style={styles.hint}>{config.hint}</Text>
+    </>
+  )
+}
 
 export default function ChildSetupScreen() {
   const router = useRouter()
@@ -273,22 +285,8 @@ export default function ChildSetupScreen() {
   if (step === 3) {
     const config = PERMISSION_STEPS[3]
     return (
-      <View style={styles.container}>
-        <Text style={styles.stepLabel}>Step 3 of {totalSteps}</Text>
-
-        <config.Icon />
-
-        <Text style={styles.title}>{config.title}</Text>
-        <Text style={styles.description}>{config.description}</Text>
-
-        <View style={styles.instructions}>
-          <Text style={styles.instructionsLabel}>HOW TO ENABLE</Text>
-          {config.instructions.map((line, i) => (
-            <Text key={i} style={styles.instructionLine}>
-              {i + 1}. {line}
-            </Text>
-          ))}
-        </View>
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.container}>
+        <StepHead step={3} total={totalSteps} config={config} />
 
         <TouchableOpacity style={styles.button} onPress={requestBatteryOpt} activeOpacity={0.8}>
           <Text style={styles.buttonText}>{config.buttonLabel} →</Text>
@@ -304,7 +302,7 @@ export default function ChildSetupScreen() {
             <Text style={styles.waitingText}>Waiting for permission…</Text>
           </View>
         ) : null}
-      </View>
+      </ScrollView>
     )
   }
 
@@ -396,8 +394,7 @@ export default function ChildSetupScreen() {
   const config = PERMISSION_STEPS[step as 1 | 2]
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.stepLabel}>Step {step} of {totalSteps}</Text>
+    <ScrollView style={styles.scroll} contentContainerStyle={styles.container}>
 
       {isBypassRecovery && step === 1 && (
         <View style={styles.notifyBanner}>
@@ -405,19 +402,7 @@ export default function ChildSetupScreen() {
         </View>
       )}
 
-      <config.Icon />
-
-      <Text style={styles.title}>{config.title}</Text>
-      <Text style={styles.description}>{config.description}</Text>
-
-      <View style={styles.instructions}>
-        <Text style={styles.instructionsLabel}>HOW TO ENABLE</Text>
-        {config.instructions.map((line, i) => (
-          <Text key={i} style={styles.instructionLine}>
-            {i + 1}. {line}
-          </Text>
-        ))}
-      </View>
+      <StepHead step={step} total={totalSteps} config={config} />
 
       <TouchableOpacity style={styles.button} onPress={openSettings} activeOpacity={0.8}>
         <Text style={styles.buttonText}>{config.buttonLabel} →</Text>
@@ -431,20 +416,28 @@ export default function ChildSetupScreen() {
       ) : (
         <Text style={styles.waitingText}>Tap the button above to open Settings</Text>
       )}
-    </View>
+    </ScrollView>
   )
 }
 
 const styles = StyleSheet.create({
-  container:        { flex: 1, backgroundColor: colors.surface.base, alignItems: 'center', justifyContent: 'center', padding: spacing.xxl },
+  scroll:           { flex: 1, backgroundColor: colors.surface.base },
+  container:        { flexGrow: 1, backgroundColor: colors.surface.base, alignItems: 'center', justifyContent: 'center', padding: spacing.xxl },
+  progressHead:     { flexDirection: 'row', justifyContent: 'space-between', width: '100%', marginBottom: spacing.sm },
+  progressText:     { color: colors.text.secondary, fontSize: 12, fontFamily: fontFamily.regular },
+  progressBar:      { flexDirection: 'row', gap: 6, width: '100%', marginBottom: spacing.xl },
+  progressSeg:      { flex: 1, height: 6, borderRadius: 3, backgroundColor: colors.border },
+  progressSegDone:  { backgroundColor: colors.primary },
+  lead:             { color: colors.text.primary, fontSize: 15, fontFamily: fontFamily.regular, textAlign: 'center', lineHeight: 22, marginBottom: spacing.base },
+  points:           { backgroundColor: colors.surface.card, borderRadius: radius.lg, paddingVertical: spacing.md, paddingHorizontal: spacing.base, gap: spacing.sm, width: '100%', marginBottom: spacing.base },
+  point:            { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  pointText:        { color: colors.text.primary, fontSize: typography.body.fontSize, fontFamily: fontFamily.regular, flex: 1 },
+  hint:             { color: colors.text.secondary, fontSize: 13, fontFamily: fontFamily.regular, textAlign: 'center', marginBottom: spacing.base },
   stepLabel:        { color: colors.text.muted, fontSize: 13, fontFamily: fontFamily.semibold, marginBottom: spacing.xl, textTransform: 'uppercase', letterSpacing: 1 },
   iconCircle:       { width: 72, height: 72, borderRadius: 36, backgroundColor: colors.surface.tintedGreen, borderWidth: 2, borderColor: colors.primary, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.lg },
   iconCirclePair:   { backgroundColor: colors.surface.tintedBlue, borderColor: colors.accent },
   title:            { color: colors.text.primary, fontSize: typography.heading.fontSize, fontFamily: fontFamily.light, textAlign: 'center', marginBottom: spacing.md },
-  description:      { color: colors.text.secondary, fontSize: typography.body.fontSize, fontFamily: fontFamily.regular, textAlign: 'center', lineHeight: 22, marginBottom: spacing.xl },
-  instructions:     { backgroundColor: colors.surface.card, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, padding: spacing.base, width: '100%', marginBottom: spacing.xxl },
-  instructionsLabel:{ color: colors.text.muted, fontSize: 11, fontFamily: fontFamily.semibold, letterSpacing: 0.5, marginBottom: spacing.md - 2 },
-  instructionLine:  { color: colors.text.secondary, fontSize: typography.body.fontSize, fontFamily: fontFamily.regular, lineHeight: 26 },
+  description:      { color: colors.text.secondary, fontSize: 13, fontFamily: fontFamily.regular, textAlign: 'center', lineHeight: 19, marginBottom: spacing.base },
   button:           { backgroundColor: colors.surface.tintedGreen, borderWidth: 1, borderColor: colors.primary, borderRadius: radius.lg, paddingVertical: 14, paddingHorizontal: spacing.lg, width: '100%', alignItems: 'center', marginBottom: spacing.base },
   buttonText:       { color: colors.primary, fontSize: 15, fontFamily: fontFamily.semibold },
   skipButton:       { backgroundColor: 'transparent', borderRadius: radius.lg, paddingVertical: 12, paddingHorizontal: spacing.lg, width: '100%', alignItems: 'center', marginBottom: spacing.base },

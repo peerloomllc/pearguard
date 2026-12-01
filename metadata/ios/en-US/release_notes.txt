@@ -1,10 +1,9 @@
-PearGuard v1.0.28
+## What's Changed
 
-Bug Fixes
-  - App blocking and screen time work again on Ubuntu 26.04 and other Linux PCs running the newest versions of GNOME (49, 50 and 51). Before, remaining time never counted down there and the child was wrongly told to log out
-  - If a future version of GNOME ever stops PearGuard's blocking from working, the child now sees an honest message that PearGuard needs an update, instead of being told to log out
+Improvements
+    - Setting up PearGuard is easier to follow. The first screen asks "Which phone is this?" and shows a picture for each choice: "This is my phone" or "This is my child's phone"
+    - Each step of setting up a child's phone now has a short animated picture that shows what the permission does, a progress bar and plain explanations in place of the old numbered list. On small screens the steps scroll so nothing gets cut off
+    - The pictures hold still if your phone is set to reduce motion
 
-Privacy
-  - Scanning a QR code no longer uses Google's scanning library. Codes are read inside the app, and nothing about your scans goes to Google
-  - PearGuard asks for fewer permissions. Contacts and storage access are gone
-
+  Bug Fixes
+    - When setting up a child's phone, the name screen now asks "What's your child's name?" instead of "What's your name?"

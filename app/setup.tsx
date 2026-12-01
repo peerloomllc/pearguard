@@ -128,16 +128,19 @@ export default function SetupScreen () {
   }
 
   if (step === 'name') {
+    // The parent usually sets up the child's phone too, so ask for the child's
+    // name there. The name is what the other phone shows for this one.
+    const forChild = selectedMode === 'child'
     return (
       <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.surface.base }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
           <View style={styles.container}>
-            <View style={[styles.iconCircle, styles.iconCircleGreen]}>
-              <NativeIcon name="User" size={32} color={colors.primaryLight} />
+            <View style={[styles.iconCircle, forChild ? styles.iconCircleBlue : styles.iconCircleGreen]}>
+              <NativeIcon name="User" size={32} color={forChild ? colors.accent : colors.primaryLight} />
             </View>
-            <Text style={styles.title}>What's your name?</Text>
+            <Text style={styles.title}>{forChild ? "What's your child's name?" : "What's your name?"}</Text>
             <Text style={styles.subtitle}>
-              This name is shown to the other device when you pair.
+              {forChild ? 'Your phone shows this name for this phone.' : "Your child's phone shows this name for you."}
             </Text>
 
             {error && <Text style={styles.error}>{error}</Text>}
@@ -146,12 +149,12 @@ export default function SetupScreen () {
               <ActivityIndicator color={colors.primary} size="large" />
             ) : (
               <View style={styles.form}>
-                <Text style={styles.label}>Your name</Text>
+                <Text style={styles.label}>{forChild ? "Child's name" : 'Your name'}</Text>
                 <TextInput
                   style={styles.input}
                   value={name}
                   onChangeText={(v) => { setName(v); setError(null) }}
-                  placeholder="Your name"
+                  placeholder={forChild ? 'Their name' : 'Your name'}
                   placeholderTextColor={colors.text.muted}
                   maxLength={30}
                   autoFocus
@@ -284,6 +287,7 @@ const styles = StyleSheet.create({
   btn:         { borderRadius: radius.xl, padding: spacing.xl, alignItems: 'center', gap: spacing.md - 2 },
   iconCircle:  { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.base },
   iconCircleGreen: { backgroundColor: colors.surface.tintedGreen, borderWidth: 2, borderColor: colors.primary },
+  iconCircleBlue:  { backgroundColor: colors.surface.tintedBlue, borderWidth: 2, borderColor: colors.accent },
   btnParent:   { backgroundColor: colors.surface.tintedGreen, borderWidth: 1, borderColor: colors.primary },
   btnChild:    { backgroundColor: colors.surface.tintedBlue, borderWidth: 1, borderColor: colors.accent },
   btnTitle:    { color: colors.text.primary, fontSize: 18, fontFamily: fontFamily.semibold },

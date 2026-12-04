@@ -26,7 +26,7 @@ const { generateKeypair, sign, verify } = require('./identity')
 const { log, setLogEnabled } = require('./log')
 const { getAppIcon, deleteAppIcons, migrateIconsOut, createDispatch, lapseUndeliveredGrants, withPolicyLock, stripAppIcons, shouldAcceptRelayedPolicy, recordPolicyAck, handleAppDecision, handlePolicyUpdate, handleTimeExtend, handleTimeExtendGeneral, replayActiveGrants, bonusSecondsForToday, handleIncomingAppInstalled, handleIncomingAppUninstalled, handleIncomingAppsSync, handleIncomingTimeRequest, handleRequestResolved, queueMessage, flushMessageQueue, mergeSessions, groupSessionsByLocalDate, pruneStaleKeys, dailyTotalsSignature, getExclusions, applyExclusionsToReport, resolveAppName, applyPolicyNamesToReport, isBlockClearedByFreshInvite } = require('./bare-dispatch')
 const { describeBypassReason } = require('./bypass-reasons')
-const { RELAY_PUBLIC_KEY, RELAY_PREF_KEY, relayEnabledFromPref, relayThroughFor } = require('./relay')
+const { RELAY_PUBLIC_KEY, RELAY_PREF_KEY, relayEnabledFromPref, relayThroughFor, relayingDht, lastDirectFailure, relayDialCount } = require('./relay')
 const { signMessage, verifyMessage } = require('./message')
 const { createLineDecoder } = require('./line-decoder')
 
@@ -49,6 +49,9 @@ let _dispatchCtx = null   // Captured ctx object so storage rebuild can swap db 
 // the pref on init and updated in place by pref:set, so a toggle applies to the very
 // next connect attempt without restarting the swarm.
 let _relayEnabled = true
+// False until the stored pref has been read. The dht wrapper in joinTopic relays
+// nothing before then, so an opt-out is never bypassed during startup.
+let _relayPrefLoaded = false
 
 // Peers map: hex(publicKey) → { publicKey: Buffer, displayName: string, conn: object }
 const peers = new Map()
@@ -171,6 +174,7 @@ async function init (dataDir, attempt = 0) {
   // dial already honours it.
   const storedRelayPref = await db.get('pref:' + RELAY_PREF_KEY).catch(() => null)
   _relayEnabled = relayEnabledFromPref(storedRelayPref ? storedRelayPref.value : undefined)
+  _relayPrefLoaded = true
 
   // Build dispatch with live context
   // `swarm` is built lazily by the first joinTopic, which runs after this object
@@ -493,6 +497,12 @@ async function joinTopic (topicInput) {
         relayKey: RELAY_PUBLIC_KEY,
       }),
     })
+    // Hyperswarm alone only relays a peer after three punch error codes, and keeps
+    // dialling direct after every other failure (see relayingDht in src/relay.js).
+    // Wrapping the dht makes any failed direct dial switch that peer to the relay.
+    // The server Hyperswarm already created on the real dht is unaffected, which is
+    // fine: only outbound dials pick a relay.
+    swarm.dht = relayingDht(swarm.dht, { useRelay: () => _relayPrefLoaded && _relayEnabled })
     swarm.on('connection', onPeerConnection)
   }
   const topicBuf = typeof topicInput === 'string'
@@ -525,6 +535,11 @@ function relayStatus () {
     relaying: stats
       ? { attempts: stats.attempts || 0, successes: stats.successes || 0, aborts: stats.aborts || 0 }
       : null,
+    // Dials this device sent through the relay. The `relaying` counters above only
+    // climb on the side that accepted, so the dialling device reads 0 there.
+    relayDials: relayDialCount(),
+    // The newest direct dial that failed before opening, as { code, at }, or null.
+    lastDirectFailure: lastDirectFailure(),
   }
 }
 

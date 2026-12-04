@@ -70,3 +70,110 @@ describe('relayThroughFor - the opt-out wins', () => {
     expect(relayThroughFor({ force: true, randomized: true, useRelay: true, relayKey: null })).toBeNull()
   })
 })
+
+// The dht wrapper (relayingDht). Hyperswarm only relays a peer after three punch
+// error codes; every other failed direct dial left it dialling direct forever, so a
+// parent and child on mobile data never connected. PearList hit this twice in the
+// field (its PRs #216 and #272); this is the same rule.
+describe('relayingDht', () => {
+  const EventEmitter = require('events')
+  const b4a = require('b4a')
+  const { relayingDht, lastDirectFailure, relayDialCount, _reset } = require('../src/relay')
+  const PEER = b4a.alloc(32, 7)
+
+  function fakeDht () {
+    const calls = []
+    const dht = Object.assign(new EventEmitter(), {
+      randomized: false,
+      other () { return 'kept' },
+      connect (key, opts) { const s = new EventEmitter(); calls.push({ opts, s }); return s },
+    })
+    return { dht, calls }
+  }
+  const fail = (code) => Object.assign(new Error('x'), code ? { code } : {})
+
+  beforeEach(() => _reset())
+  afterAll(() => _reset())
+
+  test('nothing relays before the toggle is read, then direct first and relay after a failed dial', () => {
+    let state = { loaded: false, on: true }
+    const { dht, calls } = fakeDht()
+    const w = relayingDht(dht, { useRelay: () => state.loaded && state.on })
+    w.connect(PEER, {})
+    calls[0].s.emit('error', fail('HOLEPUNCH_ABORTED'))
+    w.connect(PEER, {})
+    expect(calls[1].opts).toEqual({})
+    state = { loaded: true, on: true }
+    w.connect(PEER, { keyPair: 'kp' })
+    expect(calls[2].opts).toEqual({ keyPair: 'kp', relayThrough: RELAY_PUBLIC_KEY })
+    w.connect(b4a.alloc(32, 1), {})
+    expect(calls[3].opts).toEqual({})
+    state = { loaded: true, on: false }
+    w.connect(PEER, {})
+    expect(calls[4].opts).toEqual({})
+    expect(w.other()).toBe('kept')
+  })
+
+  test('with no toggle getter it never relays', () => {
+    const { dht, calls } = fakeDht()
+    const w = relayingDht(dht)
+    w.connect(PEER, {})
+    calls[0].s.emit('error', fail('CANNOT_HOLEPUNCH'))
+    w.connect(PEER, {})
+    expect(calls[1].opts).toEqual({})
+  })
+
+  test.each(['HOLEPUNCH_PROBE_TIMEOUT', 'CANNOT_HOLEPUNCH', 'REMOTE_NOT_HOLEPUNCHING', 'REMOTE_ABORTED', 'REQUEST_TIMEOUT', 'HANDSHAKE_UNFINISHED', undefined])(
+    'a direct dial that fails with %s switches that peer to the relay', (code) => {
+      const { dht, calls } = fakeDht()
+      const w = relayingDht(dht, { useRelay: () => true })
+      w.connect(PEER, {})
+      calls[0].s.emit('error', fail(code))
+      expect(lastDirectFailure().code).toBe(code || 'UNKNOWN')
+      expect(typeof lastDirectFailure().at).toBe('number')
+      w.connect(PEER, {})
+      expect(calls[1].opts).toEqual({ relayThrough: RELAY_PUBLIC_KEY })
+      expect(relayDialCount()).toBe(1)
+    })
+
+  test.each(['PEER_NOT_FOUND', 'PEER_CONNECTION_FAILED', 'SUSPENDED', 'NODE_DESTROYED', 'DUPLICATE_CONNECTION', 'SERVER_INCOMPATIBLE', 'SERVER_ERROR', 'KEYPAIR_ALREADY_USED', 'ALREADY_LISTENING'])(
+    '%s says nothing about the path and does not switch', (code) => {
+      const { dht, calls } = fakeDht()
+      const w = relayingDht(dht, { useRelay: () => true })
+      w.connect(PEER, {})
+      calls[0].s.emit('error', fail(code))
+      w.connect(PEER, {})
+      expect(calls[1].opts).toEqual({})
+      expect(lastDirectFailure()).toBeNull()
+    })
+
+  test('a dial that opened and later dropped does not switch', () => {
+    const { dht, calls } = fakeDht()
+    const w = relayingDht(dht, { useRelay: () => true })
+    w.connect(PEER, {})
+    calls[0].s.emit('open')
+    calls[0].s.emit('error', fail('ETIMEDOUT'))
+    w.connect(PEER, {})
+    expect(calls[1].opts).toEqual({})
+    expect(lastDirectFailure()).toBeNull()
+  })
+
+  test('a network change sends every peer direct first again', () => {
+    const { dht, calls } = fakeDht()
+    const w = relayingDht(dht, { useRelay: () => true })
+    w.connect(PEER, {})
+    calls[0].s.emit('error', fail('HOLEPUNCH_PROBE_TIMEOUT'))
+    dht.emit('network-change')
+    w.connect(PEER, {})
+    expect(calls[1].opts).toEqual({})
+  })
+
+  test('a failed relayed dial does not count as a direct failure', () => {
+    const { dht, calls } = fakeDht()
+    const w = relayingDht(dht, { useRelay: () => true })
+    w.connect(PEER, { relayThrough: KEY })
+    calls[0].s.emit('error', fail('CANNOT_HOLEPUNCH'))
+    expect(lastDirectFailure()).toBeNull()
+    expect(relayDialCount()).toBe(1)
+  })
+})

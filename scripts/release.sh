@@ -674,11 +674,14 @@ echo "==> Native project: android/ is checked in, no prebuild needed."
 # ---------------------------------------------------------------------------
 # 3. Build signed release APK (and AAB if publishing to Google Play)
 # ---------------------------------------------------------------------------
-# Stop any warm Gradle daemons first. A daemon that started under a different
-# JDK (e.g. the system-default JDK 25 from a prior `./gradlew` invocation)
-# forwards its JVM to bundletool, which silently fails the signReleaseBundle
-# task with "A failure occurred while executing BundleToolRunnable". Killing
-# the daemon forces a fresh JVM on the pinned JDK we just exported above.
+# The release build runs with --no-daemon: a fresh Gradle JVM on the pinned JDK
+# exported above. A warm daemon that started under a different JDK (e.g. the
+# system-default JDK 25 from a prior `./gradlew` invocation) forwards its JVM to
+# bundletool, which silently fails the signReleaseBundle task with "A failure
+# occurred while executing BundleToolRunnable". This used to run `./gradlew
+# --stop` instead, which stops every daemon of that Gradle version, including
+# another app's release build in progress (PearList's died while PearPetal's
+# ran, 2026-12-04).
 # The desktop artifacts share nothing with the Android build: different
 # toolchain, different directories, and nothing between here and Phase B writes
 # anything electron-builder packages. So start them now and let them run while
@@ -733,10 +736,6 @@ if [ -n "$DESKTOP_BUILD_TARGETS" ]; then
   DESKTOP_BUILD_PID=$!
 fi
 
-echo "==> Stopping any warm Gradle daemons (so the next build picks up JAVA_HOME)..."
-(
-  cd android && ./gradlew --stop > /dev/null 2>&1 || true
-)
 
 # Both artifacts in ONE Gradle invocation. As two invocations, the whole
 # configuration phase, the JS bundle and the resource processing were done
@@ -751,7 +750,7 @@ else
 fi
 (
   export KEYSTORE_FILE KEY_ALIAS KEYSTORE_PASSWORD KEY_PASSWORD APP_VERSION APP_VERSION_CODE
-  cd android && ./gradlew "${GRADLE_TASKS[@]}" -q
+  cd android && ./gradlew --no-daemon "${GRADLE_TASKS[@]}" -q
 )
 
 # ---------------------------------------------------------------------------

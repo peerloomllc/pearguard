@@ -1,9 +1,5 @@
-## What's Changed
+PearGuard - What's New
 
-Improvements
-    - Setting up PearGuard is easier to follow. The first screen asks "Which phone is this?" and shows a picture for each choice: "This is my phone" or "This is my child's phone"
-    - Each step of setting up a child's phone now has a short animated picture that shows what the permission does, a progress bar and plain explanations in place of the old numbered list. On small screens the steps scroll so nothing gets cut off
-    - The pictures hold still if your phone is set to reduce motion
-
-  Bug Fixes
-    - When setting up a child's phone, the name screen now asks "What's your child's name?" instead of "What's your name?"
+Bug Fixes
+  - A parent's phone and a child's phone on mobile data can now connect to each other. Before, some networks left them stuck trying to reach each other and they never linked up
+  - Tapping an invite link while PearGuard is already open no longer reloads the app partway through, so joining a child or co-parent finishes properly

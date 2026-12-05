@@ -28,6 +28,7 @@ import { describeBypassReason } from '../src/bypass-reasons'
 // Bounded seq-keyed buffer of recent Bare→WebView events, replayed on every
 // WebView (re)load so a reloaded context catches up on events it missed.
 import { ReplayBuffer } from '../src/webview-replay'
+import { isInviteLink } from '../src/shell/systemLink'
 // Diagnostic log for the intermittent background-return WebView freeze.
 
 const isAndroid = Platform.OS === 'android'
@@ -143,10 +144,10 @@ let _heartbeatTimer: ReturnType<typeof setInterval> | null = null
 
 // Notification deep links (alerts, child-requests) are now intercepted by
 // MainActivity.interceptNotificationDeepLink() and stored in SharedPreferences.
-// Only invite join links still arrive via Linking (they use a separate Expo Router route).
-// A join link opened while the app is running reaches us twice: once via the OS
-// Linking 'url' event, and once via join.tsx re-emitting 'pearguardLink'. Dedup by
-// invite token within a short window so acceptInvite runs only once.
+// Only invite links (join, coparent) still arrive via Linking. They can also
+// arrive via join.tsx or coparent.tsx re-emitting 'pearguardLink' on a cold
+// start. Dedup by invite token within a short window so the same link never
+// runs acceptInvite twice.
 let _lastInviteToken: string | null = null
 let _lastInviteAt = 0
 function handleInviteUrl (url: string) {
@@ -163,8 +164,13 @@ function handleInviteUrl (url: string) {
   else _pendingInviteUrl = url  // worklet not ready (cold start) — sent from the ready handler
 }
 
+// Warm links only: app/+native-intent.tsx stops expo-router from navigating
+// to join.tsx or coparent.tsx while the app runs (that remount reloads the
+// WebView), so this listener is the only thing that sees them. It takes every
+// link kind in app.json's intent filters, coparent included, and hands them to
+// acceptInvite the same way coparent.tsx does.
 Linking.addEventListener('url', ({ url }) => {
-  if (url && url.startsWith('pear://pearguard/join')) {
+  if (isInviteLink(url)) {
     console.log('[RN] invite URL (module-level Linking):', url)
     handleInviteUrl(url)
   }

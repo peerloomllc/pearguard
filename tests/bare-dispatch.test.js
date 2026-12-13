@@ -7,7 +7,7 @@
 global.BareKit = { IPC: { write: jest.fn(), on: jest.fn() } }
 
 // We require the dispatch logic indirectly by extracting it.
-const { createDispatch, lapseUndeliveredGrants, pruneRuleArchives, leaveLockoutForFailCount, leaveLockRemainingMs, dateStrInZone, childZoneOffset, withPolicyLock, stripAppIcons, shouldAcceptRelayedPolicy, replayActiveGrants, settleDeliveredGrant, recordPolicyAck, isLockActive, appsSignature, verifyParentPin, advanceScheduledLeave, isRequestUnanswered, expireUnansweredRequests, handleRequestResolved, handleAppDecision, handlePolicyUpdate, handleTimeExtend, handleTimeExtendGeneral, handleIncomingAppInstalled, handleIncomingAppsSync, handleIncomingTimeRequest, appendPinUseLog, getPinUseLog, queueMessage, flushMessageQueue, dailyTotalsSignature, resolveAppName, applyPolicyNamesToReport, isBlockClearedByFreshInvite, groupSessionsByLocalDate, pruneStaleKeys } = require('../src/bare-dispatch')
+const { createDispatch, lapseUndeliveredGrants, pruneRuleArchives, leaveLockoutForFailCount, leaveLockRemainingMs, dateStrInZone, childZoneOffset, withPolicyLock, stripAppIcons, shouldAcceptRelayedPolicy, replayActiveGrants, replayPendingLeaveCancel, shouldAcceptLeaveScheduled, handleChildLeaveCancel, settleDeliveredGrant, recordPolicyAck, isLockActive, appsSignature, verifyParentPin, advanceScheduledLeave, isRequestUnanswered, expireUnansweredRequests, handleRequestResolved, handleAppDecision, handlePolicyUpdate, handleTimeExtend, handleTimeExtendGeneral, handleIncomingAppInstalled, handleIncomingAppsSync, handleIncomingTimeRequest, appendPinUseLog, getPinUseLog, queueMessage, flushMessageQueue, dailyTotalsSignature, resolveAppName, applyPolicyNamesToReport, isBlockClearedByFreshInvite, groupSessionsByLocalDate, pruneStaleKeys } = require('../src/bare-dispatch')
 const sodium = require('sodium-native')
 
 describe('bare dispatch', () => {
@@ -5006,5 +5006,71 @@ describe('app icons live under icon: keys on the parent (proposal 2026-10-08)', 
     await dispatch('child:unpair', { childPublicKey: 'kid' })
     expect(stored['icon:kid:com.a']).toBeUndefined()
     expect(stored['icon:kid2:com.a']).toBe('X')
+  })
+})
+
+describe('offline leave-cancel replay (proposal 2026-12-12)', () => {
+  function makeKvDb(initial = {}) {
+    const map = { ...initial }
+    return {
+      map,
+      get: jest.fn(async (k) => (k in map ? { value: map[k] } : null)),
+      put: jest.fn(async (k, v) => { map[k] = v }),
+      del: jest.fn(async (k) => { delete map[k] }),
+    }
+  }
+
+  test('child:cancelLeave persists leaveCancelPending even when child is offline', async () => {
+    const db = makeKvDb({
+      'peers:kid': { publicKey: 'kid', noiseKey: 'n1' },
+      'leavePending:kid': { effectiveAt: Date.now() + 3600000 },
+    })
+    const sendToPeer = jest.fn(() => { throw new Error('peer not connected') })
+    const send = jest.fn()
+    const dispatch = createDispatch({ db, send, sendToPeer, getMode: () => 'parent' })
+
+    const res = await dispatch('child:cancelLeave', { childPublicKey: 'kid' })
+    expect(res).toEqual({ ok: true })
+    expect(db.map['leavePending:kid']).toBeUndefined()
+    expect(db.map['leaveCancelPending:kid']).toBeDefined()
+    expect(typeof db.map['leaveCancelPending:kid'].cancelledAt).toBe('number')
+    expect(send).toHaveBeenCalledWith({ type: 'event', event: 'child:leaveCancelled', data: { childPublicKey: 'kid' } })
+  })
+
+  test('replayPendingLeaveCancel sends leave:cancel and clears leaveCancelPending', async () => {
+    const db = makeKvDb({ 'leaveCancelPending:kid': { cancelledAt: 1000 } })
+    const sendToPeer = jest.fn()
+
+    expect(await replayPendingLeaveCancel(db, 'kid', sendToPeer, 'noise-2')).toBe(true)
+    expect(sendToPeer).toHaveBeenCalledWith('noise-2', { type: 'leave:cancel', payload: {} })
+    expect(db.map['leaveCancelPending:kid']).toBeUndefined()
+    // Second call is a no-op
+    expect(await replayPendingLeaveCancel(db, 'kid', sendToPeer, 'noise-2')).toBe(false)
+  })
+
+  test('shouldAcceptLeaveScheduled rejects stale replay and accepts a newer leave', async () => {
+    const db = makeKvDb({ 'leaveCancelPending:kid': { cancelledAt: 5000 } })
+
+    expect(await shouldAcceptLeaveScheduled(db, 'kid', 4000)).toBe(false)
+    expect(db.map['leaveCancelPending:kid']).toEqual({ cancelledAt: 5000 })
+
+    expect(await shouldAcceptLeaveScheduled(db, 'kid', 5000)).toBe(false)
+    expect(db.map['leaveCancelPending:kid']).toEqual({ cancelledAt: 5000 })
+
+    expect(await shouldAcceptLeaveScheduled(db, 'kid', 6000)).toBe(true)
+    expect(db.map['leaveCancelPending:kid']).toBeUndefined()
+  })
+
+  test('handleChildLeaveCancel deletes leaveScheduled and skips duplicate UI event when already cleared', async () => {
+    const db = makeKvDb({ leaveScheduled: { requestedAt: 1000, effectiveAt: 2000 } })
+    const send = jest.fn()
+
+    expect(await handleChildLeaveCancel(db, send)).toBe(true)
+    expect(db.map.leaveScheduled).toBeUndefined()
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(send).toHaveBeenCalledWith({ type: 'event', event: 'leave:cancelled', data: { by: 'parent' } })
+
+    expect(await handleChildLeaveCancel(db, send)).toBe(false)
+    expect(send).toHaveBeenCalledTimes(1)
   })
 })

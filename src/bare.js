@@ -932,7 +932,7 @@ async function _handlePeerMessage (msg, conn, remoteKeyHex) {
       break
     }
     case 'app:decision':
-      await handleAppDecision(msg.payload, db, send, sendToAllParents)
+      await handleAppDecision(msg.payload, db, send, sendToAllParents, msg.from, sendToPeer)
       break
     case 'request:resolved':
       log('[bare] received request:resolved from', msg.from?.slice(0, 8), 'id:', msg.payload?.requestId?.slice(0, 20), 'status:', msg.payload?.status)

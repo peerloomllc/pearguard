@@ -243,6 +243,7 @@ export default forwardRef(function Dashboard(_props, ref) {
   if (selectedChild) {
     return (
       <ChildDetail
+        key={selectedChild.publicKey}
         child={selectedChild}
         initialTab={selectedTab}
         onBack={() => { setSelectedChild(null); setSelectedTab(null); loadChildren(); }}
@@ -339,7 +340,7 @@ export default forwardRef(function Dashboard(_props, ref) {
         onClose={() => { setLockTarget(null); setLockMessage(''); setLockMinutes(null); }}
         title={`Lock ${lockTarget?.displayName}'s device?`}
         footer={<>
-          <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); setLockTarget(null); setLockMessage(''); }} style={{ flex: 1 }}>Cancel</Button>
+          <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); setLockTarget(null); setLockMessage(''); setLockMinutes(null); }} style={{ flex: 1 }}>Cancel</Button>
           <Button variant="danger" icon="LockSimple" onClick={() => { window.callBare('haptic:tap'); confirmLock(); }} style={{ flex: 1 }}>Lock</Button>
         </>}
       >

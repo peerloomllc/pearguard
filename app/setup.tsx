@@ -260,11 +260,13 @@ export default function SetupScreen () {
             <Text style={styles.btnSub}>I'm the parent. I set the rules.</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity style={[styles.btn, styles.btnChild]} onPress={() => selectMode('child')}>
-            <NativeIcon name="User" size={36} color={colors.accent} />
-            <Text style={styles.btnTitle}>This is my child's phone</Text>
-            <Text style={styles.btnSub}>It follows the rules from my phone.</Text>
-          </TouchableOpacity>
+          {Platform.OS === 'android' && (
+            <TouchableOpacity style={[styles.btn, styles.btnChild]} onPress={() => selectMode('child')}>
+              <NativeIcon name="User" size={36} color={colors.accent} />
+              <Text style={styles.btnTitle}>This is my child's phone</Text>
+              <Text style={styles.btnSub}>It follows the rules from my phone.</Text>
+            </TouchableOpacity>
+          )}
 
           <TouchableOpacity style={styles.restoreLink} onPress={restoreFromBackup}>
             <NativeIcon name="DownloadSimple" size={16} color={colors.text.secondary} />

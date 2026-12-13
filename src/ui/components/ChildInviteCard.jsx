@@ -9,17 +9,23 @@ export default function ChildInviteCard({ onConnected, onDismiss }) {
   const [invite, setInvite] = useState(null);
   const [error, setError] = useState(null);
   const canvasRef = useRef(null);
+  const onConnectedRef = useRef(onConnected);
+  onConnectedRef.current = onConnected;
 
   useEffect(() => {
+    let active = true;
     window.callBare('child-invite:generate')
-      .then(setInvite)
-      .catch(() => setError('Failed to generate invite. Please try again.'));
+      .then((res) => { if (active) setInvite(res); })
+      .catch(() => { if (active) setError('Failed to generate invite. Please try again.'); });
 
     const unsub = window.onBareEvent('peer:paired', (data) => {
-      onConnected(data);
+      onConnectedRef.current?.(data);
     });
-    return unsub;
-  }, [onConnected]);
+    return () => {
+      active = false;
+      unsub();
+    };
+  }, []);
 
   useEffect(() => {
     if (invite?.inviteLink && canvasRef.current) {

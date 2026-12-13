@@ -57,6 +57,12 @@ export default function Profile({ mode }) {
   }, [mode])
 
   useEffect(() => {
+    if (leaveLockedFor <= 0) return
+    const timer = setTimeout(() => setLeaveLockedFor(0), leaveLockedFor)
+    return () => clearTimeout(timer)
+  }, [leaveLockedFor])
+
+  useEffect(() => {
     window.callBare('identity:getName')
       .then(({ displayName, avatar: av }) => {
         const n = displayName || ''

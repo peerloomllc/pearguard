@@ -11,7 +11,7 @@
 // No back button (gestureEnabled: false in _layout.tsx).
 
 import { useState, useEffect, useRef } from 'react'
-import { View, Text, TouchableOpacity, StyleSheet, Linking, NativeModules, ActivityIndicator, Share, ScrollView } from 'react-native'
+import { View, Text, TouchableOpacity, StyleSheet, Linking, NativeModules, ActivityIndicator, Share, ScrollView, BackHandler } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import ScannerModal from './QrScannerModal'
 import { SvgXml } from 'react-native-svg'
@@ -163,7 +163,13 @@ export default function ChildSetupScreen() {
     return () => clearInterval(timerId)
   }, [step, router])
 
-  useEffect(() => () => { if (pairPollRef.current) clearInterval(pairPollRef.current) }, [])
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => true)
+    return () => {
+      sub.remove()
+      if (pairPollRef.current) clearInterval(pairPollRef.current)
+    }
+  }, [])
 
   // Leave the wizard once the bare worklet reports a paired parent.
   function waitForParent(callBare: (method: string, args: any) => Promise<any>) {
@@ -359,6 +365,16 @@ export default function ChildSetupScreen() {
             <ActivityIndicator size="large" color={colors.accent} />
             <Text style={styles.connectingText}>Connecting to parent...</Text>
             <Text style={styles.connectingSubText}>This may take up to 30 seconds.</Text>
+            <TouchableOpacity
+              style={styles.skipButton}
+              onPress={() => {
+                if (pairPollRef.current) { clearInterval(pairPollRef.current); pairPollRef.current = null }
+                setPairState('idle')
+              }}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.skipButtonText}>Cancel</Text>
+            </TouchableOpacity>
           </View>
         ) : (
           <>
@@ -386,6 +402,10 @@ export default function ChildSetupScreen() {
           visible={showScanner}
           onScanned={handleScanned}
           onCancel={() => setShowScanner(false)}
+          onPermissionDenied={() => {
+            setShowScanner(false)
+            setPairError('Camera permission denied. Enable it in Settings or show a code for your parent to scan.')
+          }}
         />
       </View>
     )

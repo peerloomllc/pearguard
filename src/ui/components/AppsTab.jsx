@@ -264,7 +264,7 @@ const STATUS_CATEGORIES = [
   { key: 'blocked', label: 'Blocked',           color: '#ea4335' },
 ];
 
-function StatusSection({ category, entries, childPublicKey, onUpdate, onDecide, onBatchDecide, overrideMap, collapsed, onToggle, animatingItems, batchAnimationStyle }) {
+function StatusSection({ category, entries, childPublicKey, onUpdate, onDecide, onBatchDecide, categories, overrideMap, collapsed, onToggle, animatingItems, batchAnimationStyle }) {
   const { colors, spacing, radius } = useTheme();
   const batchAction = category.key === 'allowed' ? 'deny' : category.key === 'blocked' ? 'approve' : null;
   const isPending = category.key === 'pending';
@@ -339,6 +339,7 @@ function StatusSection({ category, entries, childPublicKey, onUpdate, onDecide, 
               appData={data}
               onUpdate={onUpdate}
               onDecide={onDecide}
+              categoryLimitSeconds={categories && categories[data.category || 'Other'] && categories[data.category || 'Other'].dailyLimitSeconds}
               override={overrideMap[pkg]}
               animationStyle={animatingItems?.[pkg]}
             />
@@ -512,16 +513,32 @@ export default function AppsTab({ childPublicKey }) {
   const [animatingSection, setAnimatingSection] = useState(null);
   const [confirmDialog, setConfirmDialog] = useState(null); // { kind, categoryName, message, action }
   const timersRef = useRef([]);
+  const policyRef = useRef(policy);
+  policyRef.current = policy;
+  const policyReqIdRef = useRef(0);
+  const overridesReqIdRef = useRef(0);
 
   const loadPolicy = useCallback(() => {
+    const reqId = ++policyReqIdRef.current;
     window.callBare('policy:get', { childPublicKey })
-      .then((p) => { setPolicy(p); setLoading(false); })
-      .catch(() => setLoading(false));
+      .then((p) => {
+        if (reqId !== policyReqIdRef.current) return;
+        setPolicy(p);
+        setLoading(false);
+      })
+      .catch(() => {
+        if (reqId !== policyReqIdRef.current) return;
+        setLoading(false);
+      });
   }, [childPublicKey]);
 
   const loadOverrides = useCallback(() => {
+    const reqId = ++overridesReqIdRef.current;
     window.callBare('overrides:list', { childPublicKey })
-      .then(({ overrides }) => setOverrides(overrides || []))
+      .then(({ overrides }) => {
+        if (reqId !== overridesReqIdRef.current) return;
+        setOverrides(overrides || []);
+      })
       .catch(() => {});
   }, [childPublicKey]);
 
@@ -563,12 +580,14 @@ export default function AppsTab({ childPublicKey }) {
       // Animate: exit, then update, then enter
       setAnimatingItems(prev => ({ ...prev, [packageName]: { animation: 'pgFadeSlideOut 300ms ease forwards' } }));
       scheduleTimer(() => {
-        setPolicy(prev => {
-          const newApps = { ...prev.apps, [packageName]: newAppData };
-          const updated = { ...prev, apps: newApps };
-          window.callBare('policy:update', { childPublicKey, policy: updated });
-          return updated;
-        });
+        const current = policyRef.current;
+        if (current) {
+          const newApps = { ...current.apps, [packageName]: newAppData };
+          const updated = { ...current, apps: newApps };
+          policyRef.current = updated;
+          setPolicy(updated);
+          window.callBare('policy:update', { childPublicKey, policy: updated }).catch(() => {});
+        }
         setAnimatingItems(prev => ({ ...prev, [packageName]: { animation: 'pgFadeSlideIn 300ms ease forwards' } }));
         scheduleTimer(() => {
           setAnimatingItems(prev => {
@@ -645,11 +664,12 @@ export default function AppsTab({ childPublicKey }) {
   }
 
   function persistPolicy(updater) {
-    setPolicy(prev => {
-      const next = updater(prev);
-      window.callBare('policy:update', { childPublicKey, policy: next });
-      return next;
-    });
+    const current = policyRef.current;
+    if (!current) return;
+    const next = updater(current);
+    policyRef.current = next;
+    setPolicy(next);
+    window.callBare('policy:update', { childPublicKey, policy: next }).catch(() => {});
   }
 
   function handleCategoryLimit(categoryName, seconds) {
@@ -859,6 +879,7 @@ export default function AppsTab({ childPublicKey }) {
               onUpdate={handleUpdate}
               onDecide={handleDecide}
               onBatchDecide={handleBatchDecide}
+              categories={policy.categories}
               overrideMap={overrideMap}
               collapsed={q ? false : (collapsed[cat.key] ?? true)}
               onToggle={() => toggleSection(cat.key)}

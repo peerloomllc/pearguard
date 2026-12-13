@@ -13,20 +13,26 @@ export default function JoinRoute () {
   const router = useRouter()
 
   useEffect(() => {
+    let emitTimer: ReturnType<typeof setTimeout> | null = null
     const t = params.t
     if (t) {
-      const decoded = decodeURIComponent(t)
+      let decoded = t
+      try { decoded = decodeURIComponent(t) } catch {}
       const inviteUrl = `pear://pearguard/join?t=${decoded}`
       console.log('[join] forwarding invite:', inviteUrl)
       // Delay slightly to ensure the main screen worklet is ready
-      setTimeout(() => {
+      emitTimer = setTimeout(() => {
         DeviceEventEmitter.emit('pearguardLink', inviteUrl)
       }, 1500)
     } else {
       console.warn('[join] no invite param found in URL')
     }
 
-    setTimeout(() => router.replace('/'), 2000)
+    const navTimer = setTimeout(() => router.replace('/'), 2000)
+    return () => {
+      if (emitTimer) clearTimeout(emitTimer)
+      clearTimeout(navTimer)
+    }
   }, [])
 
   return (

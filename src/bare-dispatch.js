@@ -780,7 +780,7 @@ function createDispatch (ctx) {
             : profile.avatar.mime ? 'mime:' + profile.avatar.mime + ';' + (profile.avatar.base64 || profile.avatar.thumb64 || '')
             : profile.avatar.thumb64 || null)
           : null
-        const helloMsg = { type: 'hello', payload: { publicKey: myIdentityHex, displayName: name.trim(), avatarThumb } }
+        const helloMsg = { type: 'hello', payload: { publicKey: myIdentityHex, displayName: name.trim(), avatarThumb, mode: ctx.getMode ? ctx.getMode() : ctx.mode } }
         for (const [noiseKey] of ctx.peers) {
           try { ctx.sendToPeer(noiseKey, helloMsg) } catch (_e) {}
         }
@@ -807,7 +807,7 @@ function createDispatch (ctx) {
             : avatar.mime ? 'mime:' + avatar.mime + ';' + (avatar.base64 || avatar.thumb64 || '')
             : avatar.thumb64 || null)
           : null
-        const helloPayload = { publicKey: myIdHex, displayName: profile.displayName || '', avatarThumb: thumb }
+        const helloPayload = { publicKey: myIdHex, displayName: profile.displayName || '', avatarThumb: thumb, mode: ctx.getMode ? ctx.getMode() : ctx.mode }
         const helloUpdate = { type: 'hello', payload: helloPayload }
         for (const [noiseKey] of ctx.peers) {
           try { ctx.sendToPeer(noiseKey, helloUpdate) } catch (_e) {}
@@ -1331,8 +1331,8 @@ function createDispatch (ctx) {
         for await (const { value } of ctx.db.createReadStream({ gt: 'peers:', lt: 'peers:~' })) {
           if (value && value.displayName) { parentName = value.displayName; break }
         }
-        const identRaw = await ctx.db.get('identity')
-        if (identRaw && identRaw.value && identRaw.value.name) childName = identRaw.value.name
+        const profileRaw = await ctx.db.get('profile').catch(() => null)
+        if (profileRaw && profileRaw.value && profileRaw.value.displayName) childName = profileRaw.value.displayName
 
         // Screen-time budget context for the "ask for more time" button (#179).
         // The button is pointless with no cap, and asking twice is just noise.
@@ -2260,6 +2260,7 @@ function createDispatch (ctx) {
           policy.pauseUntil = until
           policy.locked = false
           policy.lockMessage = ''
+          delete policy.lockUntil
         } else {
           delete policy.pauseUntil
         }
@@ -2632,11 +2633,16 @@ function createDispatch (ctx) {
     }
   }
 
+  const CHILD_POLICY_WRITE_METHODS = new Set(['apps:sync', 'app:installed', 'app:uninstalled'])
+
   return async function dispatch (method, args) {
     const childKey = POLICY_WRITE_METHODS.has(method) && args && typeof args === 'object'
       ? (args.childPublicKey || args.targetChildPubKey)
       : null
     if (childKey) return withPolicyLock(childKey, () => dispatchInner(method, args))
+    if (CHILD_POLICY_WRITE_METHODS.has(method)) {
+      return withPolicyLock('__child_policy__', () => dispatchInner(method, args))
+    }
     return dispatchInner(method, args)
   }
 }
@@ -2650,6 +2656,10 @@ function createDispatch (ctx) {
  * @param {function} send — bare→RN IPC send function
  */
 async function handleAppDecision (payload, db, send, sendToAllParents) {
+  return withPolicyLock('__child_policy__', () => handleAppDecisionUnlocked(payload, db, send, sendToAllParents))
+}
+
+async function handleAppDecisionUnlocked (payload, db, send, sendToAllParents) {
   const { packageName, decision } = payload
   if (!packageName || !['allowed', 'blocked'].includes(decision)) {
     console.warn('[bare] app:decision: malformed payload')
@@ -2712,6 +2722,10 @@ function stableStringify (value) {
 }
 
 async function handlePolicyUpdate (payload, db, send, sendToAllParents, senderKey, replyToSender) {
+  return withPolicyLock('__child_policy__', () => handlePolicyUpdateUnlocked(payload, db, send, sendToAllParents, senderKey, replyToSender))
+}
+
+async function handlePolicyUpdateUnlocked (payload, db, send, sendToAllParents, senderKey, replyToSender) {
   if (typeof payload.version !== 'number' || !payload.childPublicKey) {
     console.warn('[bare] policy:update ignored: invalid payload (missing version or childPublicKey)')
     return

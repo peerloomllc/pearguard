@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useTheme } from '../theme.js';
 import Icon from '../icons.js';
@@ -377,6 +377,11 @@ function ScheduleSection({ policy, setPolicy, childPublicKey, footerEl, colors, 
 
   function handleDeleteRule(index) {
     const schedules = policy.schedules.filter((_, i) => i !== index);
+    if (editingIndex === index) {
+      handleCancelEdit();
+    } else if (editingIndex !== null && index < editingIndex) {
+      setEditingIndex(editingIndex - 1);
+    }
     saveSchedules(schedules);
   }
 
@@ -781,11 +786,20 @@ export default function RulesTab({ childPublicKey }) {
   const [footerEl, setFooterEl] = useState(null);
   const [presetOpen, setPresetOpen] = useState(false);
   const footerRef = useCallback((node) => setFooterEl(node), []);
+  const reqIdRef = useRef(0);
 
   const loadPolicy = useCallback(() => {
+    const reqId = ++reqIdRef.current;
     window.callBare('policy:get', { childPublicKey })
-      .then((p) => { setPolicy(p); setLoading(false); })
-      .catch(() => setLoading(false));
+      .then((p) => {
+        if (reqId !== reqIdRef.current) return;
+        setPolicy(p);
+        setLoading(false);
+      })
+      .catch(() => {
+        if (reqId !== reqIdRef.current) return;
+        setLoading(false);
+      });
   }, [childPublicKey]);
 
   useEffect(() => { loadPolicy(); }, [loadPolicy]);
@@ -801,6 +815,14 @@ export default function RulesTab({ childPublicKey }) {
     return (
       <div style={{ padding: `${spacing.base}px`, ...typography.body, color: colors.text.secondary }}>
         Loading rules...
+      </div>
+    );
+  }
+
+  if (!policy) {
+    return (
+      <div style={{ padding: `${spacing.base}px`, ...typography.body, color: colors.text.secondary }}>
+        Could not load rules.
       </div>
     );
   }

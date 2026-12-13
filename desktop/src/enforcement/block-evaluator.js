@@ -320,10 +320,14 @@ function getAppWindowBlockReason(appPolicy, now) {
   const end = parseHM(w.end)
   if (start == null || end == null) return null
 
-  const dayMatches = w.days.includes(dayOfWeek)
-  const inWindow = dayMatches && (start <= end
-    ? nowMinutes >= start && nowMinutes < end
-    : nowMinutes >= start || nowMinutes < end)
+  let inWindow
+  if (start <= end) {
+    inWindow = w.days.includes(dayOfWeek) && nowMinutes >= start && nowMinutes < end
+  } else {
+    const yesterday = (dayOfWeek + 6) % 7
+    inWindow = (w.days.includes(dayOfWeek) && nowMinutes >= start) ||
+      (w.days.includes(yesterday) && nowMinutes < end)
+  }
 
   if (w.mode === 'block') {
     return inWindow ? 'Blocked from ' + fmt12(w.start) + ' to ' + fmt12(w.end) + '.' : null

@@ -292,7 +292,7 @@ function ScreenTimeSection({ hasLimit, pending, exemptAppNames, screenTime, onSu
   )
 }
 
-export default function ChildHome({ openDetail }) {
+export default function ChildHome({ openDetail, openRequestsSeq = 0 }) {
   const { colors, typography, spacing, radius } = useTheme()
   const [homeData, setHomeData] = useState(null)
   const [detail, setDetail] = useState(null) // 'blocked' | 'pending' | 'requests' | null
@@ -330,6 +330,11 @@ export default function ChildHome({ openDetail }) {
       clearInterval(timer)
     }
   }, [loadHomeData])
+
+  // Open requests sheet when ChildApp receives a navigate:child:requests event
+  useEffect(() => {
+    if (openRequestsSeq > 0) setDetail('requests')
+  }, [openRequestsSeq])
 
   // Allow parent (ChildApp) to open a detail modal via prop/event
   useEffect(() => {

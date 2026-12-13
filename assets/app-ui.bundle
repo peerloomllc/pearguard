@@ -15227,14 +15227,28 @@
     const [hidden, setHidden] = (0, import_react5.useState)([]);
     const [showHidden, setShowHidden] = (0, import_react5.useState)(false);
     const localDate = useLocalDate();
+    const reportReqIdRef = (0, import_react5.useRef)(0);
+    const hiddenReqIdRef = (0, import_react5.useRef)(0);
     const refreshHidden = (0, import_react5.useCallback)(() => {
-      window.callBare("usage:getExclusions", { childPublicKey }).then((list) => setHidden(Array.isArray(list) ? list : [])).catch(() => setHidden([]));
+      const reqId = ++hiddenReqIdRef.current;
+      window.callBare("usage:getExclusions", { childPublicKey }).then((list) => {
+        if (reqId !== hiddenReqIdRef.current) return;
+        setHidden(Array.isArray(list) ? list : []);
+      }).catch(() => {
+        if (reqId !== hiddenReqIdRef.current) return;
+        setHidden([]);
+      });
     }, [childPublicKey]);
     (0, import_react5.useEffect)(() => {
+      const reqId = ++reportReqIdRef.current;
       window.callBare("usage:getLatest", { childPublicKey }).then((data) => {
+        if (reqId !== reportReqIdRef.current) return;
         setReport(data);
         setLoading(false);
-      }).catch(() => setLoading(false));
+      }).catch(() => {
+        if (reqId !== reportReqIdRef.current) return;
+        setLoading(false);
+      });
       refreshHidden();
       const unsub = window.onBareEvent("usage:report", (data) => {
         if (data && data.childPublicKey === childPublicKey && data.apps) {
@@ -15760,7 +15774,7 @@
     { key: "allowed", label: "Allowed", color: "#34a853" },
     { key: "blocked", label: "Blocked", color: "#ea4335" }
   ];
-  function StatusSection({ category, entries, childPublicKey, onUpdate, onDecide, onBatchDecide, overrideMap, collapsed, onToggle, animatingItems, batchAnimationStyle }) {
+  function StatusSection({ category, entries, childPublicKey, onUpdate, onDecide, onBatchDecide, categories, overrideMap, collapsed, onToggle, animatingItems, batchAnimationStyle }) {
     const { colors, spacing: spacing2, radius: radius2 } = useTheme();
     const batchAction = category.key === "allowed" ? "deny" : category.key === "blocked" ? "approve" : null;
     const isPending = category.key === "pending";
@@ -15846,6 +15860,7 @@
             appData: data,
             onUpdate,
             onDecide,
+            categoryLimitSeconds: categories && categories[data.category || "Other"] && categories[data.category || "Other"].dailyLimitSeconds,
             override: overrideMap[pkg],
             animationStyle: animatingItems?.[pkg]
           },
@@ -16050,14 +16065,27 @@
     const [animatingSection, setAnimatingSection] = (0, import_react7.useState)(null);
     const [confirmDialog, setConfirmDialog] = (0, import_react7.useState)(null);
     const timersRef = (0, import_react7.useRef)([]);
+    const policyRef = (0, import_react7.useRef)(policy);
+    policyRef.current = policy;
+    const policyReqIdRef = (0, import_react7.useRef)(0);
+    const overridesReqIdRef = (0, import_react7.useRef)(0);
     const loadPolicy = (0, import_react7.useCallback)(() => {
+      const reqId = ++policyReqIdRef.current;
       window.callBare("policy:get", { childPublicKey }).then((p) => {
+        if (reqId !== policyReqIdRef.current) return;
         setPolicy(p);
         setLoading(false);
-      }).catch(() => setLoading(false));
+      }).catch(() => {
+        if (reqId !== policyReqIdRef.current) return;
+        setLoading(false);
+      });
     }, [childPublicKey]);
     const loadOverrides = (0, import_react7.useCallback)(() => {
-      window.callBare("overrides:list", { childPublicKey }).then(({ overrides: overrides2 }) => setOverrides(overrides2 || [])).catch(() => {
+      const reqId = ++overridesReqIdRef.current;
+      window.callBare("overrides:list", { childPublicKey }).then(({ overrides: overrides2 }) => {
+        if (reqId !== overridesReqIdRef.current) return;
+        setOverrides(overrides2 || []);
+      }).catch(() => {
       });
     }, [childPublicKey]);
     (0, import_react7.useEffect)(() => {
@@ -16107,12 +16135,15 @@
       if (statusChanged && viewMode === "status") {
         setAnimatingItems((prev) => ({ ...prev, [packageName]: { animation: "pgFadeSlideOut 300ms ease forwards" } }));
         scheduleTimer(() => {
-          setPolicy((prev) => {
-            const newApps = { ...prev.apps, [packageName]: newAppData };
-            const updated = { ...prev, apps: newApps };
-            window.callBare("policy:update", { childPublicKey, policy: updated });
-            return updated;
-          });
+          const current = policyRef.current;
+          if (current) {
+            const newApps = { ...current.apps, [packageName]: newAppData };
+            const updated = { ...current, apps: newApps };
+            policyRef.current = updated;
+            setPolicy(updated);
+            window.callBare("policy:update", { childPublicKey, policy: updated }).catch(() => {
+            });
+          }
           setAnimatingItems((prev) => ({ ...prev, [packageName]: { animation: "pgFadeSlideIn 300ms ease forwards" } }));
           scheduleTimer(() => {
             setAnimatingItems((prev) => {
@@ -16183,10 +16214,12 @@
       }
     }
     function persistPolicy(updater) {
-      setPolicy((prev) => {
-        const next = updater(prev);
-        window.callBare("policy:update", { childPublicKey, policy: next });
-        return next;
+      const current = policyRef.current;
+      if (!current) return;
+      const next = updater(current);
+      policyRef.current = next;
+      setPolicy(next);
+      window.callBare("policy:update", { childPublicKey, policy: next }).catch(() => {
       });
     }
     function handleCategoryLimit(categoryName, seconds) {
@@ -16392,6 +16425,7 @@
             onUpdate: handleUpdate,
             onDecide: handleDecide,
             onBatchDecide: handleBatchDecide,
+            categories: policy.categories,
             overrideMap,
             collapsed: q ? false : collapsed[cat.key] ?? true,
             onToggle: () => toggleSection(cat.key),
@@ -16745,11 +16779,17 @@
     const [allAlerts, setAllAlerts] = (0, import_react8.useState)([]);
     const [loading, setLoading] = (0, import_react8.useState)(true);
     const [clearing, setClearing] = (0, import_react8.useState)(false);
+    const reqIdRef = (0, import_react8.useRef)(0);
     function reload() {
+      const reqId = ++reqIdRef.current;
       window.callBare("alerts:list", { childPublicKey }).then((list) => {
+        if (reqId !== reqIdRef.current) return;
         setAllAlerts(list || []);
         setLoading(false);
-      }).catch(() => setLoading(false));
+      }).catch(() => {
+        if (reqId !== reqIdRef.current) return;
+        setLoading(false);
+      });
     }
     (0, import_react8.useEffect)(() => {
       reload();
@@ -17324,6 +17364,11 @@
     }
     function handleDeleteRule(index) {
       const schedules2 = policy.schedules.filter((_, i) => i !== index);
+      if (editingIndex === index) {
+        handleCancelEdit();
+      } else if (editingIndex !== null && index < editingIndex) {
+        setEditingIndex(editingIndex - 1);
+      }
       saveSchedules(schedules2);
     }
     function handleEditRule(index) {
@@ -17624,11 +17669,17 @@
     const [footerEl, setFooterEl] = (0, import_react10.useState)(null);
     const [presetOpen, setPresetOpen] = (0, import_react10.useState)(false);
     const footerRef = (0, import_react10.useCallback)((node) => setFooterEl(node), []);
+    const reqIdRef = (0, import_react10.useRef)(0);
     const loadPolicy = (0, import_react10.useCallback)(() => {
+      const reqId = ++reqIdRef.current;
       window.callBare("policy:get", { childPublicKey }).then((p) => {
+        if (reqId !== reqIdRef.current) return;
         setPolicy(p);
         setLoading(false);
-      }).catch(() => setLoading(false));
+      }).catch(() => {
+        if (reqId !== reqIdRef.current) return;
+        setLoading(false);
+      });
     }, [childPublicKey]);
     (0, import_react10.useEffect)(() => {
       loadPolicy();
@@ -17641,6 +17692,9 @@
     }, [childPublicKey, loadPolicy]);
     if (loading) {
       return /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { style: { padding: `${spacing2.base}px`, ...typography2.body, color: colors.text.secondary }, children: "Loading rules..." });
+    }
+    if (!policy) {
+      return /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { style: { padding: `${spacing2.base}px`, ...typography2.body, color: colors.text.secondary }, children: "Could not load rules." });
     }
     const sectionProps = { policy, setPolicy, childPublicKey, footerEl, colors, typography: typography2, spacing: spacing2, radius: radius2 };
     return /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { style: { display: "flex", flexDirection: "column", height: "100%" }, children: [
@@ -18162,14 +18216,19 @@
     const [sessions, setSessions] = (0, import_react13.useState)([]);
     const [loading, setLoading] = (0, import_react13.useState)(true);
     const [fadeDir, setFadeDir] = (0, import_react13.useState)(null);
+    const reqIdRef = (0, import_react13.useRef)(0);
+    const navTimerRef = (0, import_react13.useRef)(null);
     const today = localDateStr2();
     const minDate = dateOffset(today, -29);
     const fetchSessions = (0, import_react13.useCallback)((d) => {
+      const reqId = ++reqIdRef.current;
       setLoading(true);
       window.callBare("usage:getSessions", { childPublicKey, date: d }).then((data) => {
+        if (reqId !== reqIdRef.current) return;
         setSessions(filterSessions(data));
         setLoading(false);
       }).catch(() => {
+        if (reqId !== reqIdRef.current) return;
         setSessions([]);
         setLoading(false);
       });
@@ -18177,11 +18236,16 @@
     (0, import_react13.useEffect)(() => {
       fetchSessions(date);
     }, [date, fetchSessions]);
+    (0, import_react13.useEffect)(() => () => {
+      if (navTimerRef.current) clearTimeout(navTimerRef.current);
+    }, []);
     function navigate(dir) {
       const next = dateOffset(date, dir);
       if (next > today || next < minDate) return;
+      if (navTimerRef.current) clearTimeout(navTimerRef.current);
       setFadeDir(dir);
-      setTimeout(() => {
+      navTimerRef.current = setTimeout(() => {
+        navTimerRef.current = null;
         setDate(next);
         setFadeDir(null);
       }, 150);
@@ -18244,18 +18308,24 @@
     const [prevSummaries, setPrevSummaries] = (0, import_react13.useState)([]);
     const [loading, setLoading] = (0, import_react13.useState)(true);
     const [animated, setAnimated] = (0, import_react13.useState)(false);
+    const reqIdRef = (0, import_react13.useRef)(0);
     const fetchTrends = (0, import_react13.useCallback)(() => {
+      const reqId = ++reqIdRef.current;
       Promise.all([
         window.callBare("usage:getDailySummaries", { childPublicKey, days: period }),
         window.callBare("usage:getDailySummaries", { childPublicKey, days: period * 2 })
       ]).then(([current, extended]) => {
+        if (reqId !== reqIdRef.current) return;
         setSummaries((current || []).reverse());
         setPrevSummaries((extended || []).slice(period).reverse());
         setLoading(false);
         requestAnimationFrame(() => {
-          requestAnimationFrame(() => setAnimated(true));
+          requestAnimationFrame(() => {
+            if (reqId === reqIdRef.current) setAnimated(true);
+          });
         });
       }).catch(() => {
+        if (reqId !== reqIdRef.current) return;
         setSummaries([]);
         setPrevSummaries([]);
         setLoading(false);
@@ -18387,14 +18457,24 @@
     const [loading, setLoading] = (0, import_react13.useState)(true);
     const [expanded, setExpanded] = (0, import_react13.useState)(null);
     const [sparkData, setSparkData] = (0, import_react13.useState)({});
+    const reqIdRef = (0, import_react13.useRef)(0);
+    const sparkChildRef = (0, import_react13.useRef)(childPublicKey);
     const today = localDateStr2();
     const minDate = dateOffset(today, -29);
     (0, import_react13.useEffect)(() => {
+      sparkChildRef.current = childPublicKey;
+      setSparkData({});
+      setExpanded(null);
+    }, [childPublicKey]);
+    (0, import_react13.useEffect)(() => {
+      const reqId = ++reqIdRef.current;
       setLoading(true);
       window.callBare("usage:getSessions", { childPublicKey, date }).then((data) => {
+        if (reqId !== reqIdRef.current) return;
         setSessions(filterSessions(data));
         setLoading(false);
       }).catch(() => {
+        if (reqId !== reqIdRef.current) return;
         setSessions([]);
         setLoading(false);
       });
@@ -18415,7 +18495,11 @@
       }
       setExpanded(pkg);
       if (!sparkData[pkg]) {
-        window.callBare("usage:getDailySummaries", { childPublicKey, days: 7, packageName: pkg }).then((data) => setSparkData((prev) => ({ ...prev, [pkg]: (data || []).reverse() }))).catch(() => {
+        const targetChild = childPublicKey;
+        window.callBare("usage:getDailySummaries", { childPublicKey: targetChild, days: 7, packageName: pkg }).then((data) => {
+          if (sparkChildRef.current !== targetChild) return;
+          setSparkData((prev) => ({ ...prev, [pkg]: (data || []).reverse() }));
+        }).catch(() => {
         });
       }
     }
@@ -18606,12 +18690,16 @@
     const [categories, setCategories] = (0, import_react13.useState)([]);
     const [loading, setLoading] = (0, import_react13.useState)(true);
     const [expanded, setExpanded] = (0, import_react13.useState)(null);
+    const reqIdRef = (0, import_react13.useRef)(0);
     const fetchCategories = (0, import_react13.useCallback)(() => {
+      const reqId = ++reqIdRef.current;
       const params = period === 1 ? { childPublicKey, date: localDateStr2() } : { childPublicKey, days: period };
       window.callBare("usage:getCategorySummary", params).then((data) => {
+        if (reqId !== reqIdRef.current) return;
         setCategories(data || []);
         setLoading(false);
       }).catch(() => {
+        if (reqId !== reqIdRef.current) return;
         setCategories([]);
         setLoading(false);
       });
@@ -18917,10 +19005,16 @@
     const { colors, typography: typography2, spacing: spacing2, radius: radius2 } = useTheme();
     const [tab, setTab] = (0, import_react16.useState)(initialTab || "usage");
     (0, import_react16.useEffect)(() => {
-      const unsub = window.onBareEvent("navigate:child:alerts", (data) => {
+      const unsubAlerts = window.onBareEvent("navigate:child:alerts", (data) => {
         if (data?.tab) setTab(data.tab);
       });
-      return () => unsub();
+      const unsubRequests = window.onBareEvent("navigate:child:requests", () => {
+        setTab("activity");
+      });
+      return () => {
+        unsubAlerts();
+        unsubRequests();
+      };
     }, []);
     const [showReports, setShowReports] = (0, import_react16.useState)(() => !!window.__pearScreenshotShowReports);
     const [confirmLock, setConfirmLock] = (0, import_react16.useState)(false);
@@ -18942,6 +19036,7 @@
     async function applyLock(newLocked, message) {
       await window.callBare("policy:setLock", { childPublicKey: child.publicKey, locked: newLocked, lockMessage: message || "" });
       setLocked(newLocked);
+      if (newLocked) setPauseUntil(0);
     }
     async function handleConfirmLock() {
       window.callBare("haptic:tap");
@@ -19648,7 +19743,8 @@ ${inv.inviteLink}`
             setSelectedTab(null);
             loadChildren();
           }
-        }
+        },
+        selectedChild.publicKey
       );
     }
     return /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { style: { padding: `${spacing2.base}px` }, children: [
@@ -19756,6 +19852,7 @@ ${inv.inviteLink}`
               window.callBare("haptic:tap");
               setLockTarget(null);
               setLockMessage("");
+              setLockMinutes(null);
             }, style: { flex: 1 }, children: "Cancel" }),
             /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(Button, { variant: "danger", icon: "LockSimple", onClick: () => {
               window.callBare("haptic:tap");
@@ -19942,7 +20039,7 @@ ${inv.inviteLink}`
 
   // src/ui/components/avatarUtils.js
   function compressImage(base64, size, quality, sourceMime) {
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       const img = new Image();
       img.onload = () => {
         const canvas = document.createElement("canvas");
@@ -19957,6 +20054,7 @@ ${inv.inviteLink}`
         const dataUrl = canvas.toDataURL(mime, quality);
         resolve(dataUrl.split(",")[1]);
       };
+      img.onerror = () => reject(new Error("Failed to decode image"));
       img.src = "data:" + (sourceMime || "image/jpeg") + ";base64," + base64;
     });
   }
@@ -22113,35 +22211,46 @@ ${inv.inviteLink}`
     const [requests, setRequests] = (0, import_react28.useState)([]);
     const [loading, setLoading] = (0, import_react28.useState)(true);
     const [clearing, setClearing] = (0, import_react28.useState)(false);
-    async function loadRequests() {
+    const mountedRef = (0, import_react28.useRef)(true);
+    const reqIdRef = (0, import_react28.useRef)(0);
+    const loadRequests = (0, import_react28.useCallback)(async () => {
+      const reqId = ++reqIdRef.current;
       setLoading(true);
-      const { requests: requests2 } = await window.callBare("requests:list");
-      setRequests((requests2 || []).slice().sort((a, b) => (b.requestedAt || 0) - (a.requestedAt || 0)));
-      setLoading(false);
-    }
+      try {
+        const res = await window.callBare("requests:list");
+        if (!mountedRef.current || reqId !== reqIdRef.current) return;
+        const list = res?.requests || [];
+        setRequests(list.slice().sort((a, b) => (b.requestedAt || 0) - (a.requestedAt || 0)));
+      } catch {
+      } finally {
+        if (mountedRef.current && reqId === reqIdRef.current) setLoading(false);
+      }
+    }, []);
     async function handleClearResolved() {
       setClearing(true);
-      await window.callBare("requests:clear");
-      await loadRequests();
-      setClearing(false);
+      try {
+        await window.callBare("requests:clear");
+        await loadRequests();
+      } catch {
+      } finally {
+        if (mountedRef.current) setClearing(false);
+      }
     }
     (0, import_react28.useEffect)(() => {
-      let isMounted = true;
-      loadRequests().then(() => {
-        if (!isMounted) return;
-      });
+      mountedRef.current = true;
+      loadRequests();
       const unsubSubmit = window.onBareEvent("request:submitted", () => {
-        if (isMounted) loadRequests();
+        loadRequests();
       });
       const unsubUpdated = window.onBareEvent("request:updated", () => {
-        if (isMounted) loadRequests();
+        loadRequests();
       });
       return () => {
-        isMounted = false;
+        mountedRef.current = false;
         unsubSubmit();
         unsubUpdated();
       };
-    }, []);
+    }, [loadRequests]);
     if (loading) {
       return /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("div", { style: { padding: `${spacing2.xl}px`, color: colors.text.muted, ...typography2.body }, children: "Loading..." });
     }
@@ -22461,7 +22570,7 @@ ${inv.inviteLink}`
       )
     ] });
   }
-  function ChildHome({ openDetail }) {
+  function ChildHome({ openDetail, openRequestsSeq = 0 }) {
     const { colors, typography: typography2, spacing: spacing2, radius: radius2 } = useTheme();
     const [homeData, setHomeData] = (0, import_react29.useState)(null);
     const [detail, setDetail] = (0, import_react29.useState)(null);
@@ -22498,6 +22607,9 @@ ${inv.inviteLink}`
         clearInterval(timer);
       };
     }, [loadHomeData]);
+    (0, import_react29.useEffect)(() => {
+      if (openRequestsSeq > 0) setDetail("requests");
+    }, [openRequestsSeq]);
     (0, import_react29.useEffect)(() => {
       if (!openDetail) return;
       const unsub = window.onBareEvent("navigate:child:requests", () => setDetail("requests"));
@@ -22643,13 +22755,23 @@ ${inv.inviteLink}`
     const [invite, setInvite] = (0, import_react30.useState)(null);
     const [error, setError] = (0, import_react30.useState)(null);
     const canvasRef = (0, import_react30.useRef)(null);
+    const onConnectedRef = (0, import_react30.useRef)(onConnected);
+    onConnectedRef.current = onConnected;
     (0, import_react30.useEffect)(() => {
-      window.callBare("child-invite:generate").then(setInvite).catch(() => setError("Failed to generate invite. Please try again."));
-      const unsub = window.onBareEvent("peer:paired", (data) => {
-        onConnected(data);
+      let active = true;
+      window.callBare("child-invite:generate").then((res) => {
+        if (active) setInvite(res);
+      }).catch(() => {
+        if (active) setError("Failed to generate invite. Please try again.");
       });
-      return unsub;
-    }, [onConnected]);
+      const unsub = window.onBareEvent("peer:paired", (data) => {
+        onConnectedRef.current?.(data);
+      });
+      return () => {
+        active = false;
+        unsub();
+      };
+    }, []);
     (0, import_react30.useEffect)(() => {
       if (invite?.inviteLink && canvasRef.current) {
         import_qrcode2.default.toCanvas(canvasRef.current, invite.inviteLink, {
@@ -22764,6 +22886,11 @@ ${invite.inviteLink}`
       }).catch(() => {
       });
     }, [mode]);
+    (0, import_react31.useEffect)(() => {
+      if (leaveLockedFor <= 0) return;
+      const timer = setTimeout(() => setLeaveLockedFor(0), leaveLockedFor);
+      return () => clearTimeout(timer);
+    }, [leaveLockedFor]);
     (0, import_react31.useEffect)(() => {
       window.callBare("identity:getName").then(({ displayName, avatar: av }) => {
         const n = displayName || "";
@@ -23306,6 +23433,7 @@ ${invite.inviteLink}`
   function ChildAppInner() {
     const { colors, typography: typography2 } = useTheme();
     const [tab, setTab] = (0, import_react32.useState)(() => typeof window !== "undefined" && window.__pearScreenshotChildTab || "home");
+    const [openRequestsSeq, setOpenRequestsSeq] = (0, import_react32.useState)(0);
     const [showWelcome, setShowWelcome] = (0, import_react32.useState)(false);
     const tour = useTour();
     const tourStartedRef = (0, import_react32.useRef)(false);
@@ -23318,7 +23446,10 @@ ${invite.inviteLink}`
       };
     }, []);
     (0, import_react32.useEffect)(() => {
-      const unsub = window.onBareEvent("navigate:child:requests", () => setTab("home"));
+      const unsub = window.onBareEvent("navigate:child:requests", () => {
+        setTab("home");
+        setOpenRequestsSeq((n) => n + 1);
+      });
       return unsub;
     }, []);
     (0, import_react32.useEffect)(() => {
@@ -23351,7 +23482,7 @@ ${invite.inviteLink}`
       backgroundColor: colors.surface.base,
       ...typography2.body
     }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("div", { style: { flex: 1, overflowY: "auto" }, children: /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(ActiveTab, {}) }),
+      /* @__PURE__ */ (0, import_jsx_runtime38.jsx)("div", { style: { flex: 1, overflowY: "auto" }, children: tab === "home" ? /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(ChildHome, { openRequestsSeq }) : /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(ActiveTab, {}) }),
       /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(TabBar, { tabs: TABS3, activeTab: tab, onTabChange: setTab }),
       showWelcome && /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(WelcomeCard2, { onDismiss: () => {
         window.callBare("pref:set", { key: "onboarding:welcomeSeen", value: true }).catch(() => {

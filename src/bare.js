@@ -39,6 +39,8 @@ let identity     = null   // { publicKey: Buffer, secretKey: Buffer }
 let mode         = null   // 'parent' | 'child' | null
 let dispatch     = null   // method dispatch function
 let _initialized = false  // guard against re-running init on component remount
+let _initPromise = null   // in-flight init promise (deduplicates concurrent init IPC)
+let _childHeartbeatTimer = null
 let _dataDir     = null   // Absolute data dir (set in init); used by storage breakdown/reclaim
 let _rebuildBusy = null   // Promise while reclaim is running, null otherwise; gates handlers
 let _inflightHandlers = 0 // Active handleDispatch + handlePeerMessage calls; reclaim waits for 0
@@ -93,6 +95,13 @@ BareKit.IPC.on('data', chunk => {
 })
 
 async function handleDispatch (method, args, id) {
+  if (!dispatch && _initPromise) {
+    try { await _initPromise } catch (_e) {}
+  }
+  if (!dispatch) {
+    send({ type: 'response', id, error: 'worklet not initialized' })
+    return
+  }
   if (_rebuildBusy) await _rebuildBusy
   _inflightHandlers++
   try {
@@ -106,19 +115,43 @@ async function handleDispatch (method, args, id) {
   }
 }
 
+function startChildHeartbeatTimer () {
+  if (_childHeartbeatTimer) return
+  _childHeartbeatTimer = setInterval(() => {
+    handleDispatch('heartbeat:send', {}, null).catch(e =>
+      console.warn('[bare] scheduled heartbeat failed:', e.message)
+    )
+  }, 60 * 1000)
+}
+
+function stopChildHeartbeatTimer () {
+  if (!_childHeartbeatTimer) return
+  clearInterval(_childHeartbeatTimer)
+  _childHeartbeatTimer = null
+}
+
 // ── Init ──────────────────────────────────────────────────────────────────────
 
-async function init (dataDir, attempt = 0) {
+async function init (dataDir) {
   // Idempotent: if already initialized, just re-emit 'ready' so the remounted
   // RN component can set dbReady=true without reopening the Hypercore.
   if (_initialized) {
     send({ type: 'event', event: 'ready', data: {
       publicKey: b4a.toString(identity.publicKey, 'hex'),
       mode,
+      pairedKeys: [...knownPeerKeys],
     }})
     return
   }
+  if (_initPromise) return _initPromise
 
+  _initPromise = initInner(dataDir).finally(() => {
+    if (!_initialized) _initPromise = null
+  })
+  return _initPromise
+}
+
+async function initInner (dataDir, attempt = 0) {
   // Open (or create) the local Hypercore + Hyperbee.
   // Retry up to 20 times on lock errors — Bare may restart before the previous
   // instance releases the Hypercore lock file.
@@ -130,12 +163,11 @@ async function init (dataDir, attempt = 0) {
     if (e.message && e.message.includes('lock') && attempt < 20) {
       console.warn('[bare] init lock retry', attempt + 1, e.message)
       await new Promise(r => setTimeout(r, 1000))
-      return init(dataDir, attempt + 1)
+      return initInner(dataDir, attempt + 1)
     }
     throw e
   }
 
-  _initialized = true
   db = new Hyperbee(core, { keyEncoding: 'utf-8', valueEncoding: 'json' })
   await db.ready()
 
@@ -182,7 +214,11 @@ async function init (dataDir, attempt = 0) {
   // swarm:reconnect (#147) and the swarm.leave calls on unpair would be no-ops.
   _dispatchCtx = { db, identity, get swarm () { return swarm }, peers, send, sign, verify, b4a, mode,
     joinTopic, sendToPeer, sendToAllParents, sodium, knownPeerKeys,
-    onModeChange: (m) => { mode = m },
+    onModeChange: (m) => {
+      mode = m
+      if (m === 'child') startChildHeartbeatTimer()
+      else stopChildHeartbeatTimer()
+    },
     getMode: () => mode,
     onLeaveDue: () => commitScheduledLeave(),
     harness: !!globalThis.__PEARGUARD_HARNESS,
@@ -192,7 +228,7 @@ async function init (dataDir, attempt = 0) {
     },
     storageBreakdown: () => storageBreakdown(),
     analyzeStorage: () => analyzeStorage(),
-    rebuildLocalDb: () => rebuildLocalDb(),
+    rebuildLocalDb: (opts) => rebuildLocalDb(opts),
     // Generic "a pref just changed" hook so bare-dispatch doesn't need to know which
     // prefs have live in-memory counterparts.
     onPrefChange: (key, value) => {
@@ -435,8 +471,8 @@ async function init (dataDir, attempt = 0) {
   // Reclaim runs hourly so the 75 MB threshold is actually enforced between
   // daily ticks — with two paired children, parent can accrue hundreds of MB
   // per day from usage flushes.
-  runDailyMaintenance()
-  maybeAutoReclaim()
+  // Run cleanup before auto-reclaim at startup so they never race on closing db.
+  runDailyMaintenance().then(() => maybeAutoReclaim())
   setInterval(runDailyMaintenance, 24 * 60 * 60 * 1000)
   setInterval(maybeAutoReclaim, 60 * 60 * 1000)
 
@@ -446,11 +482,7 @@ async function init (dataDir, attempt = 0) {
   // from that cache so isOnline stays current and data refreshes whenever
   // RN is awake.
   if (mode === 'child') {
-    setInterval(() => {
-      handleDispatch('heartbeat:send', {}, null).catch(e =>
-        console.warn('[bare] scheduled heartbeat failed:', e.message)
-      )
-    }, 60 * 1000)
+    startChildHeartbeatTimer()
 
     // Re-push today's general-time grant (#179) to native enforcement. Android
     // persists it in SharedPrefs, but the desktop controller holds it in memory,
@@ -465,6 +497,8 @@ async function init (dataDir, attempt = 0) {
       console.warn('[bare] screen-time bonus restore failed:', e.message)
     }
   }
+
+  _initialized = true
 
   // Signal ready
   send({ type: 'event', event: 'ready', data: {
@@ -1295,6 +1329,9 @@ async function resetChildDevice () {
     try { await swarm.destroy() } catch (_e) {}
     swarm = null
   }
+  stopChildHeartbeatTimer()
+  mode = null
+  peers.clear()
   parentPeers.clear()
   knownPeerKeys.clear()
   send({ type: 'event', event: 'child:reset', data: {} })
@@ -1368,6 +1405,13 @@ async function handleHello (msg, conn, remoteKeyHex) {
       setTimeout(() => { try { conn.destroy() } catch (_e) {} }, 500)
       return
     }
+  }
+
+  // Both parents share the child's swarm topic. Ignore hello from a fellow
+  // parent before writing peers:*, knownPeerKeys or pendingInviteTopic:*.
+  if (mode === 'parent' && msg.payload?.mode === 'parent') {
+    log('[bare] ignoring hello from fellow parent:', peerIdentityKeyHex.slice(0, 12))
+    return
   }
 
   // Store peer identity — preserve original pairedAt, update lastSeen
@@ -1745,10 +1789,11 @@ async function handleHello (msg, conn, remoteKeyHex) {
 const MUST_KEEP_EXACT = new Set([
   'identity', 'mode', 'profile', 'parentSettings', 'policy',
   'settings:theme', 'donationReminderDismissed', 'pinLog', 'pendingMessages',
+  'leaveScheduled', 'leaveAttempts', 'screenTimeBonus',
 ])
 const MUST_KEEP_PREFIXES = [
-  'peers:', 'topics:', 'policy:', 'blocked:', 'pendingParent:',
-  'pendingInviteTopic:', 'pref:', '_migration:',
+  'peers:', 'topics:', 'policy:', 'blocked:', 'pendingParent:', 'pendingChild:',
+  'pendingInviteTopic:', 'pref:', '_migration:', 'icon:', 'usageExclusions:', 'leavePending:',
   // Which zone each child's clock is in. Cheap, and losing it silently reverts
   // that child's history to being filed on the parent's calendar.
   'childZone:', 'policyAck:', 'appsSig:', 'policyArchive:',
@@ -1927,33 +1972,40 @@ async function rebuildLocalDb (opts = {}) {
     try { await fs.promises.rm(bakDir, { recursive: true, force: true }) } catch {}
 
     const newCore = new Hypercore(newDir)
-    await newCore.ready()
-    const newDb = new Hyperbee(newCore, { keyEncoding: 'utf-8', valueEncoding: 'json' })
-    await newDb.ready()
-
+    let newDb = null
     let kept = 0
     let dropped = 0
-    for await (const entry of db.createReadStream()) {
-      if (keepAll) {
-        await newDb.put(entry.key, entry.value)
-        kept++
-        continue
-      }
-      const cls = classifyKey(entry.key)
-      if (cls === 'keep') {
-        await newDb.put(entry.key, entry.value)
-        kept++
-      } else if (cls === 'request') {
-        if (entry.value && entry.value.status === 'pending') {
+    try {
+      await newCore.ready()
+      newDb = new Hyperbee(newCore, { keyEncoding: 'utf-8', valueEncoding: 'json' })
+      await newDb.ready()
+
+      for await (const entry of db.createReadStream()) {
+        if (keepAll) {
           await newDb.put(entry.key, entry.value)
           kept++
+          continue
+        }
+        const cls = classifyKey(entry.key)
+        if (cls === 'keep') {
+          await newDb.put(entry.key, entry.value)
+          kept++
+        } else if (cls === 'request') {
+          if (entry.value && entry.value.status === 'pending') {
+            await newDb.put(entry.key, entry.value)
+            kept++
+          } else {
+            dropped++
+          }
         } else {
+          // wipe or other — drop
           dropped++
         }
-      } else {
-        // wipe or other — drop
-        dropped++
       }
+    } catch (copyErr) {
+      if (newDb) await newDb.close().catch(() => {})
+      await newCore.close().catch(() => {})
+      throw copyErr
     }
 
     await newDb.close()
@@ -1961,16 +2013,33 @@ async function rebuildLocalDb (opts = {}) {
     await db.close()
     await core.close()
 
-    // Atomic swap.
-    await fs.promises.rename(coreDir, bakDir)
-    await fs.promises.rename(newDir, coreDir)
+    // Atomic swap with rollback if rename or reopen fails.
+    let movedOld = false
+    try {
+      await fs.promises.rename(coreDir, bakDir)
+      movedOld = true
+      await fs.promises.rename(newDir, coreDir)
 
-    core = new Hypercore(coreDir)
-    await core.ready()
-    db = new Hyperbee(core, { keyEncoding: 'utf-8', valueEncoding: 'json' })
-    await db.ready()
-    // Rewire dispatch ctx so subsequent calls use the new db.
-    if (_dispatchCtx) _dispatchCtx.db = db
+      core = new Hypercore(coreDir)
+      await core.ready()
+      db = new Hyperbee(core, { keyEncoding: 'utf-8', valueEncoding: 'json' })
+      await db.ready()
+      // Rewire dispatch ctx so subsequent calls use the new db.
+      if (_dispatchCtx) _dispatchCtx.db = db
+    } catch (swapErr) {
+      if (movedOld) {
+        try {
+          await fs.promises.rm(coreDir, { recursive: true, force: true }).catch(() => {})
+          await fs.promises.rename(bakDir, coreDir)
+          core = new Hypercore(coreDir)
+          await core.ready()
+          db = new Hyperbee(core, { keyEncoding: 'utf-8', valueEncoding: 'json' })
+          await db.ready()
+          if (_dispatchCtx) _dispatchCtx.db = db
+        } catch (_rbErr) {}
+      }
+      throw swapErr
+    }
 
     try { await fs.promises.rm(bakDir, { recursive: true, force: true }) } catch {}
 

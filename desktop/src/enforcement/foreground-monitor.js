@@ -129,12 +129,14 @@ class ForegroundMonitor extends EventEmitter {
 
   start() {
     if (this._timer) return
+    this._stopped = false
     this.loadSeen()
     this._tick()
     this._timer = setInterval(() => this._tick(), this._intervalMs)
   }
 
   stop() {
+    this._stopped = true
     if (this._timer) {
       clearInterval(this._timer)
       this._timer = null
@@ -143,10 +145,11 @@ class ForegroundMonitor extends EventEmitter {
   }
 
   async _tick() {
-    if (this._inflight) return
+    if (this._inflight || this._stopped) return
     this._inflight = true
     try {
       const win = await this._activeWinBounded()
+      if (this._stopped) return
       // A successful read means whatever was wedged has cleared.
       if (this._timeoutStreak > 0) {
         const recovered = this._stallReported

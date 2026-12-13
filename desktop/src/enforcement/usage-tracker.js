@@ -256,6 +256,11 @@ class UsageTracker extends EventEmitter {
     return out
   }
 
+  restoreSessions(sessions) {
+    if (!Array.isArray(sessions) || sessions.length === 0) return
+    this._sessions = sessions.concat(this._sessions)
+  }
+
   getLastForegroundPackage() {
     return this._lastForegroundPkg
   }

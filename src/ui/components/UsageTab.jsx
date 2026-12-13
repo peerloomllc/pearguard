@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useTheme } from '../theme.js';
 import Button from './primitives/Button.jsx';
 import Icon from '../icons.js';
@@ -91,22 +91,36 @@ export default function UsageTab({ childPublicKey, onShowReports }) {
   const [hidden, setHidden] = useState([]);
   const [showHidden, setShowHidden] = useState(false);
   const localDate = useLocalDate();
+  const reportReqIdRef = useRef(0);
+  const hiddenReqIdRef = useRef(0);
 
   const refreshHidden = useCallback(() => {
+    const reqId = ++hiddenReqIdRef.current;
     window.callBare('usage:getExclusions', { childPublicKey })
-      .then((list) => setHidden(Array.isArray(list) ? list : []))
-      .catch(() => setHidden([]));
+      .then((list) => {
+        if (reqId !== hiddenReqIdRef.current) return;
+        setHidden(Array.isArray(list) ? list : []);
+      })
+      .catch(() => {
+        if (reqId !== hiddenReqIdRef.current) return;
+        setHidden([]);
+      });
   }, [childPublicKey]);
 
   useEffect(() => {
+    const reqId = ++reportReqIdRef.current;
     // Re-fetch on mount and at midnight rollover so the date-gated server
     // response overwrites any payload cached from the previous local day.
     window.callBare('usage:getLatest', { childPublicKey })
       .then((data) => {
+        if (reqId !== reportReqIdRef.current) return;
         setReport(data);
         setLoading(false);
       })
-      .catch(() => setLoading(false));
+      .catch(() => {
+        if (reqId !== reportReqIdRef.current) return;
+        setLoading(false);
+      });
 
     refreshHidden();
 

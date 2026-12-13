@@ -1,5 +1,25 @@
-PearGuard - What's New
+## What's Changed
 
-Bug Fixes
-  - A parent's phone and a child's phone on mobile data can now connect to each other. Before, some networks left them stuck trying to reach each other and they never linked up
-  - Tapping an invite link while PearGuard is already open no longer reloads the app partway through, so joining a child or co-parent finishes properly
+## Improvements
+
+  - Child setup now includes a Cancel button while waiting to connect to a parent so you can retry without restarting the app, and shows a clear message if camera permission is denied.
+  - iPhone setup now hides the Android-only child option so parents cannot get stuck in the wrong setup flow.
+  - The child home screen now greets your child by their saved name.
+  - Tapping a request notification on a child's device now opens the requests sheet even if they were on the Profile tab.
+  - Clicking "Request Approval" on the desktop block screen now shows clear confirmation or error feedback.
+
+## Bug Fixes
+
+  - Cancelling a child's scheduled supervision removal now works even when the child's device is offline and applies automatically when it reconnects.
+  - Approving or denying a single app now syncs right away to co-parents and clears the pending badge on the parent's phone.
+  - Fixed an issue where a co-parent could appear as a child in the child list.
+  - Fixed an issue where switching between children from a notification could show the previous child's lock, pause or rule settings.
+  - Fixed the child pairing QR code refreshing while a parent is trying to scan it.
+  - Fixed the Apps tab's Status view hiding inherited category time limits.
+  - Fixed deleting a schedule rule while editing another rule so changes save to the right rule.
+  - Fixed screens getting stuck on "Loading..." or freezing the photo buttons if a request fails or a photo cannot be read.
+  - Fixed manual storage reclaim taking an extra 10 seconds and clearing saved app icons, bonus time or removal status.
+  - Fixed freshly paired child devices not sending background check-ins until the app was restarted, and fixed re-pairing a child device right after a reset.
+  - Fixed an active desktop block screen preventing PearGuard from closing or installing updates.
+  - Fixed overnight per-app time windows on desktop checking the wrong day after midnight.
+  - Fixed desktop usage sessions being lost if a sync failed, and prevented false tampering alerts during fresh Linux startup.

@@ -2,6 +2,14 @@
 
 Per-app decision log for PearGuard. Append-only, newest on top. See `/home/tim/peerloomllc/CONSTITUTION.md` §4 for the entry format.
 
+## 2026-12-12 - bump policy.version and send policy:ack on child app:decision
+
+Tier: T2
+Context: `app:decide` bumped `policy.version` on the deciding parent and sent `app:decision` without a version. Child `handleAppDecision` kept the old version and sent no `policy:ack`, so co-parents rejected the relayed policy (`version > local.version` was false) and the deciding parent stayed stuck on `policyPending: true`.
+Choice: include `version: policy.version` in `app:decision`; in `handleAppDecision`, advance `policy.version` to `Math.max((policy.version || 0) + 1, payload.version)` (or `+ 1` when omitted), reply with `policy:ack` to `senderKey` and relay `stripAppIcons(policy)` to all parents.
+Alternatives: replace `app:decision` with a full `policy:update` push (loses per-app request-resolution and notification behavior on older children).
+Compat: optional `version` field is ignored by older children; older parents omitting `version` still get the `+ 1` bump on new children and already handle `policy:ack`. See `proposals/2026-12-12-app-decision-version-sync.md`.
+
 ## 2026-12-12 - persist leaveCancelPending on parent for offline leave-cancel replay
 
 Tier: T2

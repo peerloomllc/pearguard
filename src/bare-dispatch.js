@@ -2134,7 +2134,7 @@ function createDispatch (ctx) {
           const peerRecord = await ctx.db.get('peers:' + childPublicKey).catch(() => null)
           const noiseKey = peerRecord && peerRecord.value && peerRecord.value.noiseKey
           if (noiseKey) {
-            ctx.sendToPeer(noiseKey, { type: 'app:decision', payload: { packageName, decision: d } })
+            ctx.sendToPeer(noiseKey, { type: 'app:decision', payload: { packageName, decision: d, version: policy.version } })
           }
         } catch (_e) {
           // child offline — policy stored; will be sent on next reconnect
@@ -2659,11 +2659,11 @@ function createDispatch (ctx) {
  * @param {object} db — Hyperbee instance
  * @param {function} send — bare→RN IPC send function
  */
-async function handleAppDecision (payload, db, send, sendToAllParents) {
-  return withPolicyLock('__child_policy__', () => handleAppDecisionUnlocked(payload, db, send, sendToAllParents))
+async function handleAppDecision (payload, db, send, sendToAllParents, senderKey, replyToSender) {
+  return withPolicyLock('__child_policy__', () => handleAppDecisionUnlocked(payload, db, send, sendToAllParents, senderKey, replyToSender))
 }
 
-async function handleAppDecisionUnlocked (payload, db, send, sendToAllParents) {
+async function handleAppDecisionUnlocked (payload, db, send, sendToAllParents, senderKey, replyToSender) {
   const { packageName, decision } = payload
   if (!packageName || !['allowed', 'blocked'].includes(decision)) {
     console.warn('[bare] app:decision: malformed payload')
@@ -2676,14 +2676,27 @@ async function handleAppDecisionUnlocked (payload, db, send, sendToAllParents) {
 
   if (!policy.apps) policy.apps = {}
   policy.apps[packageName] = { ...(policy.apps[packageName] || {}), status: decision }
+  const nextVersion = (policy.version || 0) + 1
+  policy.version = typeof payload.version === 'number'
+    ? Math.max(nextVersion, payload.version)
+    : nextVersion
 
   await db.put('policy', policy)
   send({ method: 'native:setPolicy', args: { json: JSON.stringify(policy) } })
   send({ type: 'event', event: 'policy:updated', data: policy })
 
+  // Acknowledge back to the deciding parent so its policyPending indicator clears.
+  if (replyToSender && senderKey) {
+    try {
+      replyToSender(senderKey, { type: 'policy:ack', payload: { version: policy.version, at: Date.now() } })
+    } catch (e) {
+      console.warn('[bare] could not ack app:decision to parent', senderKey.slice(0, 8), e.message)
+    }
+  }
+
   // Relay the updated policy to all OTHER parents so co-parents stay in sync.
   if (sendToAllParents) {
-    sendToAllParents({ type: 'policy:update', payload: policy })
+    sendToAllParents({ type: 'policy:update', payload: stripAppIcons(policy) })
   }
 
   // Update any pending time requests for this package so the child's request

@@ -5074,3 +5074,80 @@ describe('offline leave-cancel replay (proposal 2026-12-12)', () => {
     expect(send).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('app:decision version sync and ack (proposal 2026-12-12)', () => {
+  function makeKvDb(initial = {}) {
+    const map = { ...initial }
+    return {
+      map,
+      get: jest.fn(async (k) => (k in map ? { value: map[k] } : null)),
+      put: jest.fn(async (k, v) => { map[k] = v }),
+      del: jest.fn(async (k) => { delete map[k] }),
+      createReadStream: jest.fn(async function * () {}),
+    }
+  }
+
+  test('app:decide sends version in app:decision payload', async () => {
+    const db = makeKvDb({
+      'peers:kid': { publicKey: 'kid', noiseKey: 'n1' },
+      'policy:kid': { childPublicKey: 'kid', version: 5, apps: { 'com.game': { status: 'pending' } } },
+    })
+    const sendToPeer = jest.fn()
+    const send = jest.fn()
+    const dispatch = createDispatch({ db, send, sendToPeer, getMode: () => 'parent' })
+
+    await dispatch('app:decide', { childPublicKey: 'kid', packageName: 'com.game', decision: 'approve' })
+    expect(db.map['policy:kid'].version).toBe(6)
+    expect(sendToPeer).toHaveBeenCalledWith('n1', {
+      type: 'app:decision',
+      payload: { packageName: 'com.game', decision: 'allowed', version: 6 },
+    })
+  })
+
+  test('handleAppDecision bumps version, relays accepted policy to co-parents and sends policy:ack', async () => {
+    const db = makeKvDb({
+      policy: { childPublicKey: 'kid', version: 5, apps: { 'com.game': { status: 'pending' } } },
+    })
+    const send = jest.fn()
+    const sendToAllParents = jest.fn()
+    const replyToSender = jest.fn()
+
+    await handleAppDecision(
+      { packageName: 'com.game', decision: 'allowed', version: 6 },
+      db, send, sendToAllParents, 'parentA', replyToSender
+    )
+
+    expect(db.map.policy.version).toBe(6)
+    expect(db.map.policy.apps['com.game'].status).toBe('allowed')
+    expect(replyToSender).toHaveBeenCalledWith('parentA', {
+      type: 'policy:ack',
+      payload: { version: 6, at: expect.any(Number) },
+    })
+    expect(sendToAllParents).toHaveBeenCalledWith({
+      type: 'policy:update',
+      payload: expect.objectContaining({ version: 6 }),
+    })
+    const relayed = sendToAllParents.mock.calls[0][0].payload
+    expect(shouldAcceptRelayedPolicy({ childPublicKey: 'kid', version: 5, apps: {} }, relayed)).toBe(true)
+  })
+
+  test('handleAppDecision bumps version by 1 when older parent omits version', async () => {
+    const db = makeKvDb({
+      policy: { childPublicKey: 'kid', version: 5, apps: { 'com.game': { status: 'pending' } } },
+    })
+    const send = jest.fn()
+    const sendToAllParents = jest.fn()
+    const replyToSender = jest.fn()
+
+    await handleAppDecision(
+      { packageName: 'com.game', decision: 'blocked' },
+      db, send, sendToAllParents, 'parentOld', replyToSender
+    )
+
+    expect(db.map.policy.version).toBe(6)
+    expect(replyToSender).toHaveBeenCalledWith('parentOld', {
+      type: 'policy:ack',
+      payload: { version: 6, at: expect.any(Number) },
+    })
+  })
+})

@@ -2,6 +2,14 @@
 
 Per-app decision log for PearGuard. Append-only, newest on top. See `/home/tim/peerloomllc/CONSTITUTION.md` §4 for the entry format.
 
+## 2026-12-12 - persist leaveCancelPending on parent for offline leave-cancel replay
+
+Tier: T2
+Context: `child:cancelLeave` deleted `leavePending:{child}` and sent one best-effort `leave:cancel` with no persisted record, so cancelling a scheduled leave while the child was offline (or in a dead-socket window) left the child's `leaveScheduled` countdown running until it wiped the device.
+Choice: store `leaveCancelPending:{child}` = `{ cancelledAt }` on the parent before attempting `sendToPeer`, replay `leave:cancel` from `handleHello` on reconnect and clear the key once sent. Reject stale `leave:scheduled` replays with `requestedAt <= cancelledAt`, and make child `leave:cancel` skip emitting duplicate UI events when `leaveScheduled` is already absent.
+Alternatives: require an explicit `leave:cancel:ack` message from the child (breaks older child builds that do not send one).
+Compat: no wire format change; older children already handle `leave:cancel` by deleting `leaveScheduled`. See `proposals/2026-12-12-offline-leave-cancel.md`.
+
 ## 2026-09-03 - a day of usage belongs to the child's calendar
 
 Tier: T2

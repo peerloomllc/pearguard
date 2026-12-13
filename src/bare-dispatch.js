@@ -544,6 +544,8 @@ function createDispatch (ctx) {
         await ctx.db.del('peers:' + childPublicKey).catch(() => {})
         if (ctx.knownPeerKeys) ctx.knownPeerKeys.delete(childPublicKey)
         await ctx.db.del('policy:' + childPublicKey).catch(() => {})
+        await ctx.db.del('leavePending:' + childPublicKey).catch(() => {})
+        await ctx.db.del('leaveCancelPending:' + childPublicKey).catch(() => {})
         await deleteAppIcons(ctx.db, childPublicKey)
         const alertKeys = []
         for await (const { key } of ctx.db.createReadStream({ gt: 'alert:' + childPublicKey + ':', lt: 'alert:' + childPublicKey + ':~' })) {
@@ -1226,17 +1228,19 @@ function createDispatch (ctx) {
       }
 
       case 'child:cancelLeave': {
-        // Parent side: call off a leave the child scheduled.
+        // Parent side: call off a leave the child scheduled. Persist a pending
+        // cancel before sending so an offline child or a ~15s dead socket still
+        // receives leave:cancel on reconnect (handleHello replays and clears it).
         const { childPublicKey } = args || {}
         if (!childPublicKey) throw new Error('child:cancelLeave requires childPublicKey')
         await ctx.db.del('leavePending:' + childPublicKey).catch(() => {})
+        await ctx.db.put('leaveCancelPending:' + childPublicKey, { cancelledAt: Date.now() })
         try {
           const peerRecord = await ctx.db.get('peers:' + childPublicKey).catch(() => null)
           const noiseKey = peerRecord && peerRecord.value && peerRecord.value.noiseKey
           if (noiseKey) ctx.sendToPeer(noiseKey, { type: 'leave:cancel', payload: {} })
         } catch (_e) {
-          // child offline: our own record is cleared, and the child is told the
-          // next time it connects (handleHello re-sends the cancel).
+          // child offline: leaveCancelPending stays stored until handleHello replays it.
         }
         ctx.send({ type: 'event', event: 'child:leaveCancelled', data: { childPublicKey } })
         return { ok: true }
@@ -3920,4 +3924,29 @@ function handleIncomingAppUninstalled (payload, childPublicKey, ...rest) {
   return withPolicyLock(childPublicKey, () => handleIncomingAppUninstalledUnlocked(payload, childPublicKey, ...rest))
 }
 
-module.exports = { getAppIcon, getAppIcons, deleteAppIcons, migrateIconsOut, createDispatch, lapseUndeliveredGrants, pruneRuleArchives, leaveLockoutForFailCount, leaveLockRemainingMs, dateStrInZone, childZoneOffset, withPolicyLock, settleDeliveredGrant, recordPolicyAck, isLockActive, appsSignature, verifyParentPin, advanceScheduledLeave, isRequestUnanswered, expireUnansweredRequests, stripAppIcons, shouldAcceptRelayedPolicy, handleAppDecision, handlePolicyUpdate, handleTimeExtend, handleTimeExtendGeneral, replayActiveGrants, applyScreenTimeBonus, bonusSecondsForToday, handleIncomingAppInstalled, handleIncomingAppUninstalled, handleIncomingAppsSync, handleIncomingTimeRequest, handleRequestResolved, appendPinUseLog, getPinUseLog, queueMessage, flushMessageQueue, mergeSessions, groupSessionsByLocalDate, pruneStaleKeys, dailyTotalsSignature, getExclusions, applyExclusionsToReport, resolveAppName, applyPolicyNamesToReport, isBlockClearedByFreshInvite }
+async function replayPendingLeaveCancel (db, childPublicKey, sendToPeer, remoteKeyHex) {
+  const raw = await db.get('leaveCancelPending:' + childPublicKey).catch(() => null)
+  if (!raw || !raw.value) return false
+  sendToPeer(remoteKeyHex, { type: 'leave:cancel', payload: {} })
+  await db.del('leaveCancelPending:' + childPublicKey).catch(() => {})
+  return true
+}
+
+async function shouldAcceptLeaveScheduled (db, childPublicKey, requestedAt) {
+  const raw = await db.get('leaveCancelPending:' + childPublicKey).catch(() => null)
+  if (!raw || !raw.value) return true
+  const cancelledAt = raw.value.cancelledAt || 0
+  if ((requestedAt || 0) <= cancelledAt) return false
+  await db.del('leaveCancelPending:' + childPublicKey).catch(() => {})
+  return true
+}
+
+async function handleChildLeaveCancel (db, send) {
+  const had = await db.get('leaveScheduled').catch(() => null)
+  if (!had) return false
+  await db.del('leaveScheduled').catch(() => {})
+  send({ type: 'event', event: 'leave:cancelled', data: { by: 'parent' } })
+  return true
+}
+
+module.exports = { getAppIcon, getAppIcons, deleteAppIcons, migrateIconsOut, createDispatch, lapseUndeliveredGrants, pruneRuleArchives, leaveLockoutForFailCount, leaveLockRemainingMs, dateStrInZone, childZoneOffset, withPolicyLock, settleDeliveredGrant, recordPolicyAck, isLockActive, appsSignature, verifyParentPin, advanceScheduledLeave, replayPendingLeaveCancel, shouldAcceptLeaveScheduled, handleChildLeaveCancel, isRequestUnanswered, expireUnansweredRequests, stripAppIcons, shouldAcceptRelayedPolicy, handleAppDecision, handlePolicyUpdate, handleTimeExtend, handleTimeExtendGeneral, replayActiveGrants, applyScreenTimeBonus, bonusSecondsForToday, handleIncomingAppInstalled, handleIncomingAppUninstalled, handleIncomingAppsSync, handleIncomingTimeRequest, handleRequestResolved, appendPinUseLog, getPinUseLog, queueMessage, flushMessageQueue, mergeSessions, groupSessionsByLocalDate, pruneStaleKeys, dailyTotalsSignature, getExclusions, applyExclusionsToReport, resolveAppName, applyPolicyNamesToReport, isBlockClearedByFreshInvite }

@@ -24,7 +24,7 @@ const { generateKeypair, sign, verify } = require('./identity')
 // `log` is silent unless the host enables it on init (see src/log.js). warn/error
 // stay unconditional — those are the ones worth having in production.
 const { log, setLogEnabled } = require('./log')
-const { getAppIcon, deleteAppIcons, migrateIconsOut, createDispatch, lapseUndeliveredGrants, withPolicyLock, stripAppIcons, shouldAcceptRelayedPolicy, recordPolicyAck, handleAppDecision, handlePolicyUpdate, handleTimeExtend, handleTimeExtendGeneral, replayActiveGrants, bonusSecondsForToday, handleIncomingAppInstalled, handleIncomingAppUninstalled, handleIncomingAppsSync, handleIncomingTimeRequest, handleRequestResolved, queueMessage, flushMessageQueue, mergeSessions, groupSessionsByLocalDate, pruneStaleKeys, dailyTotalsSignature, getExclusions, applyExclusionsToReport, resolveAppName, applyPolicyNamesToReport, isBlockClearedByFreshInvite } = require('./bare-dispatch')
+const { getAppIcon, deleteAppIcons, migrateIconsOut, createDispatch, lapseUndeliveredGrants, withPolicyLock, stripAppIcons, shouldAcceptRelayedPolicy, recordPolicyAck, handleAppDecision, handlePolicyUpdate, handleTimeExtend, handleTimeExtendGeneral, replayActiveGrants, replayPendingLeaveCancel, shouldAcceptLeaveScheduled, handleChildLeaveCancel, bonusSecondsForToday, handleIncomingAppInstalled, handleIncomingAppUninstalled, handleIncomingAppsSync, handleIncomingTimeRequest, handleRequestResolved, queueMessage, flushMessageQueue, mergeSessions, groupSessionsByLocalDate, pruneStaleKeys, dailyTotalsSignature, getExclusions, applyExclusionsToReport, resolveAppName, applyPolicyNamesToReport, isBlockClearedByFreshInvite } = require('./bare-dispatch')
 const { describeBypassReason } = require('./bypass-reasons')
 const { RELAY_PUBLIC_KEY, RELAY_PREF_KEY, relayEnabledFromPref, relayThroughFor, relayingDht, lastDirectFailure, relayDialCount } = require('./relay')
 const { signMessage, verifyMessage } = require('./message')
@@ -794,7 +794,13 @@ async function _handlePeerMessage (msg, conn, remoteKeyHex) {
       if (mode === 'parent') {
         const effectiveAt = msg.payload && msg.payload.effectiveAt
         if (typeof effectiveAt === 'number') {
-          await db.put('leavePending:' + msg.from, { effectiveAt, requestedAt: msg.payload.requestedAt || Date.now(), at: Date.now() })
+          const requestedAt = msg.payload.requestedAt || Date.now()
+          const accept = await shouldAcceptLeaveScheduled(db, msg.from, requestedAt)
+          if (!accept) {
+            try { sendToPeer(remoteKeyHex, { type: 'leave:cancel', payload: {} }) } catch (_e) {}
+            break
+          }
+          await db.put('leavePending:' + msg.from, { effectiveAt, requestedAt, at: Date.now() })
           const peerRec = await db.get('peers:' + msg.from).catch(() => null)
           const childDisplayName = peerRec?.value?.displayName || 'Your child'
           const nowMs = Date.now()
@@ -815,6 +821,7 @@ async function _handlePeerMessage (msg, conn, remoteKeyHex) {
     case 'leave:cancelled':
       if (mode === 'parent') {
         await db.del('leavePending:' + msg.from).catch(() => {})
+        await db.del('leaveCancelPending:' + msg.from).catch(() => {})
         send({ type: 'event', event: 'child:leaveCancelled', data: { childPublicKey: msg.from } })
       }
       break
@@ -822,9 +829,8 @@ async function _handlePeerMessage (msg, conn, remoteKeyHex) {
     case 'leave:cancel':
       // A parent called off the leave this device scheduled.
       if (mode === 'child') {
-        await db.del('leaveScheduled').catch(() => {})
-        log('[bare] a parent cancelled the scheduled leave')
-        send({ type: 'event', event: 'leave:cancelled', data: { by: 'parent' } })
+        const cleared = await handleChildLeaveCancel(db, send)
+        if (cleared) log('[bare] a parent cancelled the scheduled leave')
       }
       break
 
@@ -842,6 +848,7 @@ async function _handlePeerMessage (msg, conn, remoteKeyHex) {
         await deleteAppIcons(db, msg.from).catch(() => {})
         await db.del('policyAck:' + msg.from).catch(() => {})
         await db.del('leavePending:' + msg.from).catch(() => {})
+        await db.del('leaveCancelPending:' + msg.from).catch(() => {})
         knownPeerKeys.delete(msg.from)
         await db.put('alert:' + msg.from + ':' + nowMs, {
           id: 'leave_committed:' + nowMs,
@@ -1590,6 +1597,15 @@ async function handleHello (msg, conn, remoteKeyHex) {
       }
     }
 
+    // Re-send a pending leave:cancel if the parent cancelled while the child
+    // was offline or in a dead-socket window.
+    try {
+      const replayedCancel = await replayPendingLeaveCancel(db, peerIdentityKeyHex, sendToPeer, remoteKeyHex)
+      if (replayedCancel) log('[bare] replayed leave:cancel to reconnecting child:', peerIdentityKeyHex.slice(0, 12))
+    } catch (e) {
+      console.warn('[bare] reconnect leave:cancel replay failed:', e.message)
+    }
+
     // Re-send any active grants the child may have missed while offline. The
     // grant handlers (time:grant / time:grantGeneral) only sendToPeer at approval
     // time; if the child was offline the grant was stored parent-side but never
@@ -1793,7 +1809,7 @@ const MUST_KEEP_EXACT = new Set([
 ])
 const MUST_KEEP_PREFIXES = [
   'peers:', 'topics:', 'policy:', 'blocked:', 'pendingParent:', 'pendingChild:',
-  'pendingInviteTopic:', 'pref:', '_migration:', 'icon:', 'usageExclusions:', 'leavePending:',
+  'pendingInviteTopic:', 'pref:', '_migration:', 'icon:', 'usageExclusions:', 'leavePending:', 'leaveCancelPending:',
   // Which zone each child's clock is in. Cheap, and losing it silently reverts
   // that child's history to being filed on the parent's calendar.
   'childZone:', 'policyAck:', 'appsSig:', 'policyArchive:',

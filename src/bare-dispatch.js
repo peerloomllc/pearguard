@@ -714,6 +714,14 @@ function createDispatch (ctx) {
 
         const { parentPublicKey, swarmTopic } = parsed
 
+        // A freshly reset child has mode=null; accepting a /join invite puts it
+        // back in child mode so the swarm connection sends its proactive hello.
+        const liveMode = ctx.getMode ? ctx.getMode() : ctx.mode
+        if (!liveMode && !String(args[0]).includes('/coparent')) {
+          await ctx.db.put('mode', 'child')
+          if (ctx.onModeChange) ctx.onModeChange('child')
+        }
+
         // Store/refresh the pendingParent entry so handleHello can bind the
         // incoming connection to the new invite's topic even if we already have
         // a peers: entry from a prior pair.

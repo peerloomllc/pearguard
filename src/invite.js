@@ -77,6 +77,9 @@ function decodeInvite (encoded) {
   } catch {
     return { ok: false, error: 'JSON parse failed' }
   }
+  if (!payload || typeof payload !== 'object') {
+    return { ok: false, error: 'invalid invite payload' }
+  }
   const hostPublicKey = payload.p
   const swarmTopic    = payload.t
   const role = payload.r === 'c' ? 'c' : 'p'

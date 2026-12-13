@@ -56,6 +56,7 @@ export default function ChildApp() {
 function ChildAppInner() {
   const { colors, typography } = useTheme();
   const [tab, setTab] = useState(() => (typeof window !== 'undefined' && window.__pearScreenshotChildTab) || 'home');
+  const [openRequestsSeq, setOpenRequestsSeq] = useState(0);
   const [showWelcome, setShowWelcome] = useState(false);
   const tour = useTour();
   const tourStartedRef = useRef(false);
@@ -68,8 +69,11 @@ function ChildAppInner() {
   }, []);
 
   useEffect(() => {
-    // Notification tap: switch to home so ChildHome can open the requests modal
-    const unsub = window.onBareEvent('navigate:child:requests', () => setTab('home'));
+    // Notification tap: switch to home and signal ChildHome to open the requests sheet
+    const unsub = window.onBareEvent('navigate:child:requests', () => {
+      setTab('home');
+      setOpenRequestsSeq((n) => n + 1);
+    });
     return unsub;
   }, []);
 
@@ -106,7 +110,7 @@ function ChildAppInner() {
       backgroundColor: colors.surface.base, ...typography.body,
     }}>
       <div style={{ flex: 1, overflowY: 'auto' }}>
-        <ActiveTab />
+        {tab === 'home' ? <ChildHome openRequestsSeq={openRequestsSeq} /> : <ActiveTab />}
       </div>
       <TabBar tabs={TABS} activeTab={tab} onTabChange={setTab} />
       {showWelcome && (

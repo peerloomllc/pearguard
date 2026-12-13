@@ -120,6 +120,8 @@ if (process.platform === 'linux') {
 }
 
 let mainWindow = null
+let mainWindowLoaded = false
+let _flushingUsage = false
 let tray = null
 // Set on before-quit so the window's close handler knows to let the window go
 // rather than hiding it. Without this, app.quit() triggers close → hide and
@@ -175,11 +177,15 @@ shim.onBareOut((buf) => {
         : decision === 'denied' ? `Your parent denied the request for ${label}`
         : decision === 'expired' ? `Your parent has not answered about ${label}. You can ask again.`
         : `${label}: ${decision || ''}`
-      new Notification({
-        title: decision === 'expired' ? 'No answer yet' : 'PearGuard',
-        body,
-        icon: NOTIFICATION_ICON_PATH,
-      }).show()
+      try {
+        new Notification({
+          title: decision === 'expired' ? 'No answer yet' : 'PearGuard',
+          body,
+          icon: NOTIFICATION_ICON_PATH,
+        }).show()
+      } catch (e) {
+        console.warn('[main] decision notification failed:', e.message)
+      }
       return
     }
     if (msg.method && msg.method.startsWith('native:')) {
@@ -224,7 +230,7 @@ shim.onBareOut((buf) => {
       if (msg.event === 'peer:paired') {
         startEnforcementIfNeeded()
       }
-      if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow && mainWindowLoaded && !mainWindow.isDestroyed()) {
         mainWindow.webContents.send('bare-event', msg)
       } else {
         bufferedEvents.push(msg)
@@ -594,10 +600,15 @@ app.whenReady().then(() => {
           console.warn('[main] linux capability check failed:', e.message)
         }
       }, (e) => console.warn('[main] gnome extension install failed:', e.message))
+        .finally(() => {
+          if (!isQuitting && gnomeExtensionWatchdog) gnomeExtensionWatchdog.start()
+        })
 
       // Watch the extension state and re-enable + alert the parent if the
       // child toggles it off. Without this, a kid can defeat Wayland
       // enforcement in 30 seconds via Settings → Extensions.
+      // Start only after the startup probe/install finishes so we never fire a
+      // bogus extension-missing alert or race with the installer on fresh boot.
       gnomeExtensionWatchdog = new GnomeExtensionWatchdog({
         onTamper: ({ reason }) => {
           console.warn('[main] gnome extension problem detected:', reason)
@@ -621,7 +632,6 @@ app.whenReady().then(() => {
             .catch((e) => console.warn('[main] bypass:detected relay failed:', e.message))
         },
       })
-      gnomeExtensionWatchdog.start()
     } else {
       app.setLoginItemSettings({ openAtLogin: true })
     }
@@ -1015,10 +1025,13 @@ app.whenReady().then(() => {
       }
     }
 
+    mainWindowLoaded = false
     createWindow()
     createTray()
     // Flush any buffered events to the renderer once it's loaded.
     mainWindow.webContents.once('did-finish-load', () => {
+      mainWindowLoaded = true
+      if (!mainWindow || mainWindow.isDestroyed()) return
       for (const ev of bufferedEvents) {
         mainWindow.webContents.send('bare-event', ev)
       }
@@ -1028,7 +1041,7 @@ app.whenReady().then(() => {
     // Auto-update from GitHub releases. Skips in dev (app.isPackaged is false)
     // and in smoke runs since the dialog needs a real focusable window.
     if (!process.env.PEARGUARD_SMOKE && !process.env.PEARGUARD_UI_SMOKE) {
-      initAutoUpdater({ getMainWindow: () => mainWindow })
+      initAutoUpdater({ getMainWindow: () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow : null) })
     }
 
     // Start the foreground monitor only after bare is ready, we know we're in
@@ -1257,17 +1270,24 @@ function reportEnforcementInitFailure(err) {
 // the parent keeps each day, so it builds up 30 over time. Same split as the
 // Android shell.
 async function flushUsageOnce({ full = false } = {}) {
-  if (!enforcement || !bareReady) return
+  if (!enforcement || !bareReady || _flushingUsage) return
+  _flushingUsage = true
   const usage = enforcement.usage.getDailyUsageAll()
   const weekly = enforcement.usage.getWeeklyUsageAll()
   const sessions = enforcement.usage.takeSessions()
   const foregroundPackage = enforcement.usage.getLastForegroundPackage()
   const dailyTotals = enforcement.usage.getDailyTotals(full ? undefined : 2)
-  if (usage.length === 0 && sessions.length === 0 && !full) return
+  if (usage.length === 0 && sessions.length === 0 && !full) {
+    _flushingUsage = false
+    return
+  }
   try {
     await callBare('usage:flush', { usage, weekly, foregroundPackage, sessions, dailyTotals })
   } catch (e) {
+    enforcement.usage.restoreSessions(sessions)
     console.warn('[main] usage:flush failed:', e.message)
+  } finally {
+    _flushingUsage = false
   }
 }
 
@@ -1335,9 +1355,12 @@ app.on('before-quit', () => {
   if (enforcement && enforcement.exeMap && typeof enforcement.exeMap._flushPersist === 'function') {
     enforcement.exeMap._flushPersist()
   }
-  // Close the active session so its seconds land in takeSessions() before we
-  // try to flush one last time.
-  if (enforcement) enforcement.usage.endActive()
+  // Stop enforcement (stops ForegroundMonitor, clears timers, closes the active
+  // session) and destroy any active overlay so its close-veto cannot abort quit.
+  if (enforcement) {
+    enforcement.stop()
+    if (enforcement.overlay) enforcement.overlay.hide()
+  }
   flushUsageOnce()
   // Stamp the runtime-state file so the next launch knows this was a clean
   // quit (user chose Quit from tray / system shutdown) rather than a kill.

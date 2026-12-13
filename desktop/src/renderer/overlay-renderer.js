@@ -5,6 +5,7 @@ const els = {
   appName: document.getElementById('app-name'),
   reason: document.getElementById('reason'),
   main: document.getElementById('main-actions'),
+  mainStatus: document.getElementById('main-status'),
   time: document.getElementById('time-actions'),
   timeGrid: document.getElementById('time-grid'),
   timeStatus: document.getElementById('time-status'),
@@ -80,6 +81,8 @@ function sendTimeRequest(extraSeconds, requestType) {
 function sendApprovalRequest() {
   if (!current) return
   els.btnRequest.disabled = true
+  els.mainStatus.textContent = 'Sending request...'
+  els.mainStatus.className = 'status'
   window.overlay.requestTime({
     packageName: current.packageName,
     appName: current.appName,
@@ -118,18 +121,25 @@ window.overlay.onPayload((payload) => {
   current = payload
   els.appName.textContent = payload.appName || 'App blocked'
   els.reason.textContent = payload.reason || 'This app is blocked.'
+  els.btnRequest.disabled = false
+  els.pinSubmit.disabled = false
+  els.mainStatus.textContent = ''
+  els.mainStatus.className = 'status'
+  els.timeStatus.textContent = ''
+  els.timeStatus.className = 'status'
   configureForCategory(payload.category, payload.packageName)
   renderTimeGrid(payload.timeRequestMinutes || DEFAULT_TIME_OPTIONS)
   showView('main')
 })
 
 window.overlay.onTimeRequestResult((result) => {
+  const statusEl = current && current.category === 'status' ? els.mainStatus : els.timeStatus
   if (result.ok) {
-    els.timeStatus.textContent = 'Request sent. Waiting for parent.'
-    els.timeStatus.className = 'status ok'
+    statusEl.textContent = 'Request sent. Waiting for parent.'
+    statusEl.className = 'status ok'
   } else {
-    els.timeStatus.textContent = result.error || 'Request failed.'
-    els.timeStatus.className = 'status error'
+    statusEl.textContent = result.error || 'Request failed.'
+    statusEl.className = 'status error'
     els.btnRequest.disabled = false
     for (const b of els.timeGrid.querySelectorAll('button')) b.disabled = false
   }

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef, useCallback } from 'react'
 import { useTheme } from '../theme.js'
 
 function statusBadge(status, colors) {
@@ -19,33 +19,48 @@ export default function ChildRequests({ embedded = false } = {}) {
   const [requests, setRequests] = useState([])
   const [loading, setLoading] = useState(true)
   const [clearing, setClearing] = useState(false)
+  const mountedRef = useRef(true)
+  const reqIdRef = useRef(0)
 
-  async function loadRequests() {
+  const loadRequests = useCallback(async () => {
+    const reqId = ++reqIdRef.current
     setLoading(true)
-    const { requests } = await window.callBare('requests:list')
-    // Newest first, so the answer a notification just announced is on top.
-    setRequests((requests || []).slice().sort((a, b) => (b.requestedAt || 0) - (a.requestedAt || 0)))
-    setLoading(false)
-  }
+    try {
+      const res = await window.callBare('requests:list')
+      if (!mountedRef.current || reqId !== reqIdRef.current) return
+      const list = res?.requests || []
+      // Newest first, so the answer a notification just announced is on top.
+      setRequests(list.slice().sort((a, b) => (b.requestedAt || 0) - (a.requestedAt || 0)))
+    } catch {
+      // Leave existing list intact rather than hanging on Loading...
+    } finally {
+      if (mountedRef.current && reqId === reqIdRef.current) setLoading(false)
+    }
+  }, [])
 
   async function handleClearResolved() {
     setClearing(true)
-    await window.callBare('requests:clear')
-    await loadRequests()
-    setClearing(false)
+    try {
+      await window.callBare('requests:clear')
+      await loadRequests()
+    } catch {
+      // Avoid leaving Clearing... stuck on IPC failure or timeout
+    } finally {
+      if (mountedRef.current) setClearing(false)
+    }
   }
 
   useEffect(() => {
-    let isMounted = true
-    loadRequests().then(() => { if (!isMounted) return })
-    const unsubSubmit = window.onBareEvent('request:submitted', () => { if (isMounted) loadRequests() })
-    const unsubUpdated = window.onBareEvent('request:updated', () => { if (isMounted) loadRequests() })
+    mountedRef.current = true
+    loadRequests()
+    const unsubSubmit = window.onBareEvent('request:submitted', () => { loadRequests() })
+    const unsubUpdated = window.onBareEvent('request:updated', () => { loadRequests() })
     return () => {
-      isMounted = false
+      mountedRef.current = false
       unsubSubmit()
       unsubUpdated()
     }
-  }, [])
+  }, [loadRequests])
 
   if (loading) {
     return (

@@ -16,14 +16,14 @@ const KIND_RULES = 'child-rules'
 
 // Fields inside a policy that are device-specific and should NOT be overwritten
 // when importing rules from another child.
-const POLICY_DEVICE_FIELDS = ['pinHash', 'pinPlain', 'locked', 'lockMessage']
+const POLICY_DEVICE_FIELDS = ['pinHash', 'pinPlain', 'pinHashes', 'locked', 'lockMessage', 'lockUntil', 'pauseUntil']
 
 // Deterministic JSON serialization — keys sorted at every depth so that the
 // bytes being signed are reproducible across export and verify.
 function stableStringify (value) {
   if (value === null || typeof value !== 'object') return JSON.stringify(value)
   if (Array.isArray(value)) return '[' + value.map(stableStringify).join(',') + ']'
-  const keys = Object.keys(value).sort()
+  const keys = Object.keys(value).filter(k => value[k] !== undefined).sort()
   return '{' + keys.map(k => JSON.stringify(k) + ':' + stableStringify(value[k])).join(',') + '}'
 }
 

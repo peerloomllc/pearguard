@@ -30,10 +30,13 @@ export default function ChildDetail({ child, initialTab, onBack }) {
   // Listen for notification deep link events directly so we always switch tab,
   // even when the same tab value is requested consecutively (prop wouldn't change).
   useEffect(() => {
-    const unsub = window.onBareEvent('navigate:child:alerts', (data) => {
+    const unsubAlerts = window.onBareEvent('navigate:child:alerts', (data) => {
       if (data?.tab) setTab(data.tab);
     });
-    return () => unsub();
+    const unsubRequests = window.onBareEvent('navigate:child:requests', () => {
+      setTab('activity');
+    });
+    return () => { unsubAlerts(); unsubRequests(); };
   }, []);
   const [showReports, setShowReports] = useState(() => !!window.__pearScreenshotShowReports);
   const [confirmLock, setConfirmLock] = useState(false);
@@ -59,6 +62,7 @@ export default function ChildDetail({ child, initialTab, onBack }) {
   async function applyLock(newLocked, message) {
     await window.callBare('policy:setLock', { childPublicKey: child.publicKey, locked: newLocked, lockMessage: message || '' });
     setLocked(newLocked);
+    if (newLocked) setPauseUntil(0);
   }
 
   async function handleConfirmLock() {

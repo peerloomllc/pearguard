@@ -12,17 +12,19 @@ export default function CoparentRoute () {
   const router = useRouter()
 
   useEffect(() => {
+    let emitTimer: ReturnType<typeof setTimeout> | null = null
     let inviteUrl: string | null = null
 
     // Primary: use search param from Expo Router
     if (params.t) {
-      const decoded = decodeURIComponent(params.t)
+      let decoded = params.t
+      try { decoded = decodeURIComponent(params.t) } catch {}
       inviteUrl = `pear://pearguard/coparent?t=${decoded}`
     }
 
     if (inviteUrl) {
       console.log('[coparent] forwarding invite:', inviteUrl)
-      setTimeout(() => {
+      emitTimer = setTimeout(() => {
         DeviceEventEmitter.emit('pearguardLink', inviteUrl)
       }, 1500)
     } else {
@@ -34,10 +36,14 @@ export default function CoparentRoute () {
         } else {
           console.warn('[coparent] no invite param found in URL')
         }
-      })
+      }).catch(() => {})
     }
 
-    setTimeout(() => router.replace('/'), 2000)
+    const navTimer = setTimeout(() => router.replace('/'), 2000)
+    return () => {
+      if (emitTimer) clearTimeout(emitTimer)
+      clearTimeout(navTimer)
+    }
   }, [])
 
   return (

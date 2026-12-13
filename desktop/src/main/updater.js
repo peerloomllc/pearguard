@@ -21,7 +21,7 @@ function stopWatchdog() {
   // passive .desktop entry, not a service that could race with the installer.
   if (process.platform !== 'win32') return Promise.resolve()
   return new Promise((resolve) => {
-    exec(`sc.exe stop ${WATCHDOG_SVC}`, () => resolve())
+    exec(`sc.exe stop ${WATCHDOG_SVC}`, { timeout: 10000 }, () => resolve())
   })
 }
 
@@ -34,25 +34,32 @@ function initAutoUpdater({ getMainWindow }) {
   autoUpdater.autoInstallOnAppQuit = false
 
   let downloading = false
+  let prompting = false
 
   autoUpdater.on('update-available', async (info) => {
-    if (downloading) return
-    const win = getMainWindow()
-    const { response } = await dialog.showMessageBox(win || undefined, {
-      type: 'info',
-      title: 'PearGuard update available',
-      message: `PearGuard ${info.version} is available.`,
-      detail: `You're currently on ${app.getVersion()}. PearGuard will close briefly to install the update.`,
-      buttons: ['Update now', 'Later'],
-      defaultId: 0,
-      cancelId: 1,
-    })
-    if (response === 0) {
-      downloading = true
-      autoUpdater.downloadUpdate().catch((e) => {
-        downloading = false
-        console.warn('[updater] downloadUpdate failed:', e.message)
+    if (downloading || prompting) return
+    prompting = true
+    try {
+      const win = getMainWindow()
+      const parentWin = win && !win.isDestroyed() ? win : undefined
+      const { response } = await dialog.showMessageBox(parentWin, {
+        type: 'info',
+        title: 'PearGuard update available',
+        message: `PearGuard ${info.version} is available.`,
+        detail: `You're currently on ${app.getVersion()}. PearGuard will close briefly to install the update.`,
+        buttons: ['Update now', 'Later'],
+        defaultId: 0,
+        cancelId: 1,
       })
+      if (response === 0) {
+        downloading = true
+        autoUpdater.downloadUpdate().catch((e) => {
+          downloading = false
+          console.warn('[updater] downloadUpdate failed:', e.message)
+        })
+      }
+    } finally {
+      prompting = false
     }
   })
 

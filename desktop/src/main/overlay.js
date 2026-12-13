@@ -150,7 +150,16 @@ class OverlayManager extends EventEmitter {
     win.setAlwaysOnTop(true, 'screen-saver')
     win.setMenuBarVisibility(false)
 
-    win.loadFile(path.join(this._rendererDir, 'overlay.html'))
+    const loaded = win.loadFile(path.join(this._rendererDir, 'overlay.html'))
+    if (loaded && typeof loaded.catch === 'function') {
+      loaded.catch(() => this.hide())
+    }
+    win.webContents.once('did-fail-load', () => {
+      this.hide()
+    })
+    win.webContents.once('render-process-gone', () => {
+      this.hide()
+    })
     win.webContents.once('did-finish-load', () => {
       if (this._currentPayload && !win.isDestroyed()) {
         win.webContents.send('overlay:payload', this._currentPayload)

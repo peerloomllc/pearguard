@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useTheme } from '../theme.js';
 import Icon from '../icons.js';
 
@@ -159,24 +159,41 @@ function DailySummary({ childPublicKey, colors, spacing, radius }) {
   const [sessions, setSessions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [fadeDir, setFadeDir] = useState(null);
+  const reqIdRef = useRef(0);
+  const navTimerRef = useRef(null);
 
   const today = localDateStr();
   const minDate = dateOffset(today, -29);
 
   const fetchSessions = useCallback((d) => {
+    const reqId = ++reqIdRef.current;
     setLoading(true);
     window.callBare('usage:getSessions', { childPublicKey, date: d })
-      .then((data) => { setSessions(filterSessions(data)); setLoading(false); })
-      .catch(() => { setSessions([]); setLoading(false); });
+      .then((data) => {
+        if (reqId !== reqIdRef.current) return;
+        setSessions(filterSessions(data));
+        setLoading(false);
+      })
+      .catch(() => {
+        if (reqId !== reqIdRef.current) return;
+        setSessions([]);
+        setLoading(false);
+      });
   }, [childPublicKey]);
 
   useEffect(() => { fetchSessions(date); }, [date, fetchSessions]);
 
+  useEffect(() => () => {
+    if (navTimerRef.current) clearTimeout(navTimerRef.current);
+  }, []);
+
   function navigate(dir) {
     const next = dateOffset(date, dir);
     if (next > today || next < minDate) return;
+    if (navTimerRef.current) clearTimeout(navTimerRef.current);
     setFadeDir(dir);
-    setTimeout(() => {
+    navTimerRef.current = setTimeout(() => {
+      navTimerRef.current = null;
       setDate(next);
       setFadeDir(null);
     }, 150);
@@ -248,19 +265,29 @@ function WeeklyTrends({ childPublicKey, colors, spacing, radius }) {
   const [prevSummaries, setPrevSummaries] = useState([]);
   const [loading, setLoading] = useState(true);
   const [animated, setAnimated] = useState(false);
+  const reqIdRef = useRef(0);
 
   const fetchTrends = useCallback(() => {
+    const reqId = ++reqIdRef.current;
     Promise.all([
       window.callBare('usage:getDailySummaries', { childPublicKey, days: period }),
       window.callBare('usage:getDailySummaries', { childPublicKey, days: period * 2 }),
     ]).then(([current, extended]) => {
+      if (reqId !== reqIdRef.current) return;
       setSummaries((current || []).reverse());
       setPrevSummaries((extended || []).slice(period).reverse());
       setLoading(false);
       requestAnimationFrame(() => {
-        requestAnimationFrame(() => setAnimated(true));
+        requestAnimationFrame(() => {
+          if (reqId === reqIdRef.current) setAnimated(true);
+        });
       });
-    }).catch(() => { setSummaries([]); setPrevSummaries([]); setLoading(false); });
+    }).catch(() => {
+      if (reqId !== reqIdRef.current) return;
+      setSummaries([]);
+      setPrevSummaries([]);
+      setLoading(false);
+    });
   }, [childPublicKey, period]);
 
   useEffect(() => {
@@ -421,15 +448,32 @@ function AppDrillDown({ childPublicKey, colors, spacing, radius }) {
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState(null);
   const [sparkData, setSparkData] = useState({});
+  const reqIdRef = useRef(0);
+  const sparkChildRef = useRef(childPublicKey);
 
   const today = localDateStr();
   const minDate = dateOffset(today, -29);
 
   useEffect(() => {
+    sparkChildRef.current = childPublicKey;
+    setSparkData({});
+    setExpanded(null);
+  }, [childPublicKey]);
+
+  useEffect(() => {
+    const reqId = ++reqIdRef.current;
     setLoading(true);
     window.callBare('usage:getSessions', { childPublicKey, date })
-      .then((data) => { setSessions(filterSessions(data)); setLoading(false); })
-      .catch(() => { setSessions([]); setLoading(false); });
+      .then((data) => {
+        if (reqId !== reqIdRef.current) return;
+        setSessions(filterSessions(data));
+        setLoading(false);
+      })
+      .catch(() => {
+        if (reqId !== reqIdRef.current) return;
+        setSessions([]);
+        setLoading(false);
+      });
   }, [childPublicKey, date]);
 
   // Aggregate by app
@@ -447,8 +491,12 @@ function AppDrillDown({ childPublicKey, colors, spacing, radius }) {
     if (expanded === pkg) { setExpanded(null); return; }
     setExpanded(pkg);
     if (!sparkData[pkg]) {
-      window.callBare('usage:getDailySummaries', { childPublicKey, days: 7, packageName: pkg })
-        .then((data) => setSparkData((prev) => ({ ...prev, [pkg]: (data || []).reverse() })))
+      const targetChild = childPublicKey;
+      window.callBare('usage:getDailySummaries', { childPublicKey: targetChild, days: 7, packageName: pkg })
+        .then((data) => {
+          if (sparkChildRef.current !== targetChild) return;
+          setSparkData((prev) => ({ ...prev, [pkg]: (data || []).reverse() }));
+        })
         .catch(() => {});
     }
   }
@@ -649,14 +697,24 @@ function CategoryBreakdown({ childPublicKey, colors, spacing, radius }) {
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState(null);
+  const reqIdRef = useRef(0);
 
   const fetchCategories = useCallback(() => {
+    const reqId = ++reqIdRef.current;
     const params = period === 1
       ? { childPublicKey, date: localDateStr() }
       : { childPublicKey, days: period };
     window.callBare('usage:getCategorySummary', params)
-      .then((data) => { setCategories(data || []); setLoading(false); })
-      .catch(() => { setCategories([]); setLoading(false); });
+      .then((data) => {
+        if (reqId !== reqIdRef.current) return;
+        setCategories(data || []);
+        setLoading(false);
+      })
+      .catch(() => {
+        if (reqId !== reqIdRef.current) return;
+        setCategories([]);
+        setLoading(false);
+      });
   }, [childPublicKey, period]);
 
   useEffect(() => {

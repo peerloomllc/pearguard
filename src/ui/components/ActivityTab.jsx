@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useTheme } from '../theme.js';
 import Icon from '../icons.js';
 import Card from './primitives/Card.jsx';
@@ -314,11 +314,20 @@ export default function ActivityTab({ childPublicKey }) {
   const [allAlerts, setAllAlerts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [clearing, setClearing] = useState(false);
+  const reqIdRef = useRef(0);
 
   function reload() {
+    const reqId = ++reqIdRef.current;
     window.callBare('alerts:list', { childPublicKey })
-      .then((list) => { setAllAlerts(list || []); setLoading(false); })
-      .catch(() => setLoading(false));
+      .then((list) => {
+        if (reqId !== reqIdRef.current) return;
+        setAllAlerts(list || []);
+        setLoading(false);
+      })
+      .catch(() => {
+        if (reqId !== reqIdRef.current) return;
+        setLoading(false);
+      });
   }
 
   useEffect(() => {

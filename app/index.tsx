@@ -29,6 +29,7 @@ import { describeBypassReason } from '../src/bypass-reasons'
 // WebView (re)load so a reloaded context catches up on events it missed.
 import { ReplayBuffer } from '../src/webview-replay'
 import { isInviteLink } from '../src/shell/systemLink'
+import { createLineDecoder } from '../src/line-decoder'
 // Diagnostic log for the intermittent background-return WebView freeze.
 
 const isAndroid = Platform.OS === 'android'
@@ -160,7 +161,7 @@ function handleInviteUrl (url: string) {
   }
   _lastInviteToken = token
   _lastInviteAt = now
-  if (_worklet) sendToWorklet({ method: 'acceptInvite', args: [url] })
+  if (_worklet && _dbReady) sendToWorklet({ method: 'acceptInvite', args: [url] })
   else _pendingInviteUrl = url  // worklet not ready (cold start) — sent from the ready handler
 }
 
@@ -188,8 +189,12 @@ function onEvent (event: string, fn: (data: any) => void) {
 }
 
 function sendToWorklet (msg: object, pendingId?: number) {
+  if (!_worklet) {
+    if (pendingId !== undefined) settlePending(pendingId, { error: 'worklet not running' })
+    return
+  }
   try {
-    _worklet?.IPC.write(b4a.from(JSON.stringify(msg) + '\n'))
+    _worklet.IPC.write(b4a.from(JSON.stringify(msg) + '\n'))
   } catch (e) {
     console.error('[RN] IPC write error:', e)
     if (pendingId !== undefined) settlePending(pendingId, { error: 'IPC write failed' })
@@ -311,6 +316,8 @@ export default function Root () {
   const scanResolve = useRef<((url: string) => void) | null>(null)
   const scanReject  = useRef<((reason: string) => void) | null>(null)
   const backPending = useRef(false)
+  const backTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const webViewGen = useRef(0)
   const router = useRouter()
 
   // Keep module-level inject pointer in sync with current WebView ref on every render
@@ -324,6 +331,7 @@ export default function Root () {
       // Android back gesture result from WebView
       if (msg.method === 'back:result') {
         backPending.current = false
+        if (backTimer.current) { clearTimeout(backTimer.current); backTimer.current = null }
         if (!msg.args?.handled) BackHandler.exitApp()
         return
       }
@@ -571,7 +579,9 @@ export default function Root () {
       // Forward everything else to Bare
       // bareId routes response back to the right callback; msg.id is preserved for the WebView response
       const bareId = _nextId++
+      const gen = webViewGen.current
       addPending(bareId, result => {
+        if (gen !== webViewGen.current) return
         webViewRef.current?.injectJavaScript(
           'window.__pearResponse(' + msg.id + ', ' + JSON.stringify(result.result ?? null) + ', ' + JSON.stringify(result.error ?? null) + ');true;'
         )
@@ -592,7 +602,9 @@ export default function Root () {
         backPending.current = true
         webViewRef.current.injectJavaScript('window.__pearBack?.();true;')
         // Safety timeout: if WebView doesn't respond within 500ms, exit
-        setTimeout(() => {
+        if (backTimer.current) clearTimeout(backTimer.current)
+        backTimer.current = setTimeout(() => {
+          backTimer.current = null
           if (backPending.current) {
             backPending.current = false
             BackHandler.exitApp()
@@ -602,11 +614,15 @@ export default function Root () {
       }
       return false
     })
-    return () => sub.remove()
+    return () => {
+      if (backTimer.current) { clearTimeout(backTimer.current); backTimer.current = null }
+      sub.remove()
+    }
   }, [])
 
   useEffect(() => {
-    let buf = ''
+    let cancelled = false
+    let decodeLines = createLineDecoder()
     const nativeSubs: ReturnType<typeof DeviceEventEmitter.addListener>[] = []
 
     // Terminate the WebView's render process on a resume from a long background
@@ -650,7 +666,7 @@ export default function Root () {
       // checked these flags (finding them null) before this promise resolves.
       // Check for invite join links via Linking (still uses Expo Router for /join).
       const initialUrl = await Linking.getInitialURL().catch(() => null)
-      if (initialUrl && initialUrl.startsWith('pear://pearguard/join')) {
+      if (initialUrl && isInviteLink(initialUrl)) {
         _pendingInviteUrl = _pendingInviteUrl ?? initialUrl
       }
       // Notification deep links (alerts, child-requests) are stored in
@@ -854,6 +870,11 @@ export default function Root () {
         })
         nativeSubs.push(sub)
       }
+      if (cancelled) {
+        nativeSubs.forEach(sub => sub.remove())
+        nativeSubs.length = 0
+        return
+      }
 
       // If worklet already running (e.g. returning from setup screen or after deep-link
       // navigation), mark DB ready immediately and send init (bare will re-emit 'ready'
@@ -873,13 +894,11 @@ export default function Root () {
       const bundleAsset = Asset.fromModule(bareModule)
       await bundleAsset.downloadAsync()
       const source = await fetch(bundleAsset.localUri!).then(r => r.text())
+      if (cancelled || (_workletStarted && _worklet)) return
       // Handler for messages from Bare. Defined once and re-attached on every
       // (re)spawn of the worklet.
       const onWorkletData = (chunk: Uint8Array) => {
-        buf += b4a.toString(chunk)
-        const lines = buf.split('\n')
-        buf = lines.pop() ?? ''
-        for (const line of lines) {
+        for (const line of decodeLines(chunk)) {
           if (!line.trim()) continue
           try {
             const msg = JSON.parse(line)
@@ -1074,6 +1093,8 @@ export default function Root () {
               // Clear the native policy first so AppBlockerModule stops blocking and any
               // active overlay is dismissed before navigating away.
               if (msg.event === 'child:reset') {
+                stopHeartbeatTimer()
+                _mode = null
                 NativeModules.UsageStatsModule?.clearChildState?.()
                 NativeModules.UsageStatsModule?.dismissAllOverlays?.()
                 router.replace('/setup')
@@ -1248,18 +1269,20 @@ export default function Root () {
       // it. The worklet emits 'terminate' if the native Bare thread dies; without a
       // handler the app looked alive but did nothing and every pending call hung.
       const spawnWorklet = () => {
-        buf = ''
+        decodeLines = createLineDecoder()
+        _dbReady = false
         _workletStarted = true
-        _worklet = new Worklet()
-        _worklet.on('terminate', onWorkletTerminate)
-        _worklet.IPC.on('data', onWorkletData)
+        const w = new Worklet()
+        _worklet = w
+        w.on('terminate', () => onWorkletTerminate(w))
+        w.IPC.on('data', onWorkletData)
         // A fresh worklet re-emits 'bareReady', which re-triggers init (registered
         // once below), so the DB reopens and the swarm rejoins on restart.
         // react-native-bare-kit's start() may return undefined rather than a
         // promise — guard so `.catch` doesn't throw a TypeError (which previously
         // aborted the rest of start()). A start that fails silently is caught by
         // the handshake watchdog below, not by this handler.
-        const started = _worklet.start('bare.bundle', source)
+        const started = w.start('bare.bundle', source)
         if (started && typeof started.catch === 'function') {
           started.catch((e: unknown) => console.error('[RN] worklet start error:', e))
         }
@@ -1287,19 +1310,22 @@ export default function Root () {
             _handshakeRespawns++
             console.warn('[RN] handshake watchdog: re-init did not take — respawning worklet (attempt', _handshakeRespawns, 'of', MAX_HANDSHAKE_RESPAWNS + ')')
             rejectAllPending('worklet handshake timeout')
-            try { _worklet?.terminate?.() } catch {}
+            const old = _worklet
             _worklet = null
             _workletStarted = false
+            try { old?.terminate?.() } catch {}
             spawnWorklet()  // re-arms the watchdog for the fresh worklet
           }, HANDSHAKE_TIMEOUT_MS)
         }, HANDSHAKE_TIMEOUT_MS)
       }
 
-      function onWorkletTerminate () {
+      function onWorkletTerminate (terminated: Worklet) {
+        if (_worklet !== terminated) return
         console.error('[RN] Bare worklet terminated — rejecting pending calls and restarting')
         rejectAllPending('worklet terminated')
         _worklet = null
         _workletStarted = false
+        _dbReady = false
         setDbReady(false)
         // Short backoff so a crash-on-start can't spin hot.
         setTimeout(() => { if (!_workletStarted) spawnWorklet() }, 1500)
@@ -1309,7 +1335,11 @@ export default function Root () {
     }
 
     start().catch(e => console.error('[RN] start error:', e))
-    return () => { nativeSubs.forEach(sub => sub.remove()) }
+    return () => {
+      cancelled = true
+      _webViewLoaded = false
+      nativeSubs.forEach(sub => sub.remove())
+    }
   }, [])
 
   // Black-screen watchdog: if the WebView hasn't fired onLoad within 3s after html
@@ -1355,15 +1385,20 @@ export default function Root () {
         onRenderProcessGone={() => {
           console.warn('[RN] WebView render process gone — reloading')
           _webViewLoaded = false
+          webViewGen.current++
+          setWebViewReady(false)
           webViewRef.current?.reload()
         }}
         onContentProcessDidTerminate={() => {
           console.warn('[RN] WebView content process terminated — reloading')
           _webViewLoaded = false
+          webViewGen.current++
+          setWebViewReady(false)
           webViewRef.current?.reload()
         }}
         onLoad={() => {
           _webViewLoaded = true
+          webViewGen.current++
           setWebViewReady(true)
           // Expose platform to WebView UI (used by AvatarPicker to show single Camera button on iOS)
           webViewRef.current?.injectJavaScript('window.__pearPlatform=' + JSON.stringify(Platform.OS) + ';true;')
@@ -1414,8 +1449,8 @@ export default function Root () {
               }
             }).catch?.(() => {})
             PearGuardLink?.getPendingLink?.().then((url: string | null) => {
-              if (url && url.includes('/join')) {
-                sendToWorklet({ method: 'acceptInvite', args: [url] })
+              if (url && isInviteLink(url)) {
+                handleInviteUrl(url)
               }
             }).catch?.(() => {})
           }

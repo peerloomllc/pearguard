@@ -1,5 +1,5 @@
 function compressImage(base64, size, quality, sourceMime) {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const img = new Image()
     img.onload = () => {
       const canvas = document.createElement('canvas')
@@ -14,6 +14,7 @@ function compressImage(base64, size, quality, sourceMime) {
       const dataUrl = canvas.toDataURL(mime, quality)
       resolve(dataUrl.split(',')[1])
     }
+    img.onerror = () => reject(new Error('Failed to decode image'))
     img.src = 'data:' + (sourceMime || 'image/jpeg') + ';base64,' + base64
   })
 }

@@ -589,6 +589,7 @@ AAB_NAME=""; AAB_SIZE=""
 EXE_NAME=""; EXE_SIZE=""
 APPIMAGE_NAME=""; APPIMAGE_SIZE=""
 DEB_NAME=""; DEB_SIZE=""
+RPM_NAME=""; RPM_SIZE=""
 
 if $NEEDS_BUILD; then
 
@@ -732,7 +733,16 @@ if [ -n "$DESKTOP_BUILD_TARGETS" ]; then
   echo "==> Starting desktop build in the background (npm run $DESKTOP_BUILD_TARGETS)..."
   echo "    Log: $DESKTOP_BUILD_LOG"
   DESKTOP_BUILD_STARTED_AT=$(date +%s)
-  ( cd "$REPO_ROOT/desktop" && npm run "$DESKTOP_BUILD_TARGETS" ) > "$DESKTOP_BUILD_LOG" 2>&1 &
+  # electron-builder 25 bundles fpm 1.9.3, which cannot build the .rpm against
+  # rpm >= 4.20 ("File not found ... BUILDROOT"). Use the fpm 1.17 bundle that
+  # electron-builder 26 ships, unpacked to ~/.cache/pearguard-fpm. It builds the
+  # .deb identically.
+  FPM_DIR="$HOME/.cache/pearguard-fpm"
+  if $PUBLISH_LINUX && [ ! -x "$FPM_DIR/fpm" ]; then
+    echo "ERROR: $FPM_DIR/fpm not found. Unpack fpm-1.17.0-ruby-3.4.3-linux-amd64.7z from electron-builder-binaries release fpm@2.1.4 there."
+    exit 1
+  fi
+  ( cd "$REPO_ROOT/desktop" && USE_SYSTEM_FPM=true PATH="$FPM_DIR:$PATH" npm run "$DESKTOP_BUILD_TARGETS" ) > "$DESKTOP_BUILD_LOG" 2>&1 &
   DESKTOP_BUILD_PID=$!
 fi
 
@@ -835,6 +845,8 @@ APPIMAGE_NAME=""
 APPIMAGE_SIZE=""
 DEB_NAME=""
 DEB_SIZE=""
+RPM_NAME=""
+RPM_SIZE=""
 if $PUBLISH_LINUX; then
   echo ""
   echo "==> Building Linux artifacts (AppImage + deb) locally..."
@@ -848,11 +860,15 @@ if $PUBLISH_LINUX; then
   APPIMAGE_NAME="${ARTIFACT_PREFIX:-pearguard}-${RELEASE_TAG}.AppImage"
   DEB_NAME="${ARTIFACT_PREFIX:-pearguard}-${RELEASE_TAG}.deb"
   cp "$REPO_ROOT/desktop/dist/pearguard-${RELEASE_TAG}.AppImage" "$REPO_ROOT/$APPIMAGE_NAME"
+  RPM_NAME="${ARTIFACT_PREFIX:-pearguard}-${RELEASE_TAG}.rpm"
   cp "$REPO_ROOT/desktop/dist/pearguard-${RELEASE_TAG}.deb"      "$REPO_ROOT/$DEB_NAME"
+  cp "$REPO_ROOT/desktop/dist/pearguard-${RELEASE_TAG}.rpm"      "$REPO_ROOT/$RPM_NAME"
   APPIMAGE_SIZE=$(du -sh "$REPO_ROOT/$APPIMAGE_NAME" | cut -f1)
   DEB_SIZE=$(du -sh "$REPO_ROOT/$DEB_NAME" | cut -f1)
+  RPM_SIZE=$(du -sh "$REPO_ROOT/$RPM_NAME" | cut -f1)
   echo "==> Built AppImage: $APPIMAGE_NAME ($APPIMAGE_SIZE)"
   echo "==> Built deb     : $DEB_NAME ($DEB_SIZE)"
+  echo "==> Built rpm     : $RPM_NAME ($RPM_SIZE)"
 
   # electron-updater AppImage clients poll latest-linux.yml the same way
   # Windows polls latest.yml. Filename is hardcoded by electron-updater.
@@ -870,7 +886,7 @@ fi # end NEEDS_BUILD (desktop artifacts)
 # the last confirm before anything irreversible: step 6 commits and step 6b
 # pushes the tag. See RELEASE-PIPELINE.md §2.
 # ---------------------------------------------------------------------------
-for _artifact in "${EXE_NAME:-}" "${APPIMAGE_NAME:-}" "${DEB_NAME:-}"; do
+for _artifact in "${EXE_NAME:-}" "${APPIMAGE_NAME:-}" "${DEB_NAME:-}" "${RPM_NAME:-}"; do
   [ -z "$_artifact" ] && continue
   [ -f "$_artifact" ] || continue
   ( cd "$REPO_ROOT" && sha256sum "$_artifact" > "${_artifact}.sha256" )
@@ -881,7 +897,7 @@ echo ""
 _RELEASE_SUMMARY="APK (${APK_SIZE:-none})"
 if $PUBLISH_PLAY    && [ -n "${AAB_NAME:-}" ];  then _RELEASE_SUMMARY="$_RELEASE_SUMMARY, AAB ($AAB_SIZE)"; fi
 if $PUBLISH_DESKTOP && [ -n "${EXE_NAME:-}" ];  then _RELEASE_SUMMARY="$_RELEASE_SUMMARY, EXE ($EXE_SIZE)"; fi
-if $PUBLISH_LINUX   && [ -n "${APPIMAGE_NAME:-}" ]; then _RELEASE_SUMMARY="$_RELEASE_SUMMARY, AppImage ($APPIMAGE_SIZE), deb ($DEB_SIZE)"; fi
+if $PUBLISH_LINUX   && [ -n "${APPIMAGE_NAME:-}" ]; then _RELEASE_SUMMARY="$_RELEASE_SUMMARY, AppImage ($APPIMAGE_SIZE), deb ($DEB_SIZE), rpm ($RPM_SIZE)"; fi
 _confirm "$_RELEASE_SUMMARY ready to publish?"
 
 # ---------------------------------------------------------------------------
@@ -1008,6 +1024,8 @@ if $PUBLISH_LINUX && [ -n "$APPIMAGE_NAME" ] && [ -f "$APPIMAGE_NAME" ]; then
   [ -f "${APPIMAGE_NAME}.sha256" ] && RELEASE_ASSETS+=("${APPIMAGE_NAME}.sha256")
   RELEASE_ASSETS+=("$DEB_NAME")
   [ -f "${DEB_NAME}.sha256" ] && RELEASE_ASSETS+=("${DEB_NAME}.sha256")
+  RELEASE_ASSETS+=("$RPM_NAME")
+  [ -f "${RPM_NAME}.sha256" ] && RELEASE_ASSETS+=("${RPM_NAME}.sha256")
   # Linux electron-updater clients (AppImage) poll latest-linux.yml the same
   # way Windows clients poll latest.yml. Required for in-app auto-update.
   [ -f "latest-linux.yml" ] && RELEASE_ASSETS+=("latest-linux.yml")
@@ -1168,7 +1186,7 @@ else
   # never reads. Copying them filled the Mac's disk and broke the sync.
   rsync -az --rsync-path=/opt/homebrew/bin/rsync \
     --exclude='.git' --exclude='node_modules' --exclude='android' --exclude='/desktop/dist' \
-    --exclude='/*.apk' --exclude='/*.aab' --exclude='/*.AppImage' --exclude='/*.deb' --exclude='/*.exe' \
+    --exclude='/*.apk' --exclude='/*.aab' --exclude='/*.AppImage' --exclude='/*.deb' --exclude='/*.rpm' --exclude='/*.exe' \
     --exclude='/*.dmg' --exclude='/*.ipa' --exclude='/*.sha256' --exclude='/*.blockmap' --exclude='/latest*.yml' \
     "$REPO_ROOT/" "${MAC_MINI}:${MAC_MINI_REPO_PATH}/"
   echo "    Sync complete."

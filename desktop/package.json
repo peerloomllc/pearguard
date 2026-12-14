@@ -112,6 +112,12 @@
           "arch": [
             "x64"
           ]
+        },
+        {
+          "target": "rpm",
+          "arch": [
+            "x64"
+          ]
         }
       ],
       "icon": "build/icon.png",
@@ -140,6 +146,16 @@
           "from": "build/pearguard-watchdog.service",
           "to": "pearguard-watchdog.service"
         }
+      ]
+    },
+    "rpm": {
+      "afterInstall": "build/deb-postinst.sh",
+      "afterRemove": "build/rpm-postun.sh",
+      "fpm": [
+        "--before-install",
+        "build/rpm-pre.sh",
+        "--before-remove",
+        "build/rpm-preun.sh"
       ]
     },
     "deb": {

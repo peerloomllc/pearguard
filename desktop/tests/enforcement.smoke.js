@@ -3610,6 +3610,37 @@ test('non-GNOME Wayland (KDE/sway) is an unsupported compositor', () => {
   assert.ok(!/log out/i.test(r.childMessage.body), 'must not advise a pointless logout')
 })
 
+test('KDE Wayland with the KWin focus script loaded can enforce', () => {
+  const r = assessLinuxEnforcement({ isWayland: true, hasGnome: false, kwinLive: true })
+  assert.strictEqual(r.ok, true)
+  assert.strictEqual(r.reason, null)
+})
+
+test('KWin adapter ignores focus updates not sent by KWin', async () => {
+  const { createKwinForeground } = require('../src/enforcement/foreground-kwin')
+  const fakeBus = {
+    invoke(msg, cb) {
+      if (msg.member === 'GetNameOwner') return cb(null, ':1.kwin')
+      if (msg.member === 'isScriptLoaded') return cb(null, false)
+      cb(null)
+    },
+    requestName(name, flags, cb) { cb(null, 1) },
+    exportInterface() {},
+    addMatch() {},
+    connection: { on() {} },
+  }
+  const a = createKwinForeground({ scriptPath: '/x.js', bus: fakeBus, log: { warn() {} } })
+  await a.start()
+  a.stop()
+  a._update(String(process.pid), 'spoof', 'spoof', { sender: ':1.child' })
+  await new Promise((r) => setImmediate(r))
+  assert.strictEqual(a.activeWindow(), null)
+  a._update(String(process.pid), 'real', 'node', { sender: ':1.kwin' })
+  await new Promise((r) => setImmediate(r))
+  assert.strictEqual(a.activeWindow().owner.processId, process.pid)
+  assert.strictEqual(a.activeWindow().title, 'real')
+})
+
 test('GNOME Wayland with the extension disabled needs a logout', () => {
   const r = assessLinuxEnforcement({ isWayland: true, hasGnome: true, extensionEnabled: false })
   assert.strictEqual(r.ok, false)

@@ -33,6 +33,7 @@
     "dist": "npm run build"
   },
   "dependencies": {
+    "@homebridge/dbus-native": "^0.7.9",
     "active-win": "^8.2.1",
     "b4a": "^1.8.0",
     "electron-updater": "^6.8.3",
@@ -134,6 +135,13 @@
         {
           "from": "build/gnome-extension",
           "to": "gnome-extension",
+          "filter": [
+            "**/*"
+          ]
+        },
+        {
+          "from": "build/kwin-script",
+          "to": "kwin-script",
           "filter": [
             "**/*"
           ]

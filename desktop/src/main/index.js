@@ -687,8 +687,22 @@ app.whenReady().then(() => {
     // GNOME Shell extension over D-Bus; the wrapper falls back to active-win
     // for Xwayland-hosted apps (Steam, legacy X11 launchers) automatically.
     const { isWaylandSession, makeWaylandActiveWin } = require('../enforcement/foreground-wayland')
-    const activeWin = isWaylandSession() ? makeWaylandActiveWin(baseActiveWin) : baseActiveWin
-    if (isWaylandSession()) console.log('[main] wayland session detected; using gnome-shell-extension foreground adapter')
+    const { isKdeSession, createKwinForeground } = require('../enforcement/foreground-kwin')
+    let activeWin = baseActiveWin
+    if (isWaylandSession() && isKdeSession()) {
+      // KDE Plasma: our KWin script pushes the focused window over D-Bus.
+      kwinForeground = createKwinForeground({
+        scriptPath: path.join(process.resourcesPath, 'kwin-script', 'pearguard-focus.js'),
+      })
+      kwinForegroundReady = kwinForeground.start().then(
+        () => console.log('[main] kde wayland session detected; kwin focus script loaded'),
+        (e) => console.warn('[main] kwin focus script failed to load:', e.message),
+      )
+      activeWin = async () => kwinForeground.activeWindow()
+    } else if (isWaylandSession()) {
+      activeWin = makeWaylandActiveWin(baseActiveWin)
+      console.log('[main] wayland session detected; using gnome-shell-extension foreground adapter')
+    }
     const sodium = require('sodium-native')
     const overridesStore = new OverridesStore({
       filePath: path.join(app.getPath('userData'), 'overrides.json'),
@@ -1112,6 +1126,11 @@ async function probeExtensionLive() {
   return false
 }
 
+// KDE Plasma Wayland foreground adapter (foreground-kwin.js), set up with the
+// foreground monitor. The capability check waits on kwinForegroundReady.
+let kwinForeground = null
+let kwinForegroundReady = null
+
 // Has this launch already told the parent enforcement is dead? One alert per
 // run: the check is cheap but the parent doesn't need it on a loop.
 let linuxCapabilityReported = false
@@ -1181,8 +1200,11 @@ async function reportLinuxEnforcementCapability() {
   }
   const dbusLive = extensionEnabled && !sessionLocked ? await probeDbusLive() : null
 
+  if (kwinForegroundReady) await kwinForegroundReady
+  const kwinLive = !!kwinForeground && kwinForeground.isLive()
+
   const verdict = assessLinuxEnforcement({
-    isLinux: true, isWayland, hasGnome, extensionEnabled, dbusLive, sessionLocked, extensionState,
+    isLinux: true, isWayland, hasGnome, extensionEnabled, dbusLive, sessionLocked, extensionState, kwinLive,
   })
 
   if (verdict.ok) {
@@ -1192,7 +1214,7 @@ async function reportLinuxEnforcementCapability() {
 
   linuxCapabilityReported = true
   console.error('[main] *** ENFORCEMENT IS NOT WORKING ***', verdict.reason,
-    { hasGnome, extensionEnabled, extensionState, sessionLocked, dbusLive })
+    { hasGnome, extensionEnabled, extensionState, sessionLocked, dbusLive, kwinLive })
 
   try {
     new Notification({

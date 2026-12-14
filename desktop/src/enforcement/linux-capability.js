@@ -37,6 +37,7 @@ const REASON_OUT_OF_DATE = 'linux:extension-out-of-date'
  * @param {boolean|null} env.dbusLive    extension answering on D-Bus? null = unknown/not probed
  * @param {boolean} env.sessionLocked    if locked, dbusLive is meaningless (see above)
  * @param {string|null} env.extensionState `State:` from `gnome-extensions info`, null = unknown
+ * @param {boolean} env.kwinLive         KDE: our KWin focus script is loaded (foreground-kwin.js)
  *
  * @returns {{ ok: boolean, reason: string|null, childMessage: {title,body}|null }}
  */
@@ -48,12 +49,16 @@ function assessLinuxEnforcement({
   dbusLive = null,
   sessionLocked = false,
   extensionState = null,
+  kwinLive = false,
 } = {}) {
   // Non-Linux, or X11: active-win handles it. Nothing to check.
   if (!isLinux || !isWayland) return { ok: true, reason: null, childMessage: null }
 
-  // Wayland without GNOME: we have no foreground adapter at all, and no path to
-  // one. This is a hard capability failure and no amount of logging out fixes it.
+  // KDE Plasma Wayland: our KWin script reports the focused window.
+  if (!hasGnome && kwinLive) return { ok: true, reason: null, childMessage: null }
+
+  // Wayland without GNOME or a live KWin script: we have no foreground adapter.
+  // This is a hard capability failure and no amount of logging out fixes it.
   if (!hasGnome) {
     return {
       ok: false,

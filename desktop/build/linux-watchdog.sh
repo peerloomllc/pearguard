@@ -70,10 +70,13 @@ main_pid() {
 
 launch() {
   local user=$1
-  if out=$(systemd-run --user --machine="$user@.host" --collect --quiet -- "$APP" --hidden 2>&1); then
+  # stdio goes to /dev/null, not a pipe: systemd-run hands its stdio to the
+  # system bus, and on Fedora SELinux stops dbus-broker writing to a pipe owned
+  # by this service, so the start failed with "Bad message" every time.
+  if systemd-run --user --machine="$user@.host" --collect --quiet -- "$APP" --hidden </dev/null >/dev/null 2>&1; then
     log "started PearGuard for $user"
   else
-    log "start failed for $user: $out"
+    log "start failed for $user (systemd-run exit $?)"
   fi
 }
 

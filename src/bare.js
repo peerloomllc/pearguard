@@ -1131,6 +1131,16 @@ async function _handlePeerMessage (msg, conn, remoteKeyHex) {
       const { packageName, appName, grantedAt, expiresAt } = msg.payload
       const peerRecord = await db.get('peers:' + childPublicKey).catch(() => null)
       const childDisplayName = peerRecord?.value?.displayName || 'Your child'
+      // The child re-sends every PIN use from the last 7 days on each
+      // reconnect. A copy we already stored is a replay, not a new PIN use:
+      // emitting it again posted a fresh notification every time the phones
+      // reconnected, for days (#335). Same guard as case 'bypass:alert'.
+      const alertKey = 'alert:' + childPublicKey + ':' + grantedAt
+      if (_seenBypassAlerts.has(alertKey) || await db.get(alertKey).catch(() => null)) {
+        log('[bare] ignoring duplicate pin:override', grantedAt, 'from', childPublicKey.slice(0, 12))
+        break
+      }
+      _seenBypassAlerts.add(alertKey)
       const alertEntry = {
         id: 'pin_override:' + grantedAt,
         type: 'pin_override',
@@ -1141,7 +1151,7 @@ async function _handlePeerMessage (msg, conn, remoteKeyHex) {
         childDisplayName,
         expiresAt,
       }
-      await db.put('alert:' + childPublicKey + ':' + grantedAt, alertEntry)
+      await db.put(alertKey, alertEntry)
       // Store as override so parent's overrides:list shows it as active
       await db.put('override:' + childPublicKey + ':' + grantedAt, {
         packageName, appName: appName || packageName, childPublicKey,

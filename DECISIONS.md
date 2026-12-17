@@ -2,6 +2,14 @@
 
 Per-app decision log for PearGuard. Append-only, newest on top. See `/home/tim/peerloomllc/CONSTITUTION.md` §4 for the entry format.
 
+## 2026-12-17 - keep the default dead-peer timeout; re-send lossy events on reconnect
+
+Tier: T2
+Context: a child keeps a vanished parent in `parentPeers` for ~15 s (15,497 ms in harness scenario 19) until `peer:disconnected` fires. Messages sent in that window go into a socket nobody reads and are not queued.
+Choice: leave the transport timeout alone. The two events that were lost (bypass alerts and PIN uses) are re-sent on every reconnect (#256), and the parent ignores copies it already has (#336). Everything else is re-derived on reconnect.
+Alternatives: shorten the dead-peer timeout. Rejected because hyperdht keepalive is 5 s, and a shorter timeout would drop healthy links on flaky mobile networks.
+Compat: no change. Revisit only if a new message type appears that cannot be re-derived on reconnect.
+
 ## 2026-12-12 - bump policy.version and send policy:ack on child app:decision
 
 Tier: T2

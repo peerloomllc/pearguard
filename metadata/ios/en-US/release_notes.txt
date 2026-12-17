@@ -1,8 +1,5 @@
 ## What's Changed
 
-New Features
-  - PearGuard is now available for Fedora as a native package. Like the Debian package, it includes a background helper that reopens PearGuard if it gets closed.
-  - App blocking and time limits now work on KDE Plasma desktops, including Fedora KDE.
-
 Bug Fixes
-  - On Fedora, PearGuard now reopens automatically if it is closed.
+  
+  - Using your PIN on your child's phone now sends you one notification. Before, the same notice could come back every time the phones reconnected, for several days.

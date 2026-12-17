@@ -55,6 +55,11 @@ module.exports = {
       const after = (await call(parent, 'alerts:list', { childPublicKey: childPub })).length
       log('alerts after the first reconnect:', before, '| after a second:', after)
       if (after !== before) throw new Error('re-sending duplicated alerts: ' + before + ' became ' + after)
+      // Nor post a second notification for an event the parent already has
+      // (#335: one PIN use notified the parent again on every reconnect).
+      const renotified = parent.events.filter((m) => m.event === 'alert:bypass' || m.event === 'alert:pin_override')
+      log('alert events after the second reconnect:', renotified.length)
+      if (renotified.length) throw new Error('re-sent alerts notified again: ' + renotified.map((m) => m.event).join(', '))
     } finally {
       teardown([parent, child])
     }

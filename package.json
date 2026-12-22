@@ -40,7 +40,7 @@
     "expo-splash-screen": "^55.0.17",
     "expo-system-ui": "^6.0.7",
     "hyperbee": "^2.27.3",
-    "hypercore": "^11.26.0",
+    "hypercore": "^11.43.2",
     "hyperdht": "^6.29.0",
     "hyperswarm": "^4.17.0",
     "jsqr": "^1.4.0",

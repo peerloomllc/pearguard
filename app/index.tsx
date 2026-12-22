@@ -30,6 +30,7 @@ import { describeBypassReason } from '../src/bypass-reasons'
 import { ReplayBuffer } from '../src/webview-replay'
 import { isInviteLink } from '../src/shell/systemLink'
 import { createLineDecoder } from '../src/line-decoder'
+import { createBgSyncWake } from '../src/shell/bgSyncWake'
 // Diagnostic log for the intermittent background-return WebView freeze.
 
 const isAndroid = Platform.OS === 'android'
@@ -87,6 +88,17 @@ export function shouldRecoverAfterBackground (bgMs: number): boolean {
 function clearHandshakeWatchdog () {
   if (_handshakeTimer) { clearTimeout(_handshakeTimer); _handshakeTimer = null }
 }
+// iOS woke the sleeping app to sync (src/shell/bgSyncWake.js). The first peer
+// that answers ends it, as at a cold start.
+const _bgSyncWake = createBgSyncWake({
+  isReady: () => _dbReady,
+  isActive: () => AppState.currentState === 'active',
+  resume: () => { try { _worklet?.resume() } catch {} },
+  suspend: () => { try { _worklet?.suspend() } catch {} },
+  sync: () => sendToWorklet({ method: 'swarm:reconnect' })
+})
+if (Platform.OS === 'ios' && PearGuardBGSync) new NativeEventEmitter(PearGuardBGSync).addListener('bgSyncTask', _bgSyncWake.onTask)
+
 const _pending = new Map<number, { cb: (msg: any) => void; timer: ReturnType<typeof setTimeout> }>()
 const IPC_TIMEOUT_MS = 30000
 // Register a pending IPC call with a timeout so a lost worklet reply — a dropped
@@ -1113,6 +1125,7 @@ export default function Root () {
               // iOS: complete background sync task on successful P2P activity
               if (!isAndroid && (msg.event === 'peer:connected' || msg.event === 'child:connected' || msg.event === 'usage:received' || msg.event === 'policy:synced')) {
                 PearGuardBGSync?.completeBGSync?.(true)
+                _bgSyncWake.finish()
               }
               ;(_eventHandlers.get(msg.event) ?? []).forEach(fn => fn(msg.data))
             } else if (msg.method === 'native:setPolicy') {

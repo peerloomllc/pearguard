@@ -95,9 +95,14 @@ const _bgSyncWake = createBgSyncWake({
   isActive: () => AppState.currentState === 'active',
   resume: () => { try { _worklet?.resume() } catch {} },
   suspend: () => { try { _worklet?.suspend() } catch {} },
-  sync: () => sendToWorklet({ method: 'swarm:reconnect' })
+  sync: () => sendToWorklet({ method: 'swarm:reconnect' }),
+  complete: (ok: boolean) => PearGuardBGSync.completeBGSync(ok)
 })
-if (Platform.OS === 'ios' && PearGuardBGSync) new NativeEventEmitter(PearGuardBGSync).addListener('bgSyncTask', _bgSyncWake.onTask)
+if (Platform.OS === 'ios' && PearGuardBGSync) {
+  const bgSyncEvents = new NativeEventEmitter(PearGuardBGSync)
+  bgSyncEvents.addListener('bgSyncTask', _bgSyncWake.onTask)
+  bgSyncEvents.addListener('bgSyncLimit', _bgSyncWake.onLimit)
+}
 
 const _pending = new Map<number, { cb: (msg: any) => void; timer: ReturnType<typeof setTimeout> }>()
 const IPC_TIMEOUT_MS = 30000
@@ -1124,9 +1129,8 @@ export default function Root () {
               }
               // iOS: complete background sync task on successful P2P activity
               if (!isAndroid && (msg.event === 'peer:connected' || msg.event === 'child:connected' || msg.event === 'usage:received' || msg.event === 'policy:synced')) {
-                // Sleep first: that asks iOS for the time to close the connections.
-                _bgSyncWake.finish()
-                PearGuardBGSync?.completeBGSync?.(true)
+                if (_bgSyncWake.running()) _bgSyncWake.finish(true)
+                else PearGuardBGSync?.completeBGSync?.(true)
               }
               ;(_eventHandlers.get(msg.event) ?? []).forEach(fn => fn(msg.data))
             } else if (msg.method === 'native:setPolicy') {

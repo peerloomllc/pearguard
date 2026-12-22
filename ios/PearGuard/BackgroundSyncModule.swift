@@ -1,7 +1,36 @@
 import BackgroundTasks
+import React
 
 @objc(PearGuardBGSync)
-class BackgroundSyncModule: NSObject {
+class BackgroundSyncModule: RCTEventEmitter {
+  // The running shell, if there is one. iOS used to end the app soon after it
+  // was left, so a task always came with a cold start, which asks
+  // checkPendingBGSync. Now the app sleeps (src/iosSleep.js) and a task wakes
+  // it, so the shell has to be told.
+  private static weak var shared: BackgroundSyncModule?
+  private var hasListeners = false
+
+  override init() {
+    super.init()
+    BackgroundSyncModule.shared = self
+  }
+
+  @objc override func supportedEvents() -> [String] { return ["bgSyncTask", "bgSyncLimit"] }
+  override func startObserving() { hasListeners = true }
+  override func stopObserving() { hasListeners = false }
+
+  // iOS gives a sync about 30 s. The app stays connected for 10 s after the
+  // limit (src/iosSleep.js), so the limit leaves room for that.
+  private static func tellShell() {
+    DispatchQueue.main.async { send("bgSyncTask") }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 12) { send("bgSyncLimit") }
+  }
+
+  private static func send(_ name: String) {
+    guard let shell = shared, shell.hasListeners else { return }
+    shell.sendEvent(withName: name, body: nil)
+  }
+
   static let taskIdentifier = "com.pearguard.bgsync"
   private static let lock = NSLock()
   private static var pendingTask: BGAppRefreshTask?
@@ -32,6 +61,7 @@ class BackgroundSyncModule: NSObject {
       lock.unlock()
     }
     scheduleNext()
+    tellShell()
   }
 
   static func scheduleNext() {
@@ -59,5 +89,5 @@ class BackgroundSyncModule: NSObject {
     BackgroundSyncModule.lock.unlock()
   }
 
-  @objc static func requiresMainQueueSetup() -> Bool { return false }
+  @objc override static func requiresMainQueueSetup() -> Bool { return false }
 }

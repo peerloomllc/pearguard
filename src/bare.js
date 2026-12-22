@@ -2074,5 +2074,8 @@ async function rebuildLocalDb (opts = {}) {
   }
 }
 
+// iPhones: go to sleep with the app, so iOS does not end it (iosSleep.js).
+if (typeof Bare !== 'undefined' && Bare.platform === 'ios') require('./iosSleep').sleepWithApp(Bare, () => swarm)
+
 // Signal that bare.js has loaded (before init is called)
 send({ type: 'event', event: 'bareReady', data: {} })

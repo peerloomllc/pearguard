@@ -38,7 +38,7 @@
     "b4a": "^1.8.0",
     "electron-updater": "^6.8.3",
     "hyperbee": "^2.27.3",
-    "hypercore": "^11.26.0",
+    "hypercore": "^11.43.2",
     "hypercore-errors": "^1.5.0",
     "hyperdht": "^6.29.0",
     "hyperswarm": "^4.17.0",
@@ -49,6 +49,11 @@
     "@electron/rebuild": "^3.6.0",
     "electron": "^33.0.0",
     "electron-builder": "^25.1.8"
+  },
+  "overrides": {
+    "fs-native-extensions": "1.5.0",
+    "hypercore-storage": "3.4.0",
+    "rocksdb-native": "3.19.7"
   },
   "build": {
     "appId": "com.peerloomllc.pearguard",

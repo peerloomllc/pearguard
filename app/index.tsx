@@ -1124,8 +1124,9 @@ export default function Root () {
               }
               // iOS: complete background sync task on successful P2P activity
               if (!isAndroid && (msg.event === 'peer:connected' || msg.event === 'child:connected' || msg.event === 'usage:received' || msg.event === 'policy:synced')) {
-                PearGuardBGSync?.completeBGSync?.(true)
+                // Sleep first: that asks iOS for the time to close the connections.
                 _bgSyncWake.finish()
+                PearGuardBGSync?.completeBGSync?.(true)
               }
               ;(_eventHandlers.get(msg.event) ?? []).forEach(fn => fn(msg.data))
             } else if (msg.method === 'native:setPolicy') {

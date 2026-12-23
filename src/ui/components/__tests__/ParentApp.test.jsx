@@ -103,3 +103,47 @@ test('dismisses PIN overlay and shows dashboard after pin:set succeeds', async (
     expect(screen.getByText('Dashboard')).toBeInTheDocument();
   });
 });
+
+describe("What's new", () => {
+  const version = require('../../../../whats-new.json').find((e) => e.sections.some((s) => /^new/i.test(s.title))).version;
+  let prefs;
+  let handlers;
+  beforeEach(() => {
+    handlers = [];
+    window.__pearVersion = version;
+    window.__registerBackHandler = (h) => handlers.push(h);
+    window.__unregisterBackHandler = (h) => { handlers = handlers.filter((x) => x !== h); };
+    window.callBare = jest.fn().mockImplementation((method, args) => {
+      if (method === 'pin:isSet') return Promise.resolve({ isSet: true });
+      if (method === 'pref:get') return Promise.resolve(prefs[args.key] ?? null);
+      if (method === 'pref:set') prefs[args.key] = args.value;
+      return Promise.resolve({});
+    });
+  });
+  afterEach(() => {
+    delete window.__pearVersion;
+    delete window.__registerBackHandler;
+    delete window.__unregisterBackHandler;
+  });
+
+  test('shows once after an update and Back closes it', async () => {
+    prefs = { 'onboarding:welcomeSeen': true, 'whatsNew:seen': '1.0.0' };
+    const { unmount } = render(<ParentApp />);
+    await screen.findByText("What's new in PearGuard");
+    await waitFor(() => expect(prefs['whatsNew:seen']).toBe(version));
+    act(() => { expect(handlers.at(-1)()).toBe(true); });
+    await waitFor(() => expect(screen.queryByText("What's new in PearGuard")).not.toBeInTheDocument());
+    unmount();
+    render(<ParentApp />);
+    await screen.findByText('Dashboard panel');
+    await act(async () => {});
+    expect(screen.queryByText("What's new in PearGuard")).not.toBeInTheDocument();
+  });
+
+  test('a new install does not see it', async () => {
+    prefs = {};
+    render(<ParentApp />);
+    await waitFor(() => expect(prefs['whatsNew:seen']).toBe(version));
+    expect(screen.queryByText("What's new in PearGuard")).not.toBeInTheDocument();
+  });
+});

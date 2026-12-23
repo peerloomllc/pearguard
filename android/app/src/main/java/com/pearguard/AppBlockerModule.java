@@ -31,6 +31,8 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityWindowInfo;
 import android.util.TypedValue;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -50,10 +52,12 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
+import java.util.List;
 import java.util.Set;
 
 public class AppBlockerModule extends AccessibilityService {
@@ -316,6 +320,7 @@ public class AppBlockerModule extends AccessibilityService {
      * burst after a dismissal (recents-return bypass mitigation).
      */
     private void enforceCurrentForeground() {
+        closeBlockedFloatingWindows();
         // Query the actual foreground app. This catches cases where lastForegroundPackage
         // is stale - e.g. after the user enters recents (which sets lastForegroundPackage
         // to the launcher) and then returns to a blocked app without a
@@ -427,6 +432,38 @@ public class AppBlockerModule extends AccessibilityService {
         if (!deferredDismissScheduled) return;
         deferredDismissScheduled = false;
         burstHandler.removeCallbacks(deferredDismiss);
+    }
+
+    /** Packages shown in a floating (picture-in-picture) window right now. */
+    static Set<String> getFloatingPackages() {
+        Set<String> pkgs = new java.util.HashSet<>();
+        AppBlockerModule inst = sInstance;
+        if (inst == null || !UsageSessionUtil.isScreenInteractive(inst)) return pkgs;
+        for (AccessibilityNodeInfo root : inst.floatingWindowRoots()) {
+            pkgs.add(String.valueOf(root.getPackageName()));
+        }
+        return pkgs;
+    }
+
+    private List<AccessibilityNodeInfo> floatingWindowRoots() {
+        List<AccessibilityNodeInfo> roots = new ArrayList<>();
+        try {
+            for (AccessibilityWindowInfo w : getWindows()) {
+                if (!w.isInPictureInPictureMode()) continue;
+                AccessibilityNodeInfo root = w.getRoot();
+                if (root != null) roots.add(root);
+            }
+        } catch (Exception ignored) {}
+        return roots;
+    }
+
+    /** The overlay only covers the app in front, so a blocked app's floating window is closed. */
+    private void closeBlockedFloatingWindows() {
+        for (AccessibilityNodeInfo root : floatingWindowRoots()) {
+            if (getBlockReason(String.valueOf(root.getPackageName())) != null) {
+                root.performAction(AccessibilityNodeInfo.ACTION_DISMISS);
+            }
+        }
     }
 
     /**
@@ -569,6 +606,8 @@ public class AppBlockerModule extends AccessibilityService {
             if (overlayView != null) dismissOverlay();
             return;
         }
+
+        closeBlockedFloatingWindows();
 
         // Track the last real foreground package for the EnforcementService polling loop (#66).
         // Always update for the home launcher (even though it is a system app with no launch
@@ -1002,7 +1041,7 @@ public class AppBlockerModule extends AccessibilityService {
         return seconds;
     }
 
-    private static int computeDailyUsageSeconds(Context ctx, String packageName) {
+    static int computeDailyUsageSeconds(Context ctx, String packageName) {
         UsageStatsManager usm = (UsageStatsManager) ctx.getSystemService(Context.USAGE_STATS_SERVICE);
         if (usm == null) return 0;
         Calendar cal = Calendar.getInstance();
@@ -1013,19 +1052,16 @@ public class AppBlockerModule extends AccessibilityService {
         long startOfDay = cal.getTimeInMillis();
         long now = System.currentTimeMillis();
         try {
-            UsageEvents events = usm.queryEvents(startOfDay, now);
-            if (events == null) return 0;
-            UsageEvents.Event event = new UsageEvents.Event();
+            List<UsageSessionUtil.Event> events = UsageSessionUtil.queryEvents(usm, startOfDay, now);
             long totalMs = 0;
             long sessionStart = -1;
-            while (events.hasNextEvent()) {
-                events.getNextEvent(event);
-                if (!packageName.equals(event.getPackageName())) continue;
-                if (event.getEventType() == UsageEvents.Event.MOVE_TO_FOREGROUND) {
-                    sessionStart = event.getTimeStamp();
-                } else if (event.getEventType() == UsageEvents.Event.MOVE_TO_BACKGROUND
+            for (UsageSessionUtil.Event event : events) {
+                if (!packageName.equals(event.pkg)) continue;
+                if (event.type == UsageEvents.Event.MOVE_TO_FOREGROUND) {
+                    sessionStart = event.time;
+                } else if (event.type == UsageEvents.Event.MOVE_TO_BACKGROUND
                         && sessionStart >= 0) {
-                    totalMs += event.getTimeStamp() - sessionStart;
+                    totalMs += event.time - sessionStart;
                     sessionStart = -1;
                 }
             }
@@ -1119,7 +1155,7 @@ public class AppBlockerModule extends AccessibilityService {
         return seconds;
     }
 
-    private static int computeTotalDailyUsageSeconds(Context ctx, JSONObject policy) {
+    static int computeTotalDailyUsageSeconds(Context ctx, JSONObject policy) {
         UsageStatsManager usm = (UsageStatsManager) ctx.getSystemService(Context.USAGE_STATS_SERVICE);
         if (usm == null) return 0;
         Calendar cal = Calendar.getInstance();
@@ -1138,25 +1174,23 @@ public class AppBlockerModule extends AccessibilityService {
             }
         }
         try {
-            UsageEvents events = usm.queryEvents(startOfDay, now);
-            if (events == null) return 0;
-            UsageEvents.Event event = new UsageEvents.Event();
+            List<UsageSessionUtil.Event> events = UsageSessionUtil.queryEvents(usm, startOfDay, now);
             // Track an open session per package so interleaved app switches sum correctly.
             Map<String, Long> sessionStart = new java.util.HashMap<>();
-            long totalMs = 0;
-            while (events.hasNextEvent()) {
-                events.getNextEvent(event);
-                String pkg = event.getPackageName();
+            // Spans, not a sum: a floating video over another app is one stretch of screen time.
+            List<long[]> spans = new ArrayList<>();
+            for (UsageSessionUtil.Event event : events) {
+                String pkg = event.pkg;
                 if (pkg == null) continue;
                 if (pkg.equals(ctx.getPackageName())) continue;
                 if (isSystemOverlayPackage(ctx, pkg)) continue;
                 if (PhoneAppHelper.isPhoneOrMessagingApp(ctx, pkg)) continue;
                 if (screenTimeExempt.contains(pkg)) continue;
-                if (event.getEventType() == UsageEvents.Event.MOVE_TO_FOREGROUND) {
-                    sessionStart.put(pkg, event.getTimeStamp());
-                } else if (event.getEventType() == UsageEvents.Event.MOVE_TO_BACKGROUND) {
+                if (event.type == UsageEvents.Event.MOVE_TO_FOREGROUND) {
+                    sessionStart.put(pkg, event.time);
+                } else if (event.type == UsageEvents.Event.MOVE_TO_BACKGROUND) {
                     Long start = sessionStart.remove(pkg);
-                    if (start != null) totalMs += event.getTimeStamp() - start;
+                    if (start != null) spans.add(new long[]{ start, event.time });
                 }
             }
             // Any package still in the foreground — add elapsed time since its
@@ -1170,9 +1204,9 @@ public class AppBlockerModule extends AccessibilityService {
                 Long start = e.getValue();
                 if (start == null) continue;
                 if (!UsageSessionUtil.shouldAccrueOpenSession(screenInteractive, e.getKey(), currentForeground)) continue;
-                totalMs += now - start;
+                spans.add(new long[]{ start, now });
             }
-            return (int)(totalMs / 1000);
+            return (int)(UsageSessionUtil.unionMs(spans) / 1000);
         } catch (Exception e) {
             return 0;
         }

@@ -5,8 +5,6 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
-import android.app.usage.UsageEvents;
-import android.app.usage.UsageStatsManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -553,7 +551,7 @@ public class EnforcementService extends Service {
             int limitSeconds = appPolicy.optInt("dailyLimitSeconds", -1);
             if (limitSeconds <= 0) return;
 
-            int usedSeconds = getDailyUsageSeconds(foregroundPkg);
+            int usedSeconds = AppBlockerModule.computeDailyUsageSeconds(this, foregroundPkg);
             int remainingSeconds = limitSeconds - usedSeconds;
             if (remainingSeconds <= 0) return;
 
@@ -595,7 +593,7 @@ public class EnforcementService extends Service {
             // An exempt app doesn't spend the budget, so a countdown would be noise.
             if (AppBlockerModule.isScreenTimeExempt(policy, foregroundPkg)) return;
 
-            int usedSeconds = getTotalDailyUsageSeconds(policy);
+            int usedSeconds = AppBlockerModule.computeTotalDailyUsageSeconds(this, policy);
             int remainingSeconds = limitSeconds - usedSeconds;
             if (remainingSeconds <= 0) return;
 
@@ -615,93 +613,6 @@ public class EnforcementService extends Service {
                 }
             }
         } catch (Exception ignored) {}
-    }
-
-    /**
-     * Total foreground screen time in seconds across all non-exempt packages
-     * today, in a single event scan. Mirrors AppBlockerModule's exemptions
-     * (PearGuard itself, phone/messaging, and the parent's screenTimeExemptApps)
-     * so the warning total tracks the value the block decision uses.
-     */
-    private int getTotalDailyUsageSeconds(JSONObject policy) {
-        UsageStatsManager usm = (UsageStatsManager) getSystemService(Context.USAGE_STATS_SERVICE);
-        if (usm == null) return 0;
-        Calendar cal = Calendar.getInstance();
-        cal.set(Calendar.HOUR_OF_DAY, 0);
-        cal.set(Calendar.MINUTE, 0);
-        cal.set(Calendar.SECOND, 0);
-        cal.set(Calendar.MILLISECOND, 0);
-        long startOfDay = cal.getTimeInMillis();
-        long now = System.currentTimeMillis();
-        // Hoisted out of the event loop — the scan can see thousands of events.
-        Set<String> screenTimeExempt = new HashSet<>();
-        if (policy != null) {
-            JSONArray arr = policy.optJSONArray("screenTimeExemptApps");
-            if (arr != null) {
-                for (int i = 0; i < arr.length(); i++) screenTimeExempt.add(arr.optString(i));
-            }
-        }
-        try {
-            UsageEvents events = usm.queryEvents(startOfDay, now);
-            if (events == null) return 0;
-            UsageEvents.Event event = new UsageEvents.Event();
-            java.util.Map<String, Long> sessionStart = new java.util.HashMap<>();
-            long totalMs = 0;
-            while (events.hasNextEvent()) {
-                events.getNextEvent(event);
-                String pkg = event.getPackageName();
-                if (pkg == null) continue;
-                if (pkg.equals(getPackageName())) continue;
-                if (PhoneAppHelper.isPhoneOrMessagingApp(this, pkg)) continue;
-                if (screenTimeExempt.contains(pkg)) continue;
-                if (event.getEventType() == UsageEvents.Event.MOVE_TO_FOREGROUND) {
-                    sessionStart.put(pkg, event.getTimeStamp());
-                } else if (event.getEventType() == UsageEvents.Event.MOVE_TO_BACKGROUND) {
-                    Long start = sessionStart.remove(pkg);
-                    if (start != null) totalMs += event.getTimeStamp() - start;
-                }
-            }
-            for (Long start : sessionStart.values()) {
-                if (start != null) totalMs += now - start;
-            }
-            return (int)(totalMs / 1000);
-        } catch (Exception e) {
-            return 0;
-        }
-    }
-
-    private int getDailyUsageSeconds(String packageName) {
-        UsageStatsManager usm = (UsageStatsManager) getSystemService(Context.USAGE_STATS_SERVICE);
-        if (usm == null) return 0;
-        Calendar cal = Calendar.getInstance();
-        cal.set(Calendar.HOUR_OF_DAY, 0);
-        cal.set(Calendar.MINUTE, 0);
-        cal.set(Calendar.SECOND, 0);
-        cal.set(Calendar.MILLISECOND, 0);
-        long startOfDay = cal.getTimeInMillis();
-        long now = System.currentTimeMillis();
-        try {
-            UsageEvents events = usm.queryEvents(startOfDay, now);
-            if (events == null) return 0;
-            UsageEvents.Event event = new UsageEvents.Event();
-            long totalMs = 0;
-            long sessionStart = -1;
-            while (events.hasNextEvent()) {
-                events.getNextEvent(event);
-                if (!packageName.equals(event.getPackageName())) continue;
-                if (event.getEventType() == UsageEvents.Event.MOVE_TO_FOREGROUND) {
-                    sessionStart = event.getTimeStamp();
-                } else if (event.getEventType() == UsageEvents.Event.MOVE_TO_BACKGROUND
-                        && sessionStart >= 0) {
-                    totalMs += event.getTimeStamp() - sessionStart;
-                    sessionStart = -1;
-                }
-            }
-            if (sessionStart >= 0) totalMs += now - sessionStart;
-            return (int) (totalMs / 1000);
-        } catch (Exception e) {
-            return 0;
-        }
     }
 
     private void showWarningNotification(int notificationId, String title, String body) {

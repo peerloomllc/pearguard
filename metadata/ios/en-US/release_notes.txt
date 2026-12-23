@@ -1,5 +1,13 @@
 ## What's Changed
 
-Bug Fixes
-  
-  - Using your PIN on your child's phone now sends you one notification. Before, the same notice could come back every time the phones reconnected, for several days.
+New features
+  - After an update, PearGuard now shows parents what's new. You can read it again any time under About.
+
+Improvements
+  - Videos in a small floating window now count toward your child's time limits and close when the app is blocked.
+  - Apps in split screen or in a floating app window now count toward time limits too. A blocked app is covered, even while your child uses something else.
+  - When an app gets blocked, its sound now stops as well.
+  - On a parent's iPhone, PearGuard now goes to sleep when you leave it, so iOS no longer closes it after half a minute.
+
+Bug fixes
+  - The "minutes left" warning on your child's phone no longer comes too early. It used to count time on the home screen.

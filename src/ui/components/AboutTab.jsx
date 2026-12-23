@@ -4,6 +4,7 @@ import Button from './primitives/Button.jsx';
 import BottomSheet from './primitives/BottomSheet.jsx';
 import Collapsible from './primitives/Collapsible.jsx';
 import Icon from '../icons.js';
+import WhatsNew from './WhatsNew.jsx';
 
 const LIGHTNING_ADDRESS = 'peerloomllc@strike.me';
 const STRIKE_TIP_URL = 'https://strike.me/peerloomllc/';
@@ -115,6 +116,7 @@ export default function AboutTab() {
   const [bitcoinOpen, setBitcoinOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [contactOpen, setContactOpen] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(false);
 
   // Always open the sheet: it is a chooser, never an auto-fire into the wallet.
   async function handleDonateBTC() {
@@ -221,7 +223,11 @@ export default function AboutTab() {
         </div>
       </Collapsible>
 
-      <div style={{ textAlign: 'center', fontSize: '11px', color: colors.text.muted, paddingTop: `${spacing.md}px`, paddingBottom: `${spacing.sm}px` }}>v{window.__pearVersion || ''}</div>
+      <div style={{ textAlign: 'center', fontSize: '11px', color: colors.text.muted, paddingTop: `${spacing.md}px`, paddingBottom: `${spacing.sm}px` }}>
+        v{window.__pearVersion || ''} · <button onClick={() => { window.callBare('haptic:tap'); setNotesOpen(true); }} style={{ background: 'none', border: 'none', padding: '8px 4px', color: colors.primary, font: 'inherit', cursor: 'pointer' }}>What's new</button>
+      </div>
+
+      {notesOpen && <WhatsNew onClose={() => setNotesOpen(false)} />}
 
       {walletModal && (
         <BottomSheet

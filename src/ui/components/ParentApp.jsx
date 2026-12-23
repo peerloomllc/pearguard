@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Dashboard from './Dashboard.jsx';
 import Settings from './Settings.jsx';
 import AboutTab from './AboutTab.jsx';
+import WhatsNew, { readWhatsNew } from './WhatsNew.jsx';
 import TabBar from './TabBar.jsx';
 import BatteryBanner from './BatteryBanner.jsx';
 import Button from './primitives/Button.jsx';
@@ -202,6 +203,7 @@ function ParentAppInner() {
   const [pinCheckState, setPinCheckState] = useState('loading'); // 'loading' | 'needed' | 'done'
   const [showDonation, setShowDonation] = useState(false);
   const [showWelcome, setShowWelcome] = useState(false);
+  const [newNotes, setNewNotes] = useState(null); // the notes to show after an update
   const tour = useTour();
   const tourStartedRef = useRef(false);
 
@@ -246,6 +248,11 @@ function ParentAppInner() {
     window.callBare('pref:get', { key: 'onboarding:welcomeSeen' })
       .then((seen) => { if (!seen) setShowWelcome(true); })
       .catch(() => {});
+  }, [pinCheckState]);
+
+  useEffect(() => {
+    if (pinCheckState !== 'done') return;
+    readWhatsNew().then(setNewNotes).catch(() => {});
   }, [pinCheckState]);
 
   // Listen for "replay tutorial" requests from the About tab.
@@ -340,7 +347,8 @@ function ParentAppInner() {
           : <ActiveTab />}
       </div>
       <TabBar tabs={TABS} activeTab={tab} onTabChange={setTab} />
-      {showDonation && (
+      {newNotes && !showWelcome && tab === 'dashboard' && <WhatsNew sections={newNotes} onClose={() => setNewNotes(null)} />}
+      {showDonation && !newNotes && (
         <DonationReminderModal
           onDonate={() => {
             window.callBare('donation:dismiss').catch(() => {});

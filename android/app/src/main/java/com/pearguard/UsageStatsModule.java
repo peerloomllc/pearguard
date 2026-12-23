@@ -490,7 +490,7 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
             String lastForegroundPkg = null;
 
             List<UsageSessionUtil.Event> events = UsageSessionUtil.queryEvents(usm, startOfDay, now);
-            {
+            if (!events.isEmpty()) {
                 for (UsageSessionUtil.Event event : events) {
                     String pkg = event.pkg;
                     int type = event.type;
@@ -661,7 +661,7 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
             String lastForegroundPkg = null;
 
             List<UsageSessionUtil.Event> events = UsageSessionUtil.queryEvents(usm, startOfDay, now);
-            {
+            if (!events.isEmpty()) {
                 for (UsageSessionUtil.Event event : events) {
                     String pkg = event.pkg;
                     int type = event.type;

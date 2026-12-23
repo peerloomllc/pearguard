@@ -460,12 +460,7 @@ public class AppBlockerModule extends AccessibilityService {
     /** The overlay only covers the app in front, so a blocked app's floating window is closed. */
     private void closeBlockedFloatingWindows() {
         for (AccessibilityNodeInfo root : floatingWindowRoots()) {
-            String pkg = String.valueOf(root.getPackageName());
-            if (getBlockReason(pkg) != null) {
-                // The closing window sends a last event, which must not put the overlay
-                // over the home screen (see showOverlay).
-                recentlyDismissedPackage = pkg;
-                dismissedAt = System.currentTimeMillis();
+            if (getBlockReason(String.valueOf(root.getPackageName())) != null) {
                 root.performAction(AccessibilityNodeInfo.ACTION_DISMISS);
             }
         }
@@ -591,6 +586,8 @@ public class AppBlockerModule extends AccessibilityService {
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
         if (event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
+        // A pane going away, e.g. when a floating window closes, does not bring its app to the front.
+        if (event.getContentChangeTypes() == AccessibilityEvent.CONTENT_CHANGE_TYPE_PANE_DISAPPEARED) return;
 
         CharSequence pkg = event.getPackageName();
         if (pkg == null) return;

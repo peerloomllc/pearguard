@@ -68,7 +68,7 @@ final class UsageSessionUtil {
     static boolean shouldAccrueOpenSession(boolean screenInteractive, String pkg, String currentForeground) {
         if (!screenInteractive) return false;
         if (pkg == null || currentForeground == null) return false;
-        return pkg.equals(currentForeground);
+        return pkg.equals(currentForeground) || AppBlockerModule.getFloatingPackages().contains(pkg);
     }
 
     // A normal switch away also logs a pause and then a stop, up to about 10 s apart.

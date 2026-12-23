@@ -348,6 +348,11 @@ public class AppBlockerModule extends AccessibilityService {
                 if (overlayView != null || overlayPending) dismissOverlay();
                 return;
             }
+            // Opened from a cover, the overlay is not for the app in front.
+            if (overlayView != null && getBlockReason(currentOverlayPackage) == null) {
+                dismissOverlay();
+                return;
+            }
             if ((overlayView != null || overlayPending)
                     && pkg.equals(currentOverlayPackage)) {
                 // Overlay is showing — re-check whether the block still applies.
@@ -503,8 +508,13 @@ public class AppBlockerModule extends AccessibilityService {
     /** Main thread only. Runs again every COVER_RECHECK_MS while a blocked window is visible. */
     private void updateCovers() {
         burstHandler.removeCallbacks(coverCheck);
+        if (overlayView != null || overlayPending) {
+            // Keep the covers under the see-through overlay, a new one would go on top of it.
+            if (!covers.isEmpty()) burstHandler.postDelayed(coverCheck, COVER_RECHECK_MS);
+            return;
+        }
         Set<Integer> blocked = new HashSet<>();
-        if (overlayView == null && !overlayPending && !isDeviceLocked()) {
+        if (!isDeviceLocked()) {
             for (AccessibilityWindowInfo w : windowsBesideFront()) {
                 AccessibilityNodeInfo root = w.getRoot();
                 if (root == null) continue;

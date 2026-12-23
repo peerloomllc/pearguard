@@ -20,6 +20,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
+import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Handler;
@@ -321,6 +322,7 @@ public class AppBlockerModule extends AccessibilityService {
      */
     private void enforceCurrentForeground() {
         closeBlockedFloatingWindows();
+        burstHandler.post(coverCheck);
         // Query the actual foreground app. This catches cases where lastForegroundPackage
         // is stale - e.g. after the user enters recents (which sets lastForegroundPackage
         // to the launcher) and then returns to a blocked app without a
@@ -344,6 +346,11 @@ public class AppBlockerModule extends AccessibilityService {
             // Dismiss overlay while device is locked (#112).
             if (isDeviceLocked()) {
                 if (overlayView != null || overlayPending) dismissOverlay();
+                return;
+            }
+            // Opened from a cover, the overlay is not for the app in front.
+            if (overlayView != null && getBlockReason(currentOverlayPackage) == null) {
+                dismissOverlay();
                 return;
             }
             if ((overlayView != null || overlayPending)
@@ -434,13 +441,17 @@ public class AppBlockerModule extends AccessibilityService {
         burstHandler.removeCallbacks(deferredDismiss);
     }
 
-    /** Packages shown in a floating (picture-in-picture) window right now. */
+    /** Packages on screen beside or over the app in front: picture-in-picture, split screen, freeform. */
     static Set<String> getFloatingPackages() {
         Set<String> pkgs = new java.util.HashSet<>();
         AppBlockerModule inst = sInstance;
         if (inst == null || !UsageSessionUtil.isScreenInteractive(inst)) return pkgs;
         for (AccessibilityNodeInfo root : inst.floatingWindowRoots()) {
             pkgs.add(String.valueOf(root.getPackageName()));
+        }
+        for (AccessibilityWindowInfo w : inst.windowsBesideFront()) {
+            AccessibilityNodeInfo root = w.getRoot();
+            if (root != null) pkgs.add(String.valueOf(root.getPackageName()));
         }
         return pkgs;
     }
@@ -464,6 +475,106 @@ public class AppBlockerModule extends AccessibilityService {
                 root.performAction(AccessibilityNodeInfo.ACTION_DISMISS);
             }
         }
+    }
+
+    // --- Covers for blocked apps in split screen or a freeform window ---
+    // The overlay follows the app in front. An app visible next to it gets a cover over
+    // its own window only: a freeform window stays up after Home, so a full-screen
+    // overlay for it would lock the child out of the phone.
+    private static final long COVER_AFTER_MS = 1000;  // a normal app switch is shorter
+    private static final long COVER_RECHECK_MS = 500;
+    private final Map<Integer, View> covers = new HashMap<>();       // window id -> cover
+    private final Map<Integer, Long> blockedSince = new HashMap<>(); // window id -> first seen
+    private final Runnable coverCheck = this::updateCovers;
+
+    /** App windows that are visible but not in use, and smaller than the screen. */
+    private List<AccessibilityWindowInfo> windowsBesideFront() {
+        List<AccessibilityWindowInfo> beside = new ArrayList<>();
+        try {
+            android.graphics.Point screen = new android.graphics.Point();
+            ((WindowManager) getSystemService(WINDOW_SERVICE)).getDefaultDisplay().getRealSize(screen);
+            for (AccessibilityWindowInfo w : getWindows()) {
+                if (w.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
+                if (w.isActive() || w.isInPictureInPictureMode()) continue;
+                Rect r = new Rect();
+                w.getBoundsInScreen(r);
+                if (r.isEmpty() || (r.width() >= screen.x && r.height() >= screen.y)) continue;
+                beside.add(w);
+            }
+        } catch (Exception ignored) {}
+        return beside;
+    }
+
+    /** Main thread only. Runs again every COVER_RECHECK_MS while a blocked window is visible. */
+    private void updateCovers() {
+        burstHandler.removeCallbacks(coverCheck);
+        if (overlayView != null || overlayPending) {
+            // Keep the covers under the see-through overlay, a new one would go on top of it.
+            if (!covers.isEmpty()) burstHandler.postDelayed(coverCheck, COVER_RECHECK_MS);
+            return;
+        }
+        Set<Integer> blocked = new HashSet<>();
+        if (!isDeviceLocked()) {
+            for (AccessibilityWindowInfo w : windowsBesideFront()) {
+                AccessibilityNodeInfo root = w.getRoot();
+                if (root == null) continue;
+                String pkg = String.valueOf(root.getPackageName());
+                String reason = getBlockReason(pkg);
+                if (reason == null) continue;
+                blocked.add(w.getId());
+                Long since = blockedSince.get(w.getId());
+                if (since == null) {
+                    blockedSince.put(w.getId(), System.currentTimeMillis());
+                } else if (System.currentTimeMillis() - since >= COVER_AFTER_MS) {
+                    Rect r = new Rect();
+                    w.getBoundsInScreen(r);
+                    placeCover(w.getId(), pkg, reason, r);
+                }
+            }
+        }
+        blockedSince.keySet().retainAll(blocked);
+        for (Integer id : new ArrayList<>(covers.keySet())) {
+            if (!blocked.contains(id)) {
+                try { windowManager.removeView(covers.remove(id)); } catch (Exception ignored) {}
+            }
+        }
+        if (!blocked.isEmpty()) burstHandler.postDelayed(coverCheck, COVER_RECHECK_MS);
+    }
+
+    private void placeCover(int windowId, String pkg, String reason, Rect r) {
+        View cover = covers.get(windowId);
+        if (cover != null) {
+            WindowManager.LayoutParams p = (WindowManager.LayoutParams) cover.getLayoutParams();
+            if (p.x == r.left && p.y == r.top && p.width == r.width() && p.height == r.height()) return;
+            p.x = r.left;
+            p.y = r.top;
+            p.width = r.width();
+            p.height = r.height();
+            windowManager.updateViewLayout(cover, p);
+            return;
+        }
+        TextView tv = new TextView(this);
+        tv.setText(getAppName(pkg) + " is blocked\n\n" + reason + "\n\nTap for options");
+        tv.setTextColor(OT.TEXT_PRIMARY);
+        tv.setBackgroundColor(OT.SURFACE_BASE | 0xFF000000); // opaque, hides the video
+        tv.setTextSize(16);
+        tv.setTypeface(getNunitoRegular());
+        tv.setGravity(Gravity.CENTER);
+        tv.setPadding(dp(12), dp(12), dp(12), dp(12));
+        tv.setOnClickListener(v -> {
+            vibrate(PATTERN_BUTTON);
+            showOverlay(pkg, reason);
+        });
+        WindowManager.LayoutParams p = new WindowManager.LayoutParams(
+                r.width(), r.height(), r.left, r.top,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                        | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                PixelFormat.TRANSLUCENT);
+        p.gravity = Gravity.TOP | Gravity.LEFT;
+        windowManager.addView(tv, p);
+        covers.put(windowId, tv);
     }
 
     /**
@@ -536,6 +647,11 @@ public class AppBlockerModule extends AccessibilityService {
     @Override
     public void onDestroy() {
         super.onDestroy();
+        burstHandler.removeCallbacks(coverCheck);
+        for (View cover : covers.values()) {
+            try { windowManager.removeView(cover); } catch (Exception ignored) {}
+        }
+        covers.clear();
         if (screenStateReceiver != null) {
             try { unregisterReceiver(screenStateReceiver); } catch (Exception ignored) {}
             screenStateReceiver = null;
@@ -610,6 +726,7 @@ public class AppBlockerModule extends AccessibilityService {
         }
 
         closeBlockedFloatingWindows();
+        burstHandler.post(coverCheck);
 
         // Track the last real foreground package for the EnforcementService polling loop (#66).
         // Always update for the home launcher (even though it is a system app with no launch

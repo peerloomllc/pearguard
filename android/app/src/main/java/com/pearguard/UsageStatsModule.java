@@ -489,19 +489,17 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
             // its open session may run to `now` (see the still-in-foreground pass).
             String lastForegroundPkg = null;
 
-            UsageEvents events = usm.queryEvents(startOfDay, now);
-            if (events != null) {
-                UsageEvents.Event event = new UsageEvents.Event();
-                while (events.hasNextEvent()) {
-                    events.getNextEvent(event);
-                    String pkg = event.getPackageName();
-                    int type = event.getEventType();
+            List<UsageSessionUtil.Event> events = UsageSessionUtil.queryEvents(usm, startOfDay, now);
+            if (!events.isEmpty()) {
+                for (UsageSessionUtil.Event event : events) {
+                    String pkg = event.pkg;
+                    int type = event.type;
                     if (type == UsageEvents.Event.MOVE_TO_FOREGROUND || type == UsageEvents.Event.ACTIVITY_RESUMED) {
-                        if (launcherPackages.contains(pkg) && !pkg.equals(context.getPackageName())) {
+                        if (!event.floating && launcherPackages.contains(pkg) && !pkg.equals(context.getPackageName())) {
                             lastForegroundPkg = pkg;
                         }
                         Long pausedAt = recentPauses.remove(pkg);
-                        if (pausedAt != null && (event.getTimeStamp() - pausedAt) <= MERGE_GAP_MS) {
+                        if (pausedAt != null && (event.time - pausedAt) <= MERGE_GAP_MS) {
                             // Short gap - merge
                         } else {
                             if (pausedAt != null) {
@@ -511,11 +509,11 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
                                     totalMs.put(pkg, prev + (pausedAt - start));
                                 }
                             }
-                            sessionStarts.put(pkg, event.getTimeStamp());
+                            sessionStarts.put(pkg, event.time);
                         }
                     } else if (type == UsageEvents.Event.MOVE_TO_BACKGROUND || type == UsageEvents.Event.ACTIVITY_PAUSED) {
                         if (sessionStarts.containsKey(pkg)) {
-                            recentPauses.put(pkg, event.getTimeStamp());
+                            recentPauses.put(pkg, event.time);
                         }
                     }
                 }
@@ -662,21 +660,19 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
             // on screen; only its open session may run to `now` (see below).
             String lastForegroundPkg = null;
 
-            UsageEvents events = usm.queryEvents(startOfDay, now);
-            if (events != null) {
-                UsageEvents.Event event = new UsageEvents.Event();
-                while (events.hasNextEvent()) {
-                    events.getNextEvent(event);
-                    String pkg = event.getPackageName();
-                    int type = event.getEventType();
+            List<UsageSessionUtil.Event> events = UsageSessionUtil.queryEvents(usm, startOfDay, now);
+            if (!events.isEmpty()) {
+                for (UsageSessionUtil.Event event : events) {
+                    String pkg = event.pkg;
+                    int type = event.type;
                     // Handle both legacy (MOVE_TO_FOREGROUND/BACKGROUND) and
                     // API 29+ (ACTIVITY_RESUMED/ACTIVITY_PAUSED) event types
                     if (type == UsageEvents.Event.MOVE_TO_FOREGROUND || type == UsageEvents.Event.ACTIVITY_RESUMED) {
-                        if (launcherPackages.contains(pkg) && !pkg.equals(reactContext.getPackageName())) {
+                        if (!event.floating && launcherPackages.contains(pkg) && !pkg.equals(reactContext.getPackageName())) {
                             lastForegroundPkg = pkg;
                         }
                         Long pausedAt = recentPauses.remove(pkg);
-                        if (pausedAt != null && (event.getTimeStamp() - pausedAt) <= MERGE_GAP_MS) {
+                        if (pausedAt != null && (event.time - pausedAt) <= MERGE_GAP_MS) {
                             // Short gap - merge: restore original session start (still in sessionStarts)
                         } else {
                             // Flush any stale pause that exceeded the gap
@@ -687,11 +683,11 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
                                     totalMs.put(pkg, prev + (pausedAt - start));
                                 }
                             }
-                            sessionStarts.put(pkg, event.getTimeStamp());
+                            sessionStarts.put(pkg, event.time);
                         }
                     } else if (type == UsageEvents.Event.MOVE_TO_BACKGROUND || type == UsageEvents.Event.ACTIVITY_PAUSED) {
                         if (sessionStarts.containsKey(pkg)) {
-                            recentPauses.put(pkg, event.getTimeStamp());
+                            recentPauses.put(pkg, event.time);
                         }
                     } else if (type == UsageEvents.Event.SCREEN_NON_INTERACTIVE
                             || type == UsageEvents.Event.KEYGUARD_SHOWN) {
@@ -702,7 +698,7 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
                         // add all the locked/idle time (potentially hours) to
                         // whatever app was on top. No session merges across a
                         // screen-off, so we finalize and reset here.
-                        long boundary = event.getTimeStamp();
+                        long boundary = event.time;
                         for (java.util.Map.Entry<String, Long> open : sessionStarts.entrySet()) {
                             String p = open.getKey();
                             long start = open.getValue();
@@ -801,11 +797,7 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
             }
 
             // Query from midnight so sessions cover the full day and match todaySeconds
-            UsageEvents events = usm.queryEvents(startOfToday, now);
-            if (events == null) {
-                promise.resolve(Arguments.createArray());
-                return;
-            }
+            List<UsageSessionUtil.Event> events = UsageSessionUtil.queryEvents(usm, startOfToday, now);
 
             // Merge sessions separated by short gaps caused by gesture navigation.
             final long SESSION_MERGE_GAP_MS = 3000;
@@ -817,11 +809,10 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
             // stay open to `now` (see the open-sessions pass below).
             String lastForegroundPkg = null;
             WritableArray sessions = Arguments.createArray();
-            UsageEvents.Event event = new UsageEvents.Event();
 
-            while (events.getNextEvent(event)) {
-                String pkg = event.getPackageName();
-                int type = event.getEventType();
+            for (UsageSessionUtil.Event event : events) {
+                String pkg = event.pkg;
+                int type = event.type;
 
                 // Screen-off / lock events are not tied to a launcher package,
                 // so handle them before the package filters below. Close and
@@ -830,7 +821,7 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
                 // getDailyUsageAllEvents).
                 if (type == UsageEvents.Event.SCREEN_NON_INTERACTIVE
                         || type == UsageEvents.Event.KEYGUARD_SHOWN) {
-                    long boundary = event.getTimeStamp();
+                    long boundary = event.time;
                     for (java.util.Map.Entry<String, Long> open : fgStarts.entrySet()) {
                         String p = open.getKey();
                         Long mergedStart = mergedSessionStarts.get(p);
@@ -861,11 +852,11 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
                 // API 29+ (ACTIVITY_RESUMED/ACTIVITY_PAUSED) event types
                 if (type == UsageEvents.Event.MOVE_TO_FOREGROUND || type == UsageEvents.Event.ACTIVITY_RESUMED) {
                     // pkg is already filtered to launcher, non-self above.
-                    lastForegroundPkg = pkg;
+                    if (!event.floating) lastForegroundPkg = pkg;
                     Long pausedAt = recentSessionPauses.remove(pkg);
-                    if (pausedAt != null && (event.getTimeStamp() - pausedAt) <= SESSION_MERGE_GAP_MS) {
+                    if (pausedAt != null && (event.time - pausedAt) <= SESSION_MERGE_GAP_MS) {
                         // Short gap - merge: keep original start in mergedSessionStarts
-                        fgStarts.put(pkg, event.getTimeStamp());
+                        fgStarts.put(pkg, event.time);
                     } else {
                         // Flush previous session if gap exceeded
                         if (pausedAt != null) {
@@ -882,12 +873,12 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
                                 sessions.pushMap(session);
                             }
                         }
-                        fgStarts.put(pkg, event.getTimeStamp());
-                        mergedSessionStarts.put(pkg, event.getTimeStamp());
+                        fgStarts.put(pkg, event.time);
+                        mergedSessionStarts.put(pkg, event.time);
                     }
                 } else if (type == UsageEvents.Event.MOVE_TO_BACKGROUND || type == UsageEvents.Event.ACTIVITY_PAUSED) {
                     if (fgStarts.containsKey(pkg)) {
-                        recentSessionPauses.put(pkg, event.getTimeStamp());
+                        recentSessionPauses.put(pkg, event.time);
                         if (!mergedSessionStarts.containsKey(pkg)) {
                             mergedSessionStarts.put(pkg, fgStarts.get(pkg));
                         }

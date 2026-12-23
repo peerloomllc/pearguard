@@ -1,7 +1,16 @@
 package com.pearguard;
 
+import android.app.usage.UsageEvents;
+import android.app.usage.UsageStatsManager;
 import android.content.Context;
 import android.os.PowerManager;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * Shared guard for reconstructing "today" foreground time from raw UsageEvents.
@@ -60,5 +69,95 @@ final class UsageSessionUtil {
         if (!screenInteractive) return false;
         if (pkg == null || currentForeground == null) return false;
         return pkg.equals(currentForeground);
+    }
+
+    // A normal switch away also logs a pause and then a stop, up to about 10 s apart.
+    static final long MIN_FLOATING_MS = 10_000;
+
+    static final class Event {
+        final String pkg;
+        final String cls;
+        final int type;
+        final long time;
+        final boolean floating; // added by addFloatingTime, not a real switch to the app
+
+        Event(String pkg, String cls, int type, long time, boolean floating) {
+            this.pkg = pkg;
+            this.cls = cls;
+            this.type = type;
+            this.time = time;
+            this.floating = floating;
+        }
+    }
+
+    /** Usage events from start to now, with the time apps spent in a floating window added. */
+    static List<Event> queryEvents(UsageStatsManager usm, long start, long now) {
+        List<Event> list = new ArrayList<>();
+        UsageEvents events = usm.queryEvents(start, now);
+        if (events == null) return list;
+        UsageEvents.Event e = new UsageEvents.Event();
+        while (events.getNextEvent(e)) {
+            list.add(new Event(e.getPackageName(), e.getClassName(), e.getEventType(), e.getTimeStamp(), false));
+        }
+        return addFloatingTime(list, AppBlockerModule.getFloatingPackages(), now);
+    }
+
+    /**
+     * Android pauses an app when it goes into picture-in-picture and stops it only
+     * when the floating window closes. Adds a resume and a pause around that gap, so
+     * the counters see it as use. A gap that has not ended counts only while the
+     * window is on screen now (floatingNow), so a missing stop cannot add idle hours.
+     */
+    static List<Event> addFloatingTime(List<Event> events, Set<String> floatingNow, long now) {
+        List<Event> added = new ArrayList<>();
+        Map<String, Event> paused = new HashMap<>();
+        for (Event e : events) {
+            if (e.type == UsageEvents.Event.ACTIVITY_RESUMED) {
+                Event p = paused.remove(e.pkg);
+                if (p != null) addGap(added, p, e.time);
+            } else if (e.type == UsageEvents.Event.ACTIVITY_PAUSED) {
+                paused.put(e.pkg, e);
+            } else if (e.type == UsageEvents.Event.ACTIVITY_STOPPED) {
+                Event p = paused.get(e.pkg);
+                if (p != null && p.cls != null && p.cls.equals(e.cls)) {
+                    paused.remove(e.pkg);
+                    addGap(added, p, e.time);
+                }
+            } else if (e.type == UsageEvents.Event.SCREEN_NON_INTERACTIVE
+                    || e.type == UsageEvents.Event.KEYGUARD_SHOWN
+                    || e.type == UsageEvents.Event.DEVICE_SHUTDOWN) {
+                for (Event p : paused.values()) addGap(added, p, e.time);
+                paused.clear();
+            }
+        }
+        for (Event p : paused.values()) {
+            if (floatingNow.contains(p.pkg)) addGap(added, p, now);
+        }
+        if (added.isEmpty()) return events;
+        List<Event> all = new ArrayList<>(events);
+        all.addAll(added);
+        Collections.sort(all, (a, b) -> Long.compare(a.time, b.time));
+        return all;
+    }
+
+    private static void addGap(List<Event> out, Event paused, long end) {
+        if (end - paused.time < MIN_FLOATING_MS) return;
+        out.add(new Event(paused.pkg, paused.cls, UsageEvents.Event.ACTIVITY_RESUMED, paused.time, true));
+        out.add(new Event(paused.pkg, paused.cls, UsageEvents.Event.ACTIVITY_PAUSED, end - 1, true)); // before a resume at end
+    }
+
+    /** Length of the time covered by { start, end } pairs, counting overlaps once. */
+    static long unionMs(List<long[]> spans) {
+        Collections.sort(spans, (a, b) -> Long.compare(a[0], b[0]));
+        long total = 0;
+        long coveredTo = Long.MIN_VALUE;
+        for (long[] s : spans) {
+            long from = Math.max(s[0], coveredTo);
+            if (s[1] > from) {
+                total += s[1] - from;
+                coveredTo = s[1];
+            }
+        }
+        return total;
     }
 }

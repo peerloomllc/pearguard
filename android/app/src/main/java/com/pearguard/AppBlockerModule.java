@@ -22,6 +22,8 @@ import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.Typeface;
+import android.media.AudioFocusRequest;
+import android.media.AudioManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -1623,12 +1625,19 @@ public class AppBlockerModule extends AccessibilityService {
             try {
                 windowManager.addView(pendingOverlay, params);
                 overlayView = pendingOverlay;
+                ((AudioManager) getSystemService(AUDIO_SERVICE)).requestAudioFocus(soundStop);
             } catch (Exception e) {
                 overlayView = null;
             }
             overlayPending = false;
         });
     }
+
+    // The app behind the overlay keeps running, so a blocked video could still be heard.
+    // Taking audio focus pauses it. Not a TRANSIENT gain: after that, Chrome plays the
+    // video on in the background once the overlay is gone.
+    private final AudioFocusRequest soundStop =
+            new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).build();
 
     /**
      * Dismiss the overlay and send the child to the launcher. Navigating home is
@@ -1659,6 +1668,7 @@ public class AppBlockerModule extends AccessibilityService {
                 windowManager.removeView(overlayView);
             } catch (Exception ignored) {}
             overlayView = null;
+            ((AudioManager) getSystemService(AUDIO_SERVICE)).abandonAudioFocusRequest(soundStop);
             currentOverlayPackage = null;
             currentOverlayBlockCategory = null;
         }

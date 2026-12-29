@@ -15,6 +15,9 @@
 const HEAR_MS = 3000
 const POLL_MS = 50
 const noop = () => {}
+// The secret stream's header is enough: an app may wait for the other side to
+// speak first. A PearGuard parent does.
+const heard = (conn) => conn.rawBytesRead > 0 || conn._setup === false
 
 function applyDupFix (Hyperswarm) {
   const proto = Hyperswarm && Hyperswarm.prototype
@@ -27,12 +30,13 @@ function applyDupFix (Hyperswarm) {
   proto._handleServerConnection = function (conn) {
     const existing = this._allConnections.get(conn.remotePublicKey)
     const works = existing && !existing.destroying && existing.rawBytesRead > 0 && existing.rawBytesWritten > 0
-    if (this.destroyed || this.suspended || !works || conn.rawBytesRead > 0) return original.call(this, conn)
+    if (this.destroyed || this.suspended || !works || heard(conn)) return original.call(this, conn)
 
     const start = Date.now()
     conn.on('error', noop)
+    conn.sendKeepAlive() // opens the stream, so the header is read
     const timer = setInterval(() => {
-      if (!conn.destroying && !conn.rawBytesRead && !existing.destroying && !this.destroyed && !this.suspended) {
+      if (!conn.destroying && !heard(conn) && !existing.destroying && !this.destroyed && !this.suspended) {
         if (Date.now() - start < HEAR_MS) return
         clearInterval(timer)
         conn.destroy(new Error('Duplicate connection'))

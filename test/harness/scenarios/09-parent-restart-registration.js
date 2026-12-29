@@ -29,6 +29,7 @@ module.exports = {
 
       for (let round = 1; round <= 3; round++) {
         await kill(parent)
+        child.events.length = 0 // wait for the new connection, not for one from before
         log('round', round, 'parent OFFLINE')
         await new Promise((r) => setTimeout(r, 1500))
         parent = respawn(parent)
@@ -37,7 +38,7 @@ module.exports = {
         await call(parent, 'setMode', ['parent'])
         await reconnected
         log('round', round, 'child saw the parent reconnect; settling')
-        await new Promise((r) => setTimeout(r, 4000))
+        await new Promise((r) => setTimeout(r, 1000))
 
         // A push from the parent right after reconnect, like the phones this morning.
         const got = waitEvent(child, (m) => m.event === 'policy:updated', 15000)

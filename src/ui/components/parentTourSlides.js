@@ -43,7 +43,7 @@ export const PARENT_TOUR_SLIDES = [
   },
   {
     title: 'Optional: set an Override PIN',
-    body: 'Give your child a 4-digit PIN they can enter on a blocked app to grant themselves a brief override. Each use shows up in your Activity log.',
+    body: "This PIN is for you. Type it on your child's phone to open a blocked app for a short time. Keep it to yourself: it can also remove supervision. Each use shows up in your Activity log.",
     targetId: 'settings-override-pin',
     navigate: nav('settings'),
   },

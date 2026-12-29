@@ -175,6 +175,44 @@ export function UsagePicture () {
   )
 }
 
+// Device Admin: uninstalling PearGuard is locked, and the parent hears of an attempt.
+export function KeepPicture () {
+  const reduce = useReduceMotion()
+  const a = useLoop(2600, reduce, 0.5)
+  const lock = useLoop(2600, reduce, 1)
+  const lockScale = lock.interpolate({ inputRange: [0, 0.2, 0.35, 0.45, 1], outputRange: [0, 0, 1.15, 1, 1] })
+  const lockOpacity = lock.interpolate({ inputRange: [0, 0.2, 0.35, 1], outputRange: [0, 0, 1, 1] })
+  return (
+    <Fit h={H} label="Uninstalling PearGuard on the child's phone is locked, and the parent's phone gets an alert">
+      <Svg width={W} height={H}>
+        <Line x1={100} y1={88} x2={200} y2={88} stroke={colors.border} strokeWidth={2} strokeDasharray="3 6" />
+        <Rect x={32} y={34} width={60} height={98} rx={11} fill={colors.surface.tintedGreen} stroke={colors.primary} strokeWidth={2} />
+        <Rect x={53} y={40} width={18} height={4} rx={2} fill={colors.primary} opacity={0.5} />
+        <Rect x={41} y={58} width={42} height={22} rx={5} fill={colors.surface.tintedRed} stroke={colors.error} strokeWidth={1.5} />
+        <Rect x={47} y={66} width={30} height={5} rx={2.5} fill={colors.error} />
+        <Rect x={42} y={92} width={40} height={6} rx={3} fill={colors.primaryLight} opacity={0.6} />
+        <Rect x={46} y={104} width={32} height={6} rx={3} fill={colors.primaryLight} opacity={0.35} />
+        <Rect x={208} y={20} width={92} height={144} rx={14} fill={colors.surface.tintedBlue} stroke={colors.accent} strokeWidth={2} />
+        <Rect x={241} y={27} width={26} height={4} rx={2} fill={colors.accent} opacity={0.5} />
+        <Rect x={234} y={46} width={40} height={40} rx={10} fill={colors.surface.base} stroke={colors.primary} strokeWidth={2} />
+        <Path d="M254 54 l11 4 v8 c0 7 -5 11 -11 14 c-6 -3 -11 -7 -11 -14 v-8 z" fill="none" stroke={colors.primaryLight} strokeWidth={2} strokeLinejoin="round" />
+        <Rect x={219} y={112} width={70} height={26} rx={13} fill={colors.surface.elevated} stroke={colors.border} strokeWidth={1.5} />
+        <SvgText x={254} y={129} fill={colors.text.muted} fontSize={11} textAnchor="middle">Uninstall</SvgText>
+        <SvgText x={62} y={152} fill={colors.text.secondary} fontSize={11} textAnchor="middle">Parent's phone</SvgText>
+        <SvgText x={254} y={182} fill={colors.text.secondary} fontSize={11} textAnchor="middle">Child's phone</SvgText>
+      </Svg>
+      <TravelDot v={a} x={196} y={88} dist={-90} />
+      <Animated.View style={[styles.lock, { left: 279, top: 102, opacity: lockOpacity, transform: [{ scale: lockScale }] }]}>
+        <Svg width={20} height={20}>
+          <Circle cx={10} cy={10} r={9} fill={colors.surface.base} stroke={colors.primaryLight} strokeWidth={2} />
+          <Rect x={5} y={9} width={10} height={7} rx={1.5} fill={colors.primaryLight} />
+          <Path d="M7 9 v-2.5 a3 3 0 0 1 6 0 v2.5" fill="none" stroke={colors.primaryLight} strokeWidth={1.6} />
+        </Svg>
+      </Animated.View>
+    </Fit>
+  )
+}
+
 // Background running: the phone sleeps in a school bag and still sends updates.
 export function SleepPicture () {
   const reduce = useReduceMotion()

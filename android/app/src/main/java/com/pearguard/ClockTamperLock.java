@@ -65,7 +65,7 @@ final class ClockTamperLock {
         if (edit != null) edit.apply();
         if (!clock && !zone) return null;
 
-        if (packageName != null && packageName.equals(dateSettingsPackage(ctx))) return null;
+        if (packageName != null && packageName.equals(settingsPackage(ctx, Settings.ACTION_DATE_SETTINGS))) return null;
         return REASON;
     }
 
@@ -91,10 +91,11 @@ final class ClockTamperLock {
         }
     }
 
-    private static String dateSettingsPackage(Context ctx) {
+    /** The app behind a settings screen: the child needs that one to put things right. */
+    static String settingsPackage(Context ctx, String action) {
         try {
             ResolveInfo ri = ctx.getPackageManager().resolveActivity(
-                new Intent(Settings.ACTION_DATE_SETTINGS), PackageManager.MATCH_DEFAULT_ONLY);
+                new Intent(action), PackageManager.MATCH_DEFAULT_ONLY);
             if (ri != null && ri.activityInfo != null) return ri.activityInfo.packageName;
         } catch (Exception ignored) {}
         return "com.android.settings";

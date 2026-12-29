@@ -272,6 +272,11 @@ function ActivityRow({ item, onDismiss }) {
                 allowed automatically
               </span>
             : null}
+          {item.type === 'app_installed' && item.keptStatus && item.keptStatus !== 'pending'
+            ? <span style={{ ...typography.caption, color: colors.text.secondary }}>
+                its old rules are back
+              </span>
+            : null}
           {item.type === 'pin_failure' && item.failCount
             ? <span style={{ ...typography.caption, color: colors.text.secondary }}>
                 {item.failCount} wrong attempts
@@ -324,6 +329,7 @@ export default function ActivityTab({ childPublicKey }) {
         if (reqId !== reqIdRef.current) return;
         setAllAlerts(list || []);
         setLoading(false);
+        window.callBare('alerts:markSeen', { childPublicKey }).catch(() => {});
       })
       .catch(() => {
         if (reqId !== reqIdRef.current) return;

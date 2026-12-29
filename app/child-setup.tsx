@@ -1,11 +1,12 @@
 // app/child-setup.tsx
 //
 // Mandatory wizard shown to child device users on first launch
-// and whenever Accessibility Service or Usage Stats permission is missing.
+// and whenever Accessibility Service, Usage Stats or Device Admin is missing.
 // Step 1: Enable Accessibility Service
 // Step 2: Grant Usage Access
-// Step 3: Allow background running (battery optimization whitelist)
-// Step 4: Pair with parent (skipped if already paired). The child either scans
+// Step 3: Switch on Device Admin (skipped on a device that has none)
+// Step 4: Allow background running (battery optimization whitelist)
+// Step 5: Pair with parent (skipped if already paired). The child either scans
 //         the parent's QR code or, on a device without a camera, shows its own
 //         code for the parent to scan (Add Child -> Scan on the parent).
 // No back button (gestureEnabled: false in _layout.tsx).
@@ -20,10 +21,10 @@ import QRCode from 'qrcode'
 import { getBareCaller } from './setup'
 import { pendingInvite } from '../src/shell/pendingInvite'
 import NativeIcon from './NativeIcon'
-import { BlockPicture, UsagePicture, SleepPicture } from '../src/rn-setup-pictures'
+import { BlockPicture, UsagePicture, KeepPicture, SleepPicture } from '../src/rn-setup-pictures'
 import { colors, spacing, radius, typography, fontFamily } from '../src/rn-theme'
 
-type Permissions = { accessibility: boolean; usageStats: boolean; batteryOptimization: boolean; batteryOptAsked: boolean }
+type Permissions = { accessibility: boolean; usageStats: boolean; deviceAdmin: boolean; batteryOptimization: boolean; batteryOptAsked: boolean }
 
 function IconPair() {
   return (
@@ -64,6 +65,19 @@ const PERMISSION_STEPS = {
     settingsAction: 'android.settings.USAGE_ACCESS_SETTINGS',
   },
   3: {
+    Picture: KeepPicture,
+    title: 'Keep PearGuard installed',
+    lead: 'With this on, Android asks for one more step before PearGuard can be uninstalled. If someone switches it off, you get an alert on your phone.',
+    description: '',
+    points: [
+      { icon: 'Shield', text: 'Only protects PearGuard from being uninstalled' },
+      { icon: 'EyeSlash', text: 'Gives PearGuard no other rights on this phone' },
+    ],
+    hint: 'Android calls this "Device admin app". Tap the button, then tap Activate. You come back here by yourself.',
+    buttonLabel: 'Protect PearGuard',
+    settingsAction: '',
+  },
+  4: {
     Picture: SleepPicture,
     title: 'Keep working while it sleeps',
     lead: 'When the phone sits in a bag at school, Android pauses apps to save battery. Allowing this keeps the rules working and your phone up to date.',
@@ -77,7 +91,7 @@ const PERMISSION_STEPS = {
   },
 } as const
 
-type StepConfig = typeof PERMISSION_STEPS[1 | 2 | 3]
+type StepConfig = typeof PERMISSION_STEPS[1 | 2 | 3 | 4]
 
 // The top of each permission step: progress, picture, title and what it is for.
 function StepHead ({ step, total, config }: { step: number; total: number; config: StepConfig }) {
@@ -112,9 +126,9 @@ function StepHead ({ step, total, config }: { step: number; total: number; confi
 export default function ChildSetupScreen() {
   const router = useRouter()
   const { step: stepParam, source } = useLocalSearchParams<{ step?: string; source?: string }>()
-  const initialStep = stepParam === '2' ? 2 : stepParam === '3' ? 3 : 1
-  const [step, setStep] = useState<1 | 2 | 3 | 4>(initialStep)
-  const [totalSteps, setTotalSteps] = useState<3 | 4>(3)
+  const initialStep = stepParam === '2' ? 2 : stepParam === '3' ? 3 : stepParam === '4' ? 4 : 1
+  const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(initialStep)
+  const [totalSteps, setTotalSteps] = useState<4 | 5>(4)
   const [polling, setPolling] = useState(false)
   const [showScanner, setShowScanner] = useState(false)
   const [pairState, setPairState] = useState<'idle' | 'connecting' | 'error'>('idle')
@@ -136,12 +150,12 @@ export default function ChildSetupScreen() {
   // index.tsx from redirecting them back here on every app launch if they
   // decline the prompt.
   useEffect(() => {
-    if (step !== 3) return
+    if (step !== 4) return
     NativeModules.UsageStatsModule?.markBatteryOptAsked?.()
   }, [step])
 
   useEffect(() => {
-    if (step === 4) return
+    if (step === 5) return
     const timerId = setInterval(async () => {
       try {
         const p: Permissions = await NativeModules.UsageStatsModule?.checkChildPermissions?.()
@@ -151,11 +165,14 @@ export default function ChildSetupScreen() {
           setStep(2)
         } else if (step === 2 && p.usageStats) {
           setPolling(false)
-          setStep(3)
-        } else if (step === 3 && p.batteryOptimization) {
+          setStep(p.deviceAdmin ? 4 : 3)
+        } else if (step === 3 && p.deviceAdmin) {
+          setPolling(false)
+          setStep(4)
+        } else if (step === 4 && p.batteryOptimization) {
           clearInterval(timerId)
           setPolling(false)
-          await advanceFromStep3()
+          await advanceFromBatteryStep()
         }
       } catch (e) {
         console.warn('[child-setup] checkChildPermissions error:', e)
@@ -167,7 +184,7 @@ export default function ChildSetupScreen() {
   // A waiting invite link is asked about on the main screen, so go there instead of
   // asking the child to scan a code.
   useEffect(() => {
-    if (step !== 4) return
+    if (step !== 5) return
     const goAsk = () => { if (pendingInvite.peek()) router.replace('/') }
     goAsk()
     const sub = DeviceEventEmitter.addListener('inviteWaiting', goAsk)
@@ -207,7 +224,7 @@ export default function ChildSetupScreen() {
     }, 1500)
   }
 
-  async function advanceFromStep3() {
+  async function advanceFromBatteryStep() {
     const callBare = getBareCaller()
     if (!callBare) {
       router.replace('/')
@@ -218,8 +235,8 @@ export default function ChildSetupScreen() {
       if (result?.hasPeers) {
         router.replace('/')
       } else {
-        setTotalSteps(4)
-        setStep(4)
+        setTotalSteps(5)
+        setStep(5)
       }
     } catch (_e) {
       router.replace('/')
@@ -232,7 +249,7 @@ export default function ChildSetupScreen() {
       const granted = await NativeModules.UsageStatsModule?.requestIgnoreBatteryOptimizations?.()
       if (granted === true) {
         // Already whitelisted (or pre-Android 6) — advance immediately.
-        await advanceFromStep3()
+        await advanceFromBatteryStep()
       }
       // Otherwise the OS dialog is now visible; the polling effect will detect
       // when the user grants it.
@@ -243,7 +260,7 @@ export default function ChildSetupScreen() {
   }
 
   async function skipBatteryOpt() {
-    await advanceFromStep3()
+    await advanceFromBatteryStep()
   }
 
   async function handleScanned(url: string) {
@@ -303,18 +320,24 @@ export default function ChildSetupScreen() {
   }
 
   function openSettings() {
-    if (step === 3 || step === 4) return
+    if (step === 4 || step === 5) return
     setPolling(true)
+    if (step === 3) {
+      NativeModules.UsageStatsModule?.requestDeviceAdmin?.().catch((e: unknown) => {
+        console.warn('[child-setup] requestDeviceAdmin failed:', e)
+      })
+      return
+    }
     Linking.sendIntent(PERMISSION_STEPS[step as 1 | 2].settingsAction).catch(() => {
       console.warn('[child-setup] sendIntent failed for:', PERMISSION_STEPS[step as 1 | 2].settingsAction)
     })
   }
 
-  if (step === 3) {
-    const config = PERMISSION_STEPS[3]
+  if (step === 4) {
+    const config = PERMISSION_STEPS[4]
     return (
       <ScrollView style={styles.scroll} contentContainerStyle={styles.container}>
-        <StepHead step={3} total={totalSteps} config={config} />
+        <StepHead step={4} total={totalSteps} config={config} />
 
         <TouchableOpacity style={styles.button} onPress={requestBatteryOpt} activeOpacity={0.8}>
           <Text style={styles.buttonText}>{config.buttonLabel} →</Text>
@@ -334,10 +357,10 @@ export default function ChildSetupScreen() {
     )
   }
 
-  if (step === 4 && childInvite) {
+  if (step === 5 && childInvite) {
     return (
       <View style={styles.container}>
-        <Text style={styles.stepLabel}>Step 4 of 4</Text>
+        <Text style={styles.stepLabel}>Step 5 of 5</Text>
 
         <Text style={styles.title}>Pair with your parent</Text>
         <Text style={styles.description}>
@@ -364,10 +387,10 @@ export default function ChildSetupScreen() {
     )
   }
 
-  if (step === 4) {
+  if (step === 5) {
     return (
       <View style={styles.container}>
-        <Text style={styles.stepLabel}>Step 4 of 4</Text>
+        <Text style={styles.stepLabel}>Step 5 of 5</Text>
 
         <IconPair />
 
@@ -433,7 +456,7 @@ export default function ChildSetupScreen() {
     )
   }
 
-  const config = PERMISSION_STEPS[step as 1 | 2]
+  const config = PERMISSION_STEPS[step as 1 | 2 | 3]
 
   return (
     <ScrollView style={styles.scroll} contentContainerStyle={styles.container}>
@@ -456,7 +479,7 @@ export default function ChildSetupScreen() {
           <Text style={styles.waitingText}>Waiting for permission…</Text>
         </View>
       ) : (
-        <Text style={styles.waitingText}>Tap the button above to open Settings</Text>
+        <Text style={styles.waitingText}>{step === 3 ? '' : 'Tap the button above to open Settings'}</Text>
       )}
     </ScrollView>
   )

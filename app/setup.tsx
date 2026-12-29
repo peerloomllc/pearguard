@@ -179,8 +179,8 @@ export default function SetupScreen () {
           </View>
           <Text style={styles.title}>Set Override PIN</Text>
           <Text style={styles.subtitle}>
-            Children enter this PIN on the block screen to request temporary access.
-            You can change it later in Settings.
+            This PIN is for you. Type it on your child's phone to open a blocked app for a
+            short time. Keep it to yourself: it can also remove supervision. You can change it later in Settings.
           </Text>
 
           {error && <Text style={styles.error}>{error}</Text>}

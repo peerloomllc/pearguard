@@ -150,7 +150,7 @@ function PinSetupOverlay({ onDone }) {
           Set Override PIN
         </h2>
         <p style={{ ...typography.caption, color: colors.text.secondary, marginBottom: `${spacing.xl}px`, marginTop: 0 }}>
-          Children enter this PIN on the block screen to request temporary access.
+          This PIN is for you. Type it on your child's phone to open a blocked app for a short time. Keep it to yourself: it can also remove supervision.
         </p>
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: `${spacing.base}px` }}>
           <Input

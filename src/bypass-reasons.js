@@ -54,8 +54,15 @@ function describeBypassReason(reason, childName) {
       }
     case 'device_admin_disabled':
       return {
-        title: who + "'s parental controls disabled",
-        body: who + " removed PearGuard's device administrator.",
+        title: 'PearGuard can be uninstalled by ' + who,
+        body: who + ' switched off the protection against uninstalling. PearGuard can now be removed.',
+        tamper: true,
+      }
+    case 'usage_access_disabled':
+      return {
+        title: 'Time limits are off for ' + who,
+        body: who + ' turned off Usage access, so PearGuard cannot count time. '
+          + 'Apps with a time limit stay closed until it is back on.',
         tamper: true,
       }
     case 'force_stopped':

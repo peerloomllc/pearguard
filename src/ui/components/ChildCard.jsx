@@ -49,25 +49,44 @@ export default function ChildCard({ child, onPress, onLockToggle, onGrant, tourI
   const hasAlerts = bypassAlerts > 0 || pendingApprovals > 0 || pendingTimeRequests > 0;
   const isPaused = child.pauseUntil && Date.now() < child.pauseUntil;
 
+  // What the child's phone last said about its own protection. Older versions and PCs
+  // do not say, so only a clear "off" counts.
+  const protection = child.protection || {};
+
   let statusText = 'All good';
   let statusColor = colors.success;
   if (leavingAt) {
     const hours = Math.max(1, Math.round((leavingAt - Date.now()) / 3600000));
     statusText = `Asked to remove supervision, in ${hours}h`;
     statusColor = colors.error;
+  } else if (protection.blocking === false) {
+    statusText = 'App blocking is off';
+    statusColor = colors.error;
+  } else if (protection.usage === false) {
+    statusText = 'Time limits are off';
+    statusColor = colors.error;
   } else if (lockEndsAt) {
     statusText = `Locked until ${new Date(lockEndsAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+    statusColor = colors.error;
+  } else if (bypassAlerts > 0) {
+    statusText = `${bypassAlerts} new alert${bypassAlerts > 1 ? 's' : ''}`;
     statusColor = colors.error;
   } else if (pendingApprovals > 0) {
     statusText = `${pendingApprovals} pending approval${pendingApprovals > 1 ? 's' : ''}`;
     statusColor = colors.secondary;
-  } else if (bypassAlerts > 0) {
-    statusText = `${bypassAlerts} bypass alert${bypassAlerts > 1 ? 's' : ''}`;
-    statusColor = colors.error;
+  } else if (pendingTimeRequests > 0) {
+    statusText = `${pendingTimeRequests} time request${pendingTimeRequests > 1 ? 's' : ''}`;
+    statusColor = colors.primary;
+  } else if (!isOnline) {
+    statusText = policyPending ? 'Not connected, new rules are waiting' : 'Not connected';
+    statusColor = colors.text.secondary;
   } else if (isPaused) {
     // Free-time / holiday pause — surface it so a parent sees enforcement is off.
     statusText = 'Free time (protection paused)';
     statusColor = colors.secondary;
+  } else if (protection.admin === false) {
+    statusText = 'PearGuard can be uninstalled';
+    statusColor = colors.text.secondary;
   } else if (policyPending) {
     // The child has not confirmed the rules we hold. A parent who changes a rule
     // while the phone is off used to get no signal at all, and "All good" over a

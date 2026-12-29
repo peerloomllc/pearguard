@@ -64,11 +64,15 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
     }
 
     private boolean hasUsageStatsPermission() {
-        AppOpsManager appOps = (AppOpsManager) reactContext.getSystemService(Context.APP_OPS_SERVICE);
+        return hasUsageAccess(reactContext);
+    }
+
+    static boolean hasUsageAccess(Context context) {
+        AppOpsManager appOps = (AppOpsManager) context.getSystemService(Context.APP_OPS_SERVICE);
         int mode = appOps.checkOpNoThrow(
                 AppOpsManager.OPSTR_GET_USAGE_STATS,
                 Process.myUid(),
-                reactContext.getPackageName()
+                context.getPackageName()
         );
         return mode == AppOpsManager.MODE_ALLOWED;
     }
@@ -128,9 +132,9 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
     }
 
     /**
-     * Returns whether both child-required permissions are granted, plus the last
-     * EnforcementService heartbeat timestamp for force-stop detection and any
-     * persisted bypass event for background-bypass detection.
+     * Returns whether the child-required permissions are granted, plus the last
+     * EnforcementService heartbeat timestamp for force-stop detection. "blocking" is
+     * accessibility that also runs. "deviceAdmin" is true where Android has none.
      * Used by the child setup wizard to poll and auto-advance steps.
      */
     @ReactMethod
@@ -138,14 +142,33 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
         SharedPreferences prefs = reactContext.getSharedPreferences("PearGuardPrefs", Context.MODE_PRIVATE);
         WritableMap result = Arguments.createMap();
         result.putBoolean("accessibility", isAccessibilityEnabled());
+        result.putBoolean("blocking", isAccessibilityEnabled() && !EnforcementService.isAccessibilityStalled());
         result.putBoolean("usageStats", hasUsageStatsPermission());
+        result.putBoolean("deviceAdmin",
+            DeviceAdminModule.isActive(reactContext) || !DeviceAdminModule.isSupported(reactContext));
         result.putBoolean("batteryOptimization", isIgnoringBatteryOptimizations());
         result.putBoolean("batteryOptAsked", prefs.getLong("battery_opt_asked_at", 0) > 0);
         result.putDouble("enforcementHeartbeatMs", prefs.getLong("enforcement_heartbeat_ms", 0));
-        String bypassReason = prefs.getString("bypass_detected_reason", null);
-        result.putString("bypassDetectedReason", bypassReason != null ? bypassReason : "");
-        result.putDouble("bypassDetectedAt", prefs.getLong("bypass_detected_at", 0));
         promise.resolve(result);
+    }
+
+    /**
+     * Opens Android's screen for switching on Device Admin. Android refuses it as a new
+     * task, so it needs the current activity.
+     */
+    @ReactMethod
+    public void requestDeviceAdmin(Promise promise) {
+        android.app.Activity activity = reactContext.getCurrentActivity();
+        if (activity == null) {
+            promise.reject("DEVICE_ADMIN_INTENT_FAILED", "no activity");
+            return;
+        }
+        try {
+            activity.startActivity(DeviceAdminModule.requestIntent(reactContext));
+            promise.resolve(null);
+        } catch (Exception e) {
+            promise.reject("DEVICE_ADMIN_INTENT_FAILED", e.getMessage());
+        }
     }
 
     /**
@@ -202,17 +225,16 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
         }
     }
 
-    /**
-     * Clears the persisted bypass event after it has been relayed to the worklet,
-     * preventing it from re-firing on subsequent app launches.
-     */
+    /** Alerts the worklet has not stored yet, as JSON (see BypassAlertHelper). */
     @ReactMethod
-    public void clearBypassDetected() {
-        reactContext.getSharedPreferences("PearGuardPrefs", Context.MODE_PRIVATE)
-            .edit()
-            .remove("bypass_detected_reason")
-            .remove("bypass_detected_at")
-            .apply();
+    public void getBypassAlerts(Promise promise) {
+        promise.resolve(BypassAlertHelper.list(reactContext));
+    }
+
+    /** The worklet has stored this alert. */
+    @ReactMethod
+    public void removeBypassAlert(double at) {
+        BypassAlertHelper.remove(reactContext, (long) at);
     }
 
     /**
@@ -1305,6 +1327,7 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
         SharedPreferences prefs = reactContext.getSharedPreferences("PearGuardPrefs", Context.MODE_PRIVATE);
         SharedPreferences.Editor editor = prefs.edit();
         editor.remove("pearguard_policy");
+        editor.remove("bypass_alerts");
         editor.remove(AppBlockerModule.SCHEDULE_OVERRIDE_KEY);
         for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
             if (entry.getKey().startsWith("pearguard_override_")) {
@@ -1313,6 +1336,7 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
         }
         editor.apply();
         AppBlockerModule.clearAllOverrides();
+        DeviceAdminModule.release(reactContext);
         promise.resolve(null);
     }
 
@@ -1515,7 +1539,7 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
      * Called from app/index.tsx when bare emits the app:installed event.
      */
     @ReactMethod
-    public void showAppInstalledNotification(String childName, String appName, String childPublicKey, boolean autoApproved) {
+    public void showAppInstalledNotification(String childName, String appName, String childPublicKey, String settled) {
         NotificationManager nm =
                 (NotificationManager) reactContext.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) return;
@@ -1532,8 +1556,8 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
                 : childName + " installed " + appName;
         String body = isSelf
                 ? appName + " has been installed on your device"
-                : autoApproved
-                    ? appName + " was allowed automatically"
+                : settled != null
+                    ? settled
                     : appName + " is pending your approval";
 
         // The parent's copy of this notification says the app "is pending your
@@ -1541,9 +1565,9 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
         // the Approve/Deny card now lives. It used to open the Apps tab, leaving
         // the parent to hunt for the app they had just been told about.
         // The child's own copy ("You installed X") has nothing to approve, and
-        // neither does an auto-approved install: both open the Apps tab, where the
-        // parent can still block the app by hand.
-        PendingIntent pi = (isSelf || autoApproved)
+        // neither does an install that is already settled (auto-approved, or back with
+        // its old rules): both open the Apps tab, where the parent can still change it.
+        PendingIntent pi = (isSelf || settled != null)
                 ? buildAppsTabPendingIntent(childPublicKey, notificationId)
                 : buildRequestsPendingIntent(childPublicKey, notificationId);
         NotificationCompat.Builder builder = new NotificationCompat.Builder(reactContext, REQUEST_CHANNEL_ID)

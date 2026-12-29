@@ -1,8 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- No policies: PearGuard only needs Android not to uninstall it while this is on. -->
 <device-admin>
-    <uses-policies>
-        <!-- Prevents the app from being uninstalled while enrolled as device admin -->
-        <force-lock />
-        <wipe-data />
-    </uses-policies>
+    <uses-policies />
 </device-admin>

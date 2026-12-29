@@ -31,7 +31,9 @@ export default forwardRef(function Dashboard(_props, ref) {
   function loadChildren() {
     window.callBare('children:list')
       .then((list) => {
-        setChildren((list || []).map((c) => ({
+        setChildren((prev) => (list || []).map((c) => ({
+          // Only heartbeats carry it, so the list would blank it until the next one.
+          screenTime: prev.find((p) => p.publicKey === c.publicKey)?.screenTime,
           ...c,
           bypassAlerts: c.bypassAlerts || 0,
           pendingApprovals: c.pendingApprovals || 0,
@@ -121,19 +123,13 @@ export default forwardRef(function Dashboard(_props, ref) {
           if (data.currentAppIcon != null) next.currentAppIcon = data.currentAppIcon;
           if (typeof data.todayScreenTimeSeconds === 'number') next.todayScreenTimeSeconds = data.todayScreenTimeSeconds;
           if (data.screenTime) next.screenTime = data.screenTime;
+          if (data.protection) next.protection = data.protection;
           return next;
         }));
       }),
-      window.onBareEvent('child:timeRequest', (data) => {
-        setChildren((prev) => prev.map((c) =>
-          c.publicKey === data.childPublicKey ? { ...c, pendingTimeRequests: c.pendingTimeRequests + 1 } : c
-        ));
-      }),
-      window.onBareEvent('alert:bypass', (data) => {
-        setChildren((prev) => prev.map((c) =>
-          c.publicKey === data.childPublicKey ? { ...c, bypassAlerts: c.bypassAlerts + 1 } : c
-        ));
-      }),
+      // The worklet counts these, so the badges survive a reload.
+      ...['time:request:received', 'request:updated', 'alert:bypass', 'alert:pin_failure', 'alert:parent_added']
+        .map((event) => window.onBareEvent(event, loadChildren)),
       window.onBareEvent('child:connected', (data) => {
         // Add child directly from event data so the card appears immediately.
         // children:list (createReadStream) may not find the record immediately after
@@ -145,7 +141,7 @@ export default forwardRef(function Dashboard(_props, ref) {
             return [...prev, {
               ...data,
               bypassAlerts: 0, pendingApprovals: 0, pendingTimeRequests: 0,
-              todayScreenTimeSeconds: 0, currentApp: null, locked: false, isOnline: false,
+              todayScreenTimeSeconds: 0, currentApp: null, locked: false, isOnline: true,
             }];
           });
         } else {

@@ -83,3 +83,24 @@ test('an online child shows no last-seen time', () => {
   render(<ChildCard child={{ publicKey: 'pk', displayName: 'Sam', isOnline: true, lastSeen: Date.now() - 2 * 3600 * 1000 }} onPress={() => {}} onLockToggle={() => {}} />);
   expect(screen.queryByText(/seen .* ago/)).not.toBeInTheDocument();
 });
+
+// ── The line under the name ─────────────────────────────────────────────────
+const on = { blocking: true, usage: true, admin: true };
+test.each([
+  ['All good', {}],
+  ['All good', { protection: on }],
+  ['All good', { protection: null }],
+  ['App blocking is off', { protection: { ...on, blocking: false }, bypassAlerts: 1 }],
+  ['App blocking is off', { protection: { ...on, blocking: false }, isOnline: false }],
+  ['Time limits are off', { protection: { ...on, usage: false } }],
+  ['PearGuard can be uninstalled', { protection: { ...on, admin: false } }],
+  ['1 new alert', { bypassAlerts: 1, pendingApprovals: 2 }],
+  ['2 pending approvals', { pendingApprovals: 2, pendingTimeRequests: 1 }],
+  ['1 time request', { pendingTimeRequests: 1 }],
+  ['Not connected', { isOnline: false }],
+  ['Not connected, new rules are waiting', { isOnline: false, policyPending: true }],
+  ["Waiting for Alice's phone", { policyPending: true }],
+])('says "%s" for %j', (text, fields) => {
+  render(<ChildCard child={{ ...mockChild, ...fields }} onPress={() => {}} />);
+  expect(screen.getByText(text)).toBeInTheDocument();
+});

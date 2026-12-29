@@ -1,6 +1,8 @@
 package com.pearguard;
 
 import android.content.Context;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
 import android.os.Build;
 import android.provider.Telephony;
 import android.telecom.TelecomManager;
@@ -20,6 +22,8 @@ import java.util.Set;
  * or any sideloaded com.*sms* app — making it unblockable by every control
  * including the device-wide lock. A small curated set of common OEM defaults is
  * kept as a fallback for when platform resolution returns nothing.
+ *
+ * Only an app that came with the device counts as such a default.
  */
 final class PhoneAppHelper {
     private PhoneAppHelper() {}
@@ -49,6 +53,16 @@ final class PhoneAppHelper {
         return packageName.equals(defaultDialer) || packageName.equals(defaultSms);
     }
 
+    private static boolean isPreinstalled(Context ctx, String packageName) {
+        if (packageName == null) return false;
+        try {
+            return (ctx.getPackageManager().getApplicationInfo(packageName, 0).flags
+                & ApplicationInfo.FLAG_SYSTEM) != 0;
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        }
+    }
+
     private static void refresh(Context ctx) {
         long now = System.currentTimeMillis();
         if (resolvedAt != 0L && now - resolvedAt < TTL_MS) return;
@@ -64,8 +78,8 @@ final class PhoneAppHelper {
         try {
             sms = Telephony.Sms.getDefaultSmsPackage(ctx);
         } catch (Exception ignored) {}
-        defaultDialer = dialer;
-        defaultSms = sms;
+        defaultDialer = isPreinstalled(ctx, dialer) ? dialer : null;
+        defaultSms = isPreinstalled(ctx, sms) ? sms : null;
         resolvedAt = now;
     }
 }

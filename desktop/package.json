@@ -5,7 +5,7 @@
   "homepage": "https://github.com/peerloomllc/pearguard",
   "author": {
     "name": "PeerLoom LLC",
-    "email": "support@peerloomllc.com"
+    "email": "peerloomllc@proton.me"
   },
   "private": true,
   "main": "src/main/index.js",

@@ -1,12 +1,14 @@
 const assert = require('node:assert/strict')
 const { EventEmitter } = require('node:events')
 const Hyperswarm = require('hyperswarm')
+const SecretStream = require('@hyperswarm/secret-stream')
 const { applyDupFix, HEAR_MS } = require('../src/hyperswarmDupPatch')
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 class Conn extends EventEmitter {
   constructor (name, bytes) { super(); this.name = name; this.remotePublicKey = 'k'; this.rawBytesRead = this.rawBytesWritten = bytes; this.destroying = false }
   destroy () { this.destroying = true }
+  sendKeepAlive () {}
 }
 // A stand-in whose own rule is "the new one always takes over".
 function swarm (existing) {
@@ -47,6 +49,19 @@ it('a newcomer that is heard from takes over at once', async () => {
   await sleep(150)
   assert.equal(s.taken, 'new')
   assert.equal(conn.listenerCount('error'), 0)
+})
+
+// A PearGuard parent waits for the child to speak first.
+it('a newcomer whose app says nothing takes over too', async () => {
+  const conn = new SecretStream(false); const remote = new SecretStream(true)
+  conn.rawStream.pipe(remote.rawStream).pipe(conn.rawStream)
+  conn.name = 'new'
+  const s = swarm(); s._allConnections = { get: () => new Conn('old', 10) }
+  s._handleServerConnection(conn)
+  await sleep(300)
+  assert.equal(conn.rawBytesRead, 0)
+  assert.equal(s.taken, 'new')
+  remote.on('error', () => {}); conn.destroy(); remote.destroy()
 })
 
 it('the newcomer takes over when the old connection closes meanwhile', async () => {

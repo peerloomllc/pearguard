@@ -3,6 +3,7 @@ import { useTheme } from '../theme.js';
 import Icon from '../icons.js';
 import Button from './primitives/Button.jsx';
 import QRCode from 'qrcode';
+import { useInviteEnded } from './useInviteEnded.js';
 
 // Fall back out of the "Connecting..." state if the child:connected event never
 // arrives (child went offline mid-pair, DHT never bridged) so the card can't pin on
@@ -12,6 +13,7 @@ const CONNECT_TIMEOUT_MS = 30000;
 export default function InviteCard({ onConnected, onDismiss }) {
   const { colors, typography, spacing, radius, shadow } = useTheme();
   const [invite, setInvite] = useState(null);
+  const inviteEnded = useInviteEnded(invite);
   const [error, setError] = useState(null);
   const [uiMode, setUiMode] = useState('methodPicker'); // 'methodPicker' | 'showQr' | 'scan' | 'paste'
   const [scanState, setScanState] = useState('idle'); // 'idle' | 'scanning' | 'connecting' | 'error'
@@ -56,10 +58,10 @@ export default function InviteCard({ onConnected, onDismiss }) {
         color: { dark: '#000000', light: '#ffffff' },
       }).catch(console.error);
     }
-  }, [uiMode, invite]);
+  }, [uiMode, invite, inviteEnded]);
 
   async function ensureInvite() {
-    if (invite?.inviteLink) return invite;
+    if (invite?.inviteLink && !inviteEnded) return invite;
     const generated = await window.callBare('invite:generate');
     setInvite(generated);
     return generated;
@@ -270,6 +272,13 @@ export default function InviteCard({ onConnected, onDismiss }) {
 
         {!invite ? (
           <p style={{ ...typography.caption, color: colors.text.secondary, margin: 0, textAlign: 'center' }}>Generating invite...</p>
+        ) : inviteEnded ? (
+          <>
+            <p style={{ ...typography.body, color: colors.text.primary, margin: 0, marginBottom: `${spacing.md}px`, textAlign: 'center' }}>This code has ended.</p>
+            <div style={{ display: 'flex', justifyContent: 'center' }}>
+              <Button onClick={() => { window.callBare('haptic:tap'); setInvite(null); }}>New code</Button>
+            </div>
+          </>
         ) : (
           <>
             <p style={{ ...typography.caption, color: colors.text.secondary, margin: 0, marginBottom: `${spacing.base}px`, textAlign: 'center' }}>
@@ -285,7 +294,7 @@ export default function InviteCard({ onConnected, onDismiss }) {
             </div>
 
             <p style={{ ...typography.caption, color: colors.text.muted, fontStyle: 'italic', margin: 0, marginBottom: `${spacing.sm}px`, textAlign: 'center' }}>
-              Waiting for child to connect...
+              Waiting for child to connect... Works once, for 15 minutes.
             </p>
           </>
         )}

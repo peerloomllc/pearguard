@@ -11,13 +11,14 @@
 // No back button (gestureEnabled: false in _layout.tsx).
 
 import { useState, useEffect, useRef } from 'react'
-import { View, Text, TouchableOpacity, StyleSheet, Linking, NativeModules, ActivityIndicator, Share, ScrollView, BackHandler } from 'react-native'
+import { View, Text, TouchableOpacity, StyleSheet, Linking, NativeModules, ActivityIndicator, Share, ScrollView, BackHandler, DeviceEventEmitter } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import ScannerModal from './QrScannerModal'
 import { SvgXml } from 'react-native-svg'
 // @ts-ignore - qrcode ships no types; only toString() is used here
 import QRCode from 'qrcode'
 import { getBareCaller } from './setup'
+import { pendingInvite } from '../src/shell/pendingInvite'
 import NativeIcon from './NativeIcon'
 import { BlockPicture, UsagePicture, SleepPicture } from '../src/rn-setup-pictures'
 import { colors, spacing, radius, typography, fontFamily } from '../src/rn-theme'
@@ -119,7 +120,7 @@ export default function ChildSetupScreen() {
   const [pairState, setPairState] = useState<'idle' | 'connecting' | 'error'>('idle')
   const [pairError, setPairError] = useState<string | null>(null)
   // Child-hosted invite for devices without a camera: the parent scans this.
-  const [childInvite, setChildInvite] = useState<{ link: string; svg: string } | null>(null)
+  const [childInvite, setChildInvite] = useState<{ link: string; svg: string; expiresAt: number } | null>(null)
   const [childInviteLoading, setChildInviteLoading] = useState(false)
   const pairPollRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const isBypassRecovery = source === 'bypass_recovery'
@@ -162,6 +163,26 @@ export default function ChildSetupScreen() {
     }, 1500)
     return () => clearInterval(timerId)
   }, [step, router])
+
+  // A waiting invite link is asked about on the main screen, so go there instead of
+  // asking the child to scan a code.
+  useEffect(() => {
+    if (step !== 4) return
+    const goAsk = () => { if (pendingInvite.peek()) router.replace('/') }
+    goAsk()
+    const sub = DeviceEventEmitter.addListener('inviteWaiting', goAsk)
+    return () => sub.remove()
+  }, [step, router])
+
+  // A code works for 15 minutes; do not leave a dead one on the screen.
+  useEffect(() => {
+    if (!childInvite) return
+    const timer = setTimeout(() => {
+      hideChildInvite()
+      setPairError('That code has ended. Show a new one.')
+    }, Math.max(0, childInvite.expiresAt - Date.now()))
+    return () => clearTimeout(timer)
+  }, [childInvite])
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => true)
@@ -240,7 +261,8 @@ export default function ChildSetupScreen() {
       return
     }
     try {
-      await callBare('acceptInvite', [url])
+      const result = await callBare('acceptInvite', [url])
+      if (result?.ok === false) throw new Error('This device already has a parent. Add another one from Profile.')
     } catch (e: any) {
       setPairState('error')
       setPairError(e.message || 'Failed to process invite. Please try again.')
@@ -258,9 +280,9 @@ export default function ChildSetupScreen() {
     }
     setChildInviteLoading(true)
     try {
-      const { inviteLink } = await callBare('child-invite:generate', {})
+      const { inviteLink, expiresAt } = await callBare('child-invite:generate', [])
       const svg = await QRCode.toString(inviteLink, { type: 'svg', margin: 2, color: { dark: '#000000', light: '#ffffff' } })
-      setChildInvite({ link: inviteLink, svg })
+      setChildInvite({ link: inviteLink, svg, expiresAt })
       waitForParent(callBare)
     } catch (_e) {
       setPairError('Failed to generate invite. Please try again.')
@@ -332,7 +354,7 @@ export default function ChildSetupScreen() {
 
         <View style={styles.waitingRow}>
           <ActivityIndicator size="small" color={colors.text.muted} />
-          <Text style={styles.waitingText}>Waiting for parent to scan...</Text>
+          <Text style={styles.waitingText}>Waiting for parent to scan... Works once, for 15 minutes.</Text>
         </View>
 
         <TouchableOpacity style={styles.skipButton} onPress={hideChildInvite} activeOpacity={0.8}>

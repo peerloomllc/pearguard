@@ -55,7 +55,7 @@ describe('pairing', () => {
 
     const childKp = generateKeypair()
     const ctx = {
-      db:        { put: jest.fn(), get: jest.fn().mockResolvedValue(null) },
+      db:        { put: jest.fn(), get: jest.fn().mockResolvedValue(null), createReadStream: jest.fn(() => emptyReadStream()) },
       identity:  childKp,
       peers:     new Map(),
       send:      jest.fn(),

@@ -20,7 +20,7 @@ const { generateKeypair, sign, verify } = require('./identity')
 // `log` is silent unless the host enables it on init (see src/log.js). warn/error
 // stay unconditional — those are the ones worth having in production.
 const { log, setLogEnabled } = require('./log')
-const { getAppIcon, deleteAppIcons, migrateIconsOut, createDispatch, lapseUndeliveredGrants, withPolicyLock, stripAppIcons, shouldAcceptRelayedPolicy, recordPolicyAck, handleAppDecision, handlePolicyUpdate, handleTimeExtend, handleTimeExtendGeneral, replayActiveGrants, replayPendingLeaveCancel, shouldAcceptLeaveScheduled, handleChildLeaveCancel, bonusSecondsForToday, handleIncomingAppInstalled, handleIncomingAppUninstalled, handleIncomingAppsSync, handleIncomingTimeRequest, handleRequestResolved, queueMessage, flushMessageQueue, mergeSessions, groupSessionsByLocalDate, pruneStaleKeys, dailyTotalsSignature, getExclusions, applyExclusionsToReport, resolveAppName, applyPolicyNamesToReport, isBlockClearedByFreshInvite } = require('./bare-dispatch')
+const { getAppIcon, deleteAppIcons, migrateIconsOut, createDispatch, lapseUndeliveredGrants, withPolicyLock, stripAppIcons, shouldAcceptRelayedPolicy, recordPolicyAck, handleAppDecision, handlePolicyUpdate, handleTimeExtend, handleTimeExtendGeneral, replayActiveGrants, replayPendingLeaveCancel, shouldAcceptLeaveScheduled, handleChildLeaveCancel, bonusSecondsForToday, handleIncomingAppInstalled, handleIncomingAppUninstalled, handleIncomingAppsSync, handleIncomingTimeRequest, handleRequestResolved, queueMessage, flushMessageQueue, mergeSessions, groupSessionsByLocalDate, pruneStaleKeys, dailyTotalsSignature, getExclusions, applyExclusionsToReport, resolveAppName, applyPolicyNamesToReport, isBlockClearedByFreshInvite, expireInvites, findOpenInvite, INVITE_TTL_MS } = require('./bare-dispatch')
 const { describeBypassReason } = require('./bypass-reasons')
 const { RELAY_PUBLIC_KEY, RELAY_PREF_KEY, relayEnabledFromPref, relayThroughFor, relayingDht, lastDirectFailure, relayDialCount } = require('./relay')
 const { signMessage, verifyMessage } = require('./message')
@@ -64,6 +64,14 @@ const parentPeers = new Map()
 // Used as a fallback in children:list when Hyperbee's createReadStream misses
 // recently-written records due to B-tree snapshot timing.
 const knownPeerKeys = new Set()
+
+// Which new device got this device's own invite: topic -> its key. Two devices can
+// answer one invite at the same moment, before either is stored; the first one here
+// has it.
+const inviteTakenBy = new Map()
+
+// Messages only a parent may send. A parent device ignores them.
+const PARENT_ONLY_MESSAGES = new Set(['unpair', 'time:extend', 'time:extendGeneral', 'request:denied', 'app:decision'])
 
 // ── IPC helpers ───────────────────────────────────────────────────────────────
 
@@ -220,6 +228,7 @@ async function initInner (dataDir, attempt = 0) {
     },
     getMode: () => mode,
     onLeaveDue: () => commitScheduledLeave(),
+    onInviteOpened: () => scheduleInviteExpiry(),
     harness: !!globalThis.__PEARGUARD_HARNESS,
     resetParentConnection: (identityKey) => {
       if (identityKey) parentPeers.delete(identityKey)
@@ -280,6 +289,8 @@ async function initInner (dataDir, attempt = 0) {
       }
     }
   }
+  await closeExpiredInvites().catch((e) => console.warn('[bare] could not close old invites:', e.message))
+  scheduleInviteExpiry()
   const topicHexSet = new Set()
   // Conservative prune: only drop an orphan topic if it was joined >7d ago (#147).
   // A topics:* entry not referenced by any peer can still belong to a live
@@ -399,6 +410,7 @@ async function initInner (dataDir, attempt = 0) {
     // key pendingChild:{childPublicKey}, value.ts. Cleared on a successful pair; this drops
     // leftovers from invites that were never accepted.
     await pruneStaleKeys(db, 'pendingChild:', 'ts', cutoff7Ms)
+    await pruneStaleKeys(db, 'parentAdded:', 'addedAt', cutoff7Ms)
   }
 
   // One-time migration: re-key sessions from UTC dates to local dates.
@@ -549,6 +561,33 @@ async function joinTopic (topicInput) {
   send({ type: 'event', event: 'swarm:joined', data: { topic: topicHex } })
 }
 
+/** End invites past their time and stop listening on their topics. */
+async function closeExpiredInvites () {
+  for (const topicHex of await expireInvites(db, Date.now())) {
+    log('[bare] invite ended, leaving topic', topicHex.slice(0, 8))
+    if (swarm) {
+      try { swarm.leave(b4a.from(topicHex, 'hex')) } catch (_e) {}
+    }
+  }
+}
+
+function scheduleInviteExpiry () {
+  const timer = setTimeout(async () => {
+    if (_rebuildBusy) await _rebuildBusy
+    closeExpiredInvites().catch((e) => console.warn('[bare] could not close old invites:', e.message))
+  }, INVITE_TTL_MS + 1000)
+  if (timer.unref) timer.unref()
+}
+
+/**
+ * The invite this device accepted from the peer, so its hello can say which invite
+ * it is answering. Undefined when there is none.
+ */
+async function acceptedInviteFrom (peerKey) {
+  const accepted = await db.get((mode === 'parent' ? 'pendingChild:' : 'pendingParent:') + peerKey).catch(() => null)
+  return (accepted && accepted.value && accepted.value.swarmTopic) || undefined
+}
+
 /**
  * Snapshot of the relay's state, for the Settings -> Connection diagnostics.
  *
@@ -671,7 +710,7 @@ async function onPeerConnection (conn, info) {
   })
 
   // Store the connection for sending
-  peers.set(remoteKeyHex, { conn, remoteKeyHex, displayName: null, topicHex: connTopicHex })
+  peers.set(remoteKeyHex, { conn, remoteKeyHex, displayName: null, topicHex: connTopicHex, info })
   send({ type: 'event', event: 'peer:connected', data: { remoteKey: remoteKeyHex } })
 
   // Child sends hello proactively on new connection — include real profile name + avatar
@@ -682,6 +721,8 @@ async function onPeerConnection (conn, info) {
     // out any in-flight rebuild and read defensively so a connection that lands
     // mid-swap doesn't surface as an unhandled rejection.
     if (_rebuildBusy) await _rebuildBusy
+    // Say who we are only to a parent we have, or while an invite is open.
+    if (!knownPeerKeys.has(remoteKeyHex) && !await mayAnswerInvite(remoteKeyHex)) return
     let profile = {}
     try {
       const profileRaw = await db.get('profile')
@@ -695,7 +736,7 @@ async function onPeerConnection (conn, info) {
       : null
     const hello = signMessage({
       type: 'hello',
-      payload: { publicKey: myIdentityHex, displayName, avatarThumb, mode: 'child' },
+      payload: { publicKey: myIdentityHex, displayName, avatarThumb, mode: 'child', invite: await acceptedInviteFrom(remoteKeyHex) },
     }, identity)
     // Mark the conn too: handleHello's reply block keys on conn._sentHello, and
     // without this the child answered the parent's hello with a second hello,
@@ -706,6 +747,20 @@ async function onPeerConnection (conn, info) {
     if (peerEntry) peerEntry.sentHello = true
     conn.write(Buffer.from(JSON.stringify(hello) + '\n'))
   }
+}
+
+/** Child: is there an open invite this unknown device could be answering? */
+async function mayAnswerInvite (remoteKeyHex) {
+  try {
+    await closeExpiredInvites()
+    if (await acceptedInviteFrom(remoteKeyHex)) return true
+    for await (const { value } of db.createReadStream({ gt: 'pendingInviteTopic:', lt: 'pendingInviteTopic:~' })) {
+      if (value) return true
+    }
+  } catch (e) {
+    console.warn('[bare] could not check for an open invite:', e.message)
+  }
+  return false
 }
 
 /**
@@ -765,6 +820,11 @@ async function _handlePeerMessage (msg, conn, remoteKeyHex) {
   // per-message catch would swallow silently.
   if (msg.payload == null || typeof msg.payload !== 'object') {
     console.warn('[bare] dropped message: missing/invalid payload for', msg.type, 'from', msg.from.slice(0, 12))
+    return
+  }
+
+  if (mode === 'parent' && PARENT_ONLY_MESSAGES.has(msg.type)) {
+    console.warn('[bare] dropped message:', msg.type, 'is not for a parent, from', msg.from.slice(0, 12))
     return
   }
 
@@ -874,8 +934,9 @@ async function _handlePeerMessage (msg, conn, remoteKeyHex) {
     case 'policy:update':
       if (mode === 'parent') {
         // Parent receiving a relayed policy from the child — store under parent-mode key
-        const cpk = msg.payload?.childPublicKey
-        if (cpk) {
+        const cpk = msg.from
+        if (msg.payload.childPublicKey) {
+          msg.payload.childPublicKey = cpk
           // A child pushing its current policy at hello is also telling us what
           // it is enforcing, which is the only confirmation an older child ever
           // sends. Record it whether or not we take the policy itself.
@@ -964,10 +1025,9 @@ async function _handlePeerMessage (msg, conn, remoteKeyHex) {
       await handleIncomingTimeRequest(msg.payload, msg.from, db, send)
       break
     case 'usage:report': {
-      // Prefer the identity key carried in the signed payload (set by usage:flush on the child)
-      // over msg.from (the Hyperswarm noise key), which may differ from the Ed25519 identity key.
-      // usage:getLatest queries by child.publicKey (identity key), so both sides must agree.
-      const childPublicKey = msg.payload.childPublicKey || msg.from
+      // The sender's key, which is also its identity key: the swarm uses that keypair.
+      const childPublicKey = msg.from
+      msg.payload.childPublicKey = childPublicKey
       // Overwrite a single "latest" key per child rather than timestamped keys.
       // Append-only Hypercore log still grows with every put, but the live-key
       // set stays O(1) per child so reclaim is aggressive and the B-tree stays flat.
@@ -1157,6 +1217,32 @@ async function _handlePeerMessage (msg, conn, remoteKeyHex) {
         grantedAt, expiresAt, source: 'pin-verified',
       })
       send({ type: 'event', event: 'alert:pin_override', data: alertEntry })
+      break
+    }
+    case 'parent:added': {
+      // Another parent was added on the child's device. The child sends this again
+      // on every reconnect for 7 days, so skip one we already have.
+      if (mode !== 'parent') break
+      const childPublicKey = msg.from
+      const { addedAt } = msg.payload
+      if (typeof addedAt !== 'number') break
+      const alertKey = 'alert:' + childPublicKey + ':' + addedAt
+      if (_seenBypassAlerts.has(alertKey) || await db.get(alertKey).catch(() => null)) break
+      _seenBypassAlerts.add(alertKey)
+      const peerRecord = await db.get('peers:' + childPublicKey).catch(() => null)
+      const childDisplayName = peerRecord?.value?.displayName || 'Your child'
+      const parentName = String(msg.payload.displayName || 'Someone').slice(0, 40)
+      const alertEntry = {
+        id: 'parent_added:' + addedAt,
+        type: 'parent_added',
+        timestamp: addedAt,
+        appDisplayName: parentName + " was added as a parent on " + childDisplayName + "'s device",
+        body: parentName + ' can now see and change everything there. Not agreed? Change your PIN and check the device.',
+        childPublicKey,
+        childDisplayName,
+      }
+      await db.put(alertKey, alertEntry)
+      send({ type: 'event', event: 'alert:parent_added', data: alertEntry })
       break
     }
     case 'pin:failure': {
@@ -1381,6 +1467,20 @@ async function handleHello (msg, conn, remoteKeyHex) {
     return
   }
 
+  // Children can share a topic too. Another child is never a parent of this one.
+  if (mode === 'child' && msg.payload.mode === 'child') {
+    if (await db.get('peers:' + peerIdentityKeyHex)) {
+      console.warn('[bare] removing another child stored as a parent:', peerIdentityKeyHex.slice(0, 8))
+      await db.del('peers:' + peerIdentityKeyHex)
+      parentPeers.delete(peerIdentityKeyHex)
+    }
+    knownPeerKeys.delete(peerIdentityKeyHex)
+    return
+  }
+
+  // An invite past its time must not pair anyone or lift a block.
+  if (!knownPeerKeys.has(peerIdentityKeyHex)) await closeExpiredInvites()
+
   // Reject blocked peers (previously unpaired by parent).
   // Exception: if the hello arrives on a pendingInviteTopic, the parent has issued
   // a fresh invite and the block is obsolete — clear it and proceed. This unsticks
@@ -1433,6 +1533,30 @@ async function handleHello (msg, conn, remoteKeyHex) {
   // Store peer identity — preserve original pairedAt, update lastSeen
   const existingRecord = await db.get('peers:' + peerIdentityKeyHex).catch(() => null)
 
+  // A device we do not know pairs only through an open invite. knownPeerKeys covers
+  // a read that misses a record we do have.
+  let usedInvite = null
+  if (!existingRecord && !knownPeerKeys.has(peerIdentityKeyHex)) {
+    const { info } = peers.get(remoteKeyHex) || {}
+    usedInvite = await findOpenInvite(db, {
+      mode,
+      peerKey: peerIdentityKeyHex,
+      topics: ((info && info.topics) || []).map((t) => b4a.toString(t, 'hex')),
+      code: typeof msg.payload.invite === 'string' ? msg.payload.invite : undefined,
+    })
+    // No await between this check and the set below, so only one device gets it.
+    if (usedInvite && usedInvite.own) {
+      const takenBy = inviteTakenBy.get(usedInvite.topicHex)
+      if (takenBy && takenBy !== peerIdentityKeyHex) usedInvite = null
+      else inviteTakenBy.set(usedInvite.topicHex, peerIdentityKeyHex)
+    }
+    if (!usedInvite) {
+      console.warn('[bare] refused to pair, no open invite for:', peerIdentityKeyHex.slice(0, 8))
+      conn.destroy()
+      return
+    }
+  }
+
   // If this is a new identity key (never seen before), clean up any stale Hyperbee
   // entry that previously claimed this noise key. This handles the case where a child
   // reinstalls / clears data and re-pairs with a fresh identity: the old peers:* entry
@@ -1452,10 +1576,12 @@ async function handleHello (msg, conn, remoteKeyHex) {
   // can deliver a connection with empty info.topics[] (dedup / reconnect paths),
   // leaving inMemoryPeer.topicHex null; without a fallback the parent's peer record
   // gets written without swarmTopic and the topic is lost after app restart (#147).
-  let resolvedTopic = inMemoryPeer && inMemoryPeer.topicHex
-    ? inMemoryPeer.topicHex
-    : (existingRecord && existingRecord.value && existingRecord.value.swarmTopic)
-      || null
+  let resolvedTopic = usedInvite
+    ? usedInvite.topicHex
+    : inMemoryPeer && inMemoryPeer.topicHex
+      ? inMemoryPeer.topicHex
+      : (existingRecord && existingRecord.value && existingRecord.value.swarmTopic)
+        || null
   if (!resolvedTopic) {
     if (msg.payload && msg.payload.mode === 'child') {
       // Parent receiving hello from a child. Prefer pendingChild (parent-accepted
@@ -1507,14 +1633,14 @@ async function handleHello (msg, conn, remoteKeyHex) {
     noiseKey:    remoteKeyHex,
     ...(resolvedTopic ? { swarmTopic: resolvedTopic } : {}),
   }
-  // Clear the one-shot pending invite topic record once it's bound. Applies to
-  // both directions: parent-hosted invites (parent clears on child hello) and
-  // child-hosted invites (child clears on parent hello).
+  await db.put('peers:' + peerIdentityKeyHex, peerRecord)
+  knownPeerKeys.add(peerIdentityKeyHex)
+  // An invite works once. Applies to both directions: parent-hosted invites (parent
+  // clears on child hello) and child-hosted invites (child clears on parent hello).
+  // After the record above, so a second connection from this device is not refused.
   if (resolvedTopic) {
     await db.del('pendingInviteTopic:' + resolvedTopic).catch(() => {})
   }
-  await db.put('peers:' + peerIdentityKeyHex, peerRecord)
-  knownPeerKeys.add(peerIdentityKeyHex)
 
   // Re-check blocked status after writing — a concurrent child:unpair could have written
   // blocked: after our initial check above but before we stored the peer. If so, undo
@@ -1573,7 +1699,7 @@ async function handleHello (msg, conn, remoteKeyHex) {
       : null
     const hello = signMessage({
       type: 'hello',
-      payload: { publicKey: myIdentityHex, displayName: myDisplayName, avatarThumb: myAvatarThumb, mode },
+      payload: { publicKey: myIdentityHex, displayName: myDisplayName, avatarThumb: myAvatarThumb, mode, invite: await acceptedInviteFrom(peerIdentityKeyHex) },
     }, identity)
     conn.write(Buffer.from(JSON.stringify(hello) + '\n'))
   }
@@ -1683,6 +1809,7 @@ async function handleHello (msg, conn, remoteKeyHex) {
       displayName: displayName ?? 'Parent',
       topicHex,
     })
+    if (isFirstPairing) await announceNewParent(peerRecord)
     await flushPendingMessages(conn)
 
     // Push the child's current policy back up to this parent so a co-parent
@@ -1789,8 +1916,16 @@ async function handleHello (msg, conn, remoteKeyHex) {
         conn.write(Buffer.from(JSON.stringify(signed) + '\n'))
         resentPinUses++
       }
-      if (resentAlerts + resentPinUses > 0) {
-        log('[bare] re-sent', resentAlerts, 'enforcement alert(s) and', resentPinUses, 'PIN use(s) to parent on reconnect')
+      let resentParents = 0
+      for await (const { value } of db.createReadStream({ gt: 'parentAdded:', lt: 'parentAdded:~' })) {
+        // Not to the new parent itself, nor to one who joined later.
+        if (!value || value.parentKey === peerIdentityKeyHex || value.addedAt < securityCutoff) continue
+        if (value.addedAt < peerRecord.pairedAt) continue
+        conn.write(Buffer.from(JSON.stringify(signMessage({ type: 'parent:added', payload: value }, identity)) + '\n'))
+        resentParents++
+      }
+      if (resentAlerts + resentPinUses + resentParents > 0) {
+        log('[bare] re-sent', resentAlerts, 'enforcement alert(s),', resentPinUses, 'PIN use(s) and', resentParents, 'new parent alert(s) to parent on reconnect')
       }
     } catch (e) {
       console.warn('[bare] security event backfill failed:', e.message)
@@ -1800,6 +1935,25 @@ async function handleHello (msg, conn, remoteKeyHex) {
     send({ type: 'event', event: 'apps:syncRequested', data: {} })
     // Ask RN shell to gather usage stats and send a fresh report to the parent
     send({ type: 'event', event: 'usageFlushRequested', data: {} })
+  }
+}
+
+/**
+ * Child: tell every other parent that a parent was added. Kept for 7 days and sent
+ * again on reconnect (see handleHello), for a parent who is offline now.
+ */
+async function announceNewParent ({ publicKey, displayName }) {
+  let hasOtherParent = false
+  for await (const { value } of db.createReadStream({ gt: 'peers:', lt: 'peers:~' })) {
+    if (value && value.publicKey !== publicKey) hasOtherParent = true
+  }
+  if (!hasOtherParent) return
+  const added = { parentKey: publicKey, displayName, addedAt: Date.now() }
+  await db.put('parentAdded:' + added.addedAt, added)
+  const line = Buffer.from(JSON.stringify(signMessage({ type: 'parent:added', payload: added }, identity)) + '\n')
+  for (const [key, parent] of parentPeers) {
+    if (key === publicKey) continue
+    try { parent.conn.write(line) } catch (_e) { /* sent again on reconnect */ }
   }
 }
 
@@ -1818,7 +1972,7 @@ const MUST_KEEP_EXACT = new Set([
 ])
 const MUST_KEEP_PREFIXES = [
   'peers:', 'topics:', 'policy:', 'blocked:', 'pendingParent:', 'pendingChild:',
-  'pendingInviteTopic:', 'pref:', '_migration:', 'icon:', 'usageExclusions:', 'leavePending:', 'leaveCancelPending:',
+  'pendingInviteTopic:', 'parentAdded:', 'pref:', '_migration:', 'icon:', 'usageExclusions:', 'leavePending:', 'leaveCancelPending:',
   // Which zone each child's clock is in. Cheap, and losing it silently reverts
   // that child's history to being filed on the parent's calendar.
   'childZone:', 'policyAck:', 'appsSig:', 'policyArchive:',

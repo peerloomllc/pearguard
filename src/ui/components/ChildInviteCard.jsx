@@ -1,30 +1,21 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { useTheme } from '../theme.js';
 import Icon from '../icons.js';
 import Button from './primitives/Button.jsx';
 import QRCode from 'qrcode';
+import { useInviteEnded } from './useInviteEnded.js';
 
-export default function ChildInviteCard({ onConnected, onDismiss }) {
+export default function ChildInviteCard({ invite, onRenew, onConnected, onDismiss }) {
   const { colors, typography, spacing, radius, shadow } = useTheme();
-  const [invite, setInvite] = useState(null);
-  const [error, setError] = useState(null);
+  const ended = useInviteEnded(invite);
   const canvasRef = useRef(null);
   const onConnectedRef = useRef(onConnected);
   onConnectedRef.current = onConnected;
 
   useEffect(() => {
-    let active = true;
-    window.callBare('child-invite:generate')
-      .then((res) => { if (active) setInvite(res); })
-      .catch(() => { if (active) setError('Failed to generate invite. Please try again.'); });
-
-    const unsub = window.onBareEvent('peer:paired', (data) => {
+    return window.onBareEvent('peer:paired', (data) => {
       onConnectedRef.current?.(data);
     });
-    return () => {
-      active = false;
-      unsub();
-    };
   }, []);
 
   useEffect(() => {
@@ -55,19 +46,14 @@ export default function ChildInviteCard({ onConnected, onDismiss }) {
     boxShadow: shadow,
   };
 
-  if (error) {
-    return (
-      <div style={{ ...cardStyle, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-        <p style={{ ...typography.body, color: colors.error, margin: 0, marginBottom: `${spacing.md}px`, textAlign: 'center' }}>{error}</p>
-        <Button variant="secondary" onClick={onDismiss}>Dismiss</Button>
-      </div>
-    );
-  }
-
-  if (!invite) {
+  if (ended) {
     return (
       <div style={cardStyle}>
-        <p style={{ ...typography.caption, color: colors.text.secondary, margin: 0, textAlign: 'center' }}>Generating invite...</p>
+        <p style={{ ...typography.body, color: colors.text.primary, margin: 0, marginBottom: `${spacing.md}px`, textAlign: 'center' }}>This code has ended.</p>
+        <div style={{ display: 'flex', gap: `${spacing.sm}px` }}>
+          <Button variant="secondary" style={{ flex: 1 }} onClick={onDismiss}>Cancel</Button>
+          <Button style={{ flex: 1 }} onClick={onRenew}>New code</Button>
+        </div>
       </div>
     );
   }
@@ -110,7 +96,7 @@ export default function ChildInviteCard({ onConnected, onDismiss }) {
       </div>
 
       <p style={{ ...typography.caption, color: colors.text.muted, fontStyle: 'italic', margin: 0, textAlign: 'center' }}>
-        Waiting for parent to scan...
+        Waiting for parent to scan... Works once, for 15 minutes.
       </p>
     </div>
   );

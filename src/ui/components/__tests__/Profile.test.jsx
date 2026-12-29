@@ -193,3 +193,37 @@ test('child mode: paste Pair button is disabled when input is empty', () => {
   const pairBtn = screen.getByRole('button', { name: /^pair$/i });
   expect(pairBtn).toBeDisabled();
 });
+
+// ── Child mode - adding another parent ────────────────────────────────────────
+
+function openMethodsWithParent(overrides) {
+  setupCallBare({ 'children:list': [{ publicKey: 'mom', displayName: 'Mom' }], ...overrides });
+  render(<Profile mode="child" />);
+}
+
+const needPin = (ok) => (args) => Promise.resolve(args[args.length - 1]?.pin === '4321' ? ok : { ok: false, reason: 'pin-required' });
+
+test.each([
+  ['Show QR Code', 'child-invite:generate', {}],
+  ['Scan QR Code', 'acceptInvite', { 'qr:scan': 'pear://pearguard/join?t=dad' }],
+])('child mode: %s asks for a PIN when a parent is paired', async (button, method, extra) => {
+  const ok = { ok: true, inviteLink: 'pear://pearguard/join?t=kid', expiresAt: Date.now() + 60000 };
+  openMethodsWithParent({ [method]: needPin(ok), ...extra });
+  fireEvent.click(await screen.findByText(/pair another parent/i));
+  fireEvent.click(screen.getByText(button));
+  fireEvent.change(await screen.findByLabelText('Parent PIN'), { target: { value: '4321' } });
+  fireEvent.click(screen.getByText('Continue'));
+  await waitFor(() => expect(screen.queryByLabelText('Parent PIN')).not.toBeInTheDocument());
+  const last = window.callBare.mock.calls.filter(([m]) => m === method).pop();
+  expect(last[1][last[1].length - 1]).toEqual({ pin: '4321' });
+  expect(await screen.findByText(method === 'acceptInvite' ? /pairing in progress/i : /works once, for 15 minutes/i)).toBeInTheDocument();
+});
+
+test('child mode: a code that has ended offers a new one', async () => {
+  setupCallBare({ 'child-invite:generate': { inviteLink: 'pear://pearguard/join?t=kid', expiresAt: Date.now() - 1 } });
+  render(<Profile mode="child" />);
+  fireEvent.click(screen.getByText(/pair to parent/i));
+  fireEvent.click(screen.getByText('Show QR Code'));
+  fireEvent.click(await screen.findByText('New code'));
+  await waitFor(() => expect(window.callBare.mock.calls.filter(([m]) => m === 'child-invite:generate').length).toBe(2));
+});

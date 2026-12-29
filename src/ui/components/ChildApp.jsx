@@ -3,6 +3,7 @@ import { useTheme } from '../theme.js';
 import TabBar from './TabBar.jsx';
 import ChildHome from './ChildHome.jsx';
 import Profile from './Profile.jsx';
+import InviteLinkPrompt from './InviteLinkPrompt.jsx';
 import Button from './primitives/Button.jsx';
 import Icon from '../icons.js';
 import { TourProvider, useTour } from './Tour.jsx';
@@ -57,7 +58,7 @@ function ChildAppInner() {
   const { colors, typography } = useTheme();
   const [tab, setTab] = useState(() => (typeof window !== 'undefined' && window.__pearScreenshotChildTab) || 'home');
   const [openRequestsSeq, setOpenRequestsSeq] = useState(0);
-  const [showWelcome, setShowWelcome] = useState(false);
+  const [showWelcome, setShowWelcome] = useState(null); // null until the pref is read
   const tour = useTour();
   const tourStartedRef = useRef(false);
 
@@ -80,8 +81,8 @@ function ChildAppInner() {
   // Welcome card on first launch (gated by pref).
   useEffect(() => {
     window.callBare('pref:get', { key: 'onboarding:welcomeSeen' })
-      .then((seen) => { if (!seen) setShowWelcome(true); })
-      .catch(() => {});
+      .then((seen) => setShowWelcome(!seen))
+      .catch(() => setShowWelcome(false));
   }, []);
 
   // Auto-start tour on first pairing.
@@ -113,6 +114,8 @@ function ChildAppInner() {
         {tab === 'home' ? <ChildHome openRequestsSeq={openRequestsSeq} /> : <ActiveTab />}
       </div>
       <TabBar tabs={TABS} activeTab={tab} onTabChange={setTab} />
+      {/* After the welcome card, which would cover the question. */}
+      {showWelcome === false && <InviteLinkPrompt mode="child" />}
       {showWelcome && (
         <WelcomeCard onDismiss={() => {
           window.callBare('pref:set', { key: 'onboarding:welcomeSeen', value: true }).catch(() => {});

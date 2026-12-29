@@ -19,8 +19,15 @@ module.exports = {
         await call(parent, 'identity:setName', { name: 'Daddy' }) // deliberately identical
         const invite = await call(parent, 'invite:generate')
         const paired = waitEvent(child, (m) => m.event === 'peer:paired' && m.data.publicKey === ready.data.publicKey, 90000)
-        await call(child, 'acceptInvite', [invite.inviteLink])
+        // The second parent needs the PIN of the first.
+        const accepted = await call(child, 'acceptInvite', [invite.inviteLink, tag === '#2' ? { pin: '4321' } : {}])
+        if (!accepted.ok) throw new Error('the invite was refused: ' + JSON.stringify(accepted))
         await paired
+        if (tag === '#1') {
+          const applied = waitEvent(child, (m) => m.event === 'policy:updated' && m.data.pinHashes, 20000)
+          await call(parent, 'pin:set', { pin: '4321' })
+          await applied
+        }
         log(`child paired to Daddy ${tag} (${ready.data.publicKey.slice(0, 8)})`)
       }
 

@@ -4158,7 +4158,7 @@ describe('a child device can free itself, but only slowly and with the PIN', () 
 
   test('cancelling needs the PIN too, so a child cannot undo a parent cancel blind', async () => {
     const ctx = childCtx({ policy, leaveScheduled: { requestedAt: 1, effectiveAt: 2 } })
-    expect(await createDispatch(ctx)('leave:cancel', { pin: '0000' })).toEqual({ ok: false, reason: 'wrong-pin' })
+    expect(await createDispatch(ctx)('leave:cancel', { pin: '0000' })).toEqual({ ok: false, reason: 'wrong-pin', lockedForMs: 0 })
     expect(ctx.db._stored.leaveScheduled).toBeDefined()
     expect(await createDispatch(ctx)('leave:cancel', { pin: '9876' })).toEqual({ ok: true })
     expect(ctx.db._stored.leaveScheduled).toBeUndefined()

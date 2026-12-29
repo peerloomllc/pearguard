@@ -29,6 +29,7 @@ import { describeBypassReason } from '../src/bypass-reasons'
 // WebView (re)load so a reloaded context catches up on events it missed.
 import { ReplayBuffer } from '../src/webview-replay'
 import { isInviteLink } from '../src/shell/systemLink'
+import { pendingInvite } from '../src/shell/pendingInvite'
 import { createLineDecoder } from '../src/line-decoder'
 import { createBgSyncWake } from '../src/shell/bgSyncWake'
 // Diagnostic log for the intermittent background-return WebView freeze.
@@ -131,8 +132,6 @@ function rejectAllPending (reason: string) {
   for (const entry of entries) { clearTimeout(entry.timer); entry.cb({ error: reason }) }
 }
 const _eventHandlers = new Map<string, ((data: any) => void)[]>()
-// Invite URL received before worklet was ready — sent once dispatch is initialized
-let _pendingInviteUrl: string | null = null
 // { childPublicKey, tab } from pear://pearguard/alerts deep link — injected into WebView after dbReady
 let _pendingAlertsNav: { childPublicKey: string; tab?: string } | null = null
 // pear://pearguard/child-requests deep link — navigate child app to Requests tab
@@ -162,15 +161,17 @@ let _heartbeatTimer: ReturnType<typeof setInterval> | null = null
 
 // Notification deep links (alerts, child-requests) are now intercepted by
 // MainActivity.interceptNotificationDeepLink() and stored in SharedPreferences.
-// Only invite links (join, coparent) still arrive via Linking. They can also
-// arrive via join.tsx or coparent.tsx re-emitting 'pearguardLink' on a cold
-// start. Dedup by invite token within a short window so the same link never
-// runs acceptInvite twice.
+// Only invite links (join) still arrive via Linking. They can also arrive via
+// join.tsx re-emitting 'pearguardLink' on a cold start. Dedup by invite token
+// within a short window so the same link never asks twice.
 let _lastInviteToken: string | null = null
 let _lastInviteAt = 0
+// getInitialURL keeps returning the link that started the app, on every remount.
+let _initialLinkRead = false
+const inviteToken = (url: string) => (url.match(/[?&]t=([^&]+)/) || [])[1] || url
 function handleInviteUrl (url: string) {
   if (!url) return
-  const token = (url.match(/[?&]t=([^&]+)/) || [])[1] || url
+  const token = inviteToken(url)
   const now = Date.now()
   if (token === _lastInviteToken && now - _lastInviteAt < 5000) {
     console.log('[RN] ignoring duplicate invite')
@@ -178,24 +179,33 @@ function handleInviteUrl (url: string) {
   }
   _lastInviteToken = token
   _lastInviteAt = now
-  if (_worklet && _dbReady) sendToWorklet({ method: 'acceptInvite', args: [url] })
-  else _pendingInviteUrl = url  // worklet not ready (cold start) — sent from the ready handler
+  pendingInvite.set(url)
+  DeviceEventEmitter.emit('inviteWaiting') // child-setup steps aside for it
+  deliverPendingInvite()
+}
+
+// Hand a waiting link to the page, which asks before anything else happens
+// (InviteLinkPrompt.jsx). Without a mode there is no page to ask on yet, so the
+// link waits until setup is done.
+function deliverPendingInvite () {
+  if (!pendingInvite.peek() || !_dbReady || !_mode || !_webViewLoaded) return
+  _injectToWebView?.(
+    'window.__pendingInvite=' + JSON.stringify(pendingInvite.take()) + ';window.__pearEvent&&window.__pearEvent("invite:link",{});true;'
+  )
 }
 
 // Warm links only: app/+native-intent.tsx stops expo-router from navigating
-// to join.tsx or coparent.tsx while the app runs (that remount reloads the
-// WebView), so this listener is the only thing that sees them. It takes every
-// link kind in app.json's intent filters, coparent included, and hands them to
-// acceptInvite the same way coparent.tsx does.
+// to join.tsx while the app runs (that remount reloads the WebView), so this
+// listener is the only thing that sees them. The link itself is never logged.
 Linking.addEventListener('url', ({ url }) => {
   if (isInviteLink(url)) {
-    console.log('[RN] invite URL (module-level Linking):', url)
+    console.log('[RN] invite link (module-level Linking)')
     handleInviteUrl(url)
   }
 })
 
 DeviceEventEmitter.addListener('pearguardLink', (url: string) => {
-  console.log('[RN] pearguardLink (module-level):', url)
+  console.log('[RN] pearguardLink (module-level)')
   handleInviteUrl(url)
 })
 
@@ -682,9 +692,12 @@ export default function Root () {
       // fired, the WebView may have already rendered, and onLoad may have already
       // checked these flags (finding them null) before this promise resolves.
       // Check for invite join links via Linking (still uses Expo Router for /join).
-      const initialUrl = await Linking.getInitialURL().catch(() => null)
-      if (initialUrl && isInviteLink(initialUrl)) {
-        _pendingInviteUrl = _pendingInviteUrl ?? initialUrl
+      if (!_initialLinkRead) {
+        _initialLinkRead = true
+        const initialUrl = await Linking.getInitialURL().catch(() => null)
+        if (initialUrl && isInviteLink(initialUrl) && inviteToken(initialUrl) !== _lastInviteToken) {
+          handleInviteUrl(initialUrl)
+        }
       }
       // Notification deep links (alerts, child-requests) are stored in
       // SharedPreferences by MainActivity — check on cold start too.
@@ -1029,6 +1042,15 @@ export default function Root () {
                   showNotification(title, body || '', childPublicKey, 'activity')
                 }
               }
+              // Another parent was added on the child's device
+              if (msg.event === 'alert:parent_added') {
+                const { childPublicKey, appDisplayName, body } = msg.data ?? {}
+                if (isAndroid) {
+                  NativeModules.UsageStatsModule?.showBypassAlertNotification?.(appDisplayName, body, childPublicKey || '')
+                } else {
+                  showNotification(appDisplayName, body, childPublicKey, 'activity')
+                }
+              }
               // Show a notification on the parent device when a child uses the PIN override
               if (msg.event === 'alert:pin_override') {
                 const { childPublicKey, childDisplayName, appDisplayName } = msg.data ?? {}
@@ -1196,11 +1218,8 @@ export default function Root () {
         _mode = data.mode
         _dbReady = true
         setDbReady(true)
-        // Flush any invite URL that arrived before the worklet was ready
-        if (_pendingInviteUrl) {
-          sendToWorklet({ method: 'acceptInvite', args: [_pendingInviteUrl] })
-          _pendingInviteUrl = null
-        }
+        // An invite link that arrived before the worklet was ready
+        deliverPendingInvite()
         if (!data.mode) {
           const ssScene = ((NativeModules as any).PearGuardScreenshot?.scene ?? 0)
           if (ssScene <= 0) {
@@ -1454,6 +1473,7 @@ export default function Root () {
               )
             }, 200)
           }
+          deliverPendingInvite()
           // iOS: check for pending notification navigation from LinkModule
           if (!isAndroid) {
             PearGuardLink?.getPendingNav?.().then((nav: { childPublicKey: string; tab: string } | null) => {

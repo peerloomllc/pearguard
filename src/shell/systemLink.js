@@ -1,6 +1,6 @@
 // Where expo-router goes when the system hands the app a link.
 //
-// The join, coparent and +not-found routes only forward the link and then
+// The join and +not-found routes only forward the link and then
 // replace to / after 1.5 to 2 s. On a WARM link that replace remounts the
 // shell and reloads the WebView, so a call the page was waiting on
 // (acceptChildInvite, acceptInvite) loses its reply or error. Same bug as
@@ -14,11 +14,9 @@ function routeForSystemLink (path, initial) {
   return initial ? path : null
 }
 
-// Link kinds in app.json's intent filters. All of them go to acceptInvite.
-const INVITE_PREFIXES = ['pear://pearguard/join', 'pear://pearguard/coparent']
-
+// The link kind in app.json's intent filters.
 function isInviteLink (url) {
-  return typeof url === 'string' && INVITE_PREFIXES.some((p) => url.startsWith(p))
+  return typeof url === 'string' && url.startsWith('pear://pearguard/join')
 }
 
 module.exports = { routeForSystemLink, isInviteLink }

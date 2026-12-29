@@ -1,6 +1,7 @@
 import { useTheme } from '../../theme.js';
 
-export default function Modal({ visible, onClose, title, children, footer }) {
+// atTop: for a pop-up with a text field, so the keyboard does not cover it.
+export default function Modal({ visible, onClose, title, children, footer, atTop }) {
   const { colors, typography, spacing, radius } = useTheme();
 
   if (!visible) return null;
@@ -12,7 +13,7 @@ export default function Modal({ visible, onClose, title, children, footer }) {
         top: 0, left: 0, right: 0, bottom: 0,
         backgroundColor: 'rgba(0,0,0,0.6)',
         display: 'flex',
-        alignItems: 'center',
+        alignItems: atTop ? 'flex-start' : 'center',
         justifyContent: 'center',
         padding: `${spacing.xl}px`,
         zIndex: 100,

@@ -26,6 +26,9 @@ const { RELAY_PUBLIC_KEY, RELAY_PREF_KEY, relayEnabledFromPref, relayThroughFor,
 const { signMessage, verifyMessage } = require('./message')
 const { createLineDecoder } = require('./line-decoder')
 
+// Hyperswarm can swap a working connection for a dead one; see src/hyperswarmDupPatch.js.
+require('./hyperswarmDupPatch').applyDupFix(Hyperswarm)
+
 // ── State ─────────────────────────────────────────────────────────────────────
 
 let db           = null   // Hyperbee (local persistence)

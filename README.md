@@ -66,7 +66,9 @@ Linux child builds ship as `.deb` and `.AppImage` alongside the Windows installe
 ### Pairing
 Parent and child pair via an invite link or QR code. The link encodes the cryptographic address of the pairing - there's no server involved. After pairing, both devices remember each other.
 
-**Treat the invite as a secret and share it in person.** It currently carries no expiry, no authentication code and no single-use marker, so anyone who sees the link or QR before you pair could use it. In practice the 256-bit swarm topic is not guessable and the link is shared face to face, but binding the first pairing to the invited key is a known open item rather than a solved one.
+An invite works for one device and for 15 minutes. Opening a link asks before anything happens. Once a child's device has a parent, adding another one needs the PIN of a parent who is already paired, and the other parents get an alert.
+
+**Treat the invite as a secret and share it in person.** Until it is used, anyone who sees the link or QR code could use it.
 
 ---
 
@@ -93,7 +95,7 @@ Windows 10 (version 1809 or later) and Windows 11, 64-bit.
 ### Pairing
 Desktop machines have no camera, so Windows pairs via copy/paste:
 
-1. On the parent device, open **Pair Device** and tap **Share Link** to copy the invite URL. Send the URL to the Windows machine by email, chat or any channel you like.
+1. On the parent device, open **Pair Device** and tap **Share Link** to copy the invite URL. Send the URL to the Windows machine in a private message. It works once, for 15 minutes.
 2. On Windows, copy the invite URL to the clipboard and click **Pair**. The client reads the clipboard and completes pairing.
 
 ### Known Limitations

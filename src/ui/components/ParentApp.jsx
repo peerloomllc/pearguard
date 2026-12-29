@@ -4,6 +4,7 @@ import Settings from './Settings.jsx';
 import AboutTab from './AboutTab.jsx';
 import WhatsNew, { readWhatsNew } from './WhatsNew.jsx';
 import TabBar from './TabBar.jsx';
+import InviteLinkPrompt from './InviteLinkPrompt.jsx';
 import BatteryBanner from './BatteryBanner.jsx';
 import Button from './primitives/Button.jsx';
 import Input from './primitives/Input.jsx';
@@ -202,7 +203,7 @@ function ParentAppInner() {
   const [banner, setBanner] = useState(null);
   const [pinCheckState, setPinCheckState] = useState('loading'); // 'loading' | 'needed' | 'done'
   const [showDonation, setShowDonation] = useState(false);
-  const [showWelcome, setShowWelcome] = useState(false);
+  const [showWelcome, setShowWelcome] = useState(null); // null until the pref is read
   const [newNotes, setNewNotes] = useState(null); // the notes to show after an update
   const tour = useTour();
   const tourStartedRef = useRef(false);
@@ -246,8 +247,8 @@ function ParentAppInner() {
   useEffect(() => {
     if (pinCheckState !== 'done') return;
     window.callBare('pref:get', { key: 'onboarding:welcomeSeen' })
-      .then((seen) => { if (!seen) setShowWelcome(true); })
-      .catch(() => {});
+      .then((seen) => setShowWelcome(!seen))
+      .catch(() => setShowWelcome(false));
   }, [pinCheckState]);
 
   useEffect(() => {
@@ -347,6 +348,10 @@ function ParentAppInner() {
           : <ActiveTab />}
       </div>
       <TabBar tabs={TABS} activeTab={tab} onTabChange={setTab} />
+      {/* After the welcome card, and above the what's new and donation pop-ups. */}
+      {showWelcome === false && (
+        <div style={{ position: 'relative', zIndex: 500 }}><InviteLinkPrompt mode="parent" /></div>
+      )}
       {newNotes && !showWelcome && tab === 'dashboard' && <WhatsNew sections={newNotes} onClose={() => setNewNotes(null)} />}
       {showDonation && !newNotes && (
         <DonationReminderModal

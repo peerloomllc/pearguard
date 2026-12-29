@@ -1,5 +1,5 @@
 // A link opened while the app runs must not make expo-router navigate: the
-// join, coparent and +not-found routes all replace to / after a delay, and
+// join and +not-found routes both replace to / after a delay, and
 // that remount reloads the WebView and drops any call the page was waiting
 // on. The shell's own Linking listener handles warm links instead.
 // Plain values only.
@@ -9,17 +9,14 @@ const path = require('node:path')
 const { routeForSystemLink, isInviteLink } = require('../src/shell/systemLink')
 
 const JOIN = 'pear://pearguard/join?t=abc'
-const COPARENT = 'pear://pearguard/coparent?t=abc'
 
 test('a warm link does not navigate', () => {
   expect(routeForSystemLink(JOIN, false)).toBe(null)
-  expect(routeForSystemLink(COPARENT, false)).toBe(null)
   expect(routeForSystemLink('pear://pearguard/other', false)).toBe(null)
 })
 
 test('a cold link is left as it is', () => {
   expect(routeForSystemLink(JOIN, true)).toBe(JOIN)
-  expect(routeForSystemLink(COPARENT, true)).toBe(COPARENT)
 })
 
 test('expo-router picks the rule up from app/+native-intent.tsx', () => {
@@ -40,10 +37,10 @@ test('the shell listener takes every link kind in the intent filters', () => {
   }
 })
 
-test('join and coparent links are invites, others are not', () => {
+test('join links are invites, others are not', () => {
   expect(isInviteLink(JOIN)).toBe(true)
   expect(isInviteLink('pear://pearguard/join/abc')).toBe(true)
-  expect(isInviteLink(COPARENT)).toBe(true)
+  expect(isInviteLink('pear://pearguard/coparent?t=abc')).toBe(false)
   expect(isInviteLink('pear://pearguard/alerts?c=1')).toBe(false)
   expect(isInviteLink('pear://pearpetal/join?t=abc')).toBe(false)
   expect(isInviteLink('')).toBe(false)

@@ -63,4 +63,24 @@ describe('ChildApp', () => {
     expect(profileLabel).toHaveStyle({ color: ACTIVE_COLOR })
     expect(homeLabel).not.toHaveStyle({ color: ACTIVE_COLOR })
   })
+
+  it('asks about a waiting invite link only after the welcome card', async () => {
+    window.__pendingInvite = 'pear://pearguard/join?t=abc'
+    window.callBare = jest.fn((method) => Promise.resolve(
+      method === 'invite:check' ? { ok: true, role: 'p', hostKey: 'mom', pinReason: null } : null
+    ))
+    render(<ChildApp />)
+    fireEvent.click(await screen.findByText('Got it'))
+    expect(await screen.findByText('Pair with a parent?')).toBeInTheDocument()
+  })
+
+  it('does not take the link while the welcome card is up', async () => {
+    window.__pendingInvite = 'pear://pearguard/join?t=abc'
+    window.callBare = jest.fn().mockResolvedValue(null)
+    render(<ChildApp />)
+    await screen.findByText('Got it')
+    expect(window.callBare.mock.calls.some(([m]) => m === 'invite:check')).toBe(false)
+    expect(window.__pendingInvite).toBe('pear://pearguard/join?t=abc')
+    window.__pendingInvite = null
+  })
 })

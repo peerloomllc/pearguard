@@ -31,6 +31,10 @@ const UNDELIVERED_GRANT_MAX_AGE_MS = 24 * 60 * 60 * 1000
 const SYNC_RESOLVED_MIN_INTERVAL_MS = 5 * 60 * 1000
 const DENY_NOTE_MAX = 140
 
+// An invite works for one device and for this long, both on the device that made
+// it and on the one that accepted it.
+const INVITE_TTL_MS = 15 * 60 * 1000
+
 // How long a request the child raised waits for an answer before it stops
 // counting as outstanding. A pending request is not free: it disables the child's
 // "ask for more time" button (child:homeData -> generalTimeRequestPending) and
@@ -655,10 +659,11 @@ function createDispatch (ctx) {
           }
         }
 
-        // Record this topic as a pending invite so handleHello can bind it to the
-        // child's peer record even if Hyperswarm delivers an empty info.topics[] on
-        // the accepted connection (#147 follow-up).
-        await ctx.db.put('pendingInviteTopic:' + topicHex, { topicHex, createdAt: Date.now() }).catch(() => {})
+        // Record this topic as a pending invite: handleHello pairs a new child only
+        // while this record exists, and binds the topic to the child's peer record.
+        const createdAt = Date.now()
+        await replaceOwnInvite(ctx, { topicHex, createdAt })
+        if (ctx.onInviteOpened) ctx.onInviteOpened()
 
         // Join the swarm topic (parent listens for child connections)
         await ctx.joinTopic(topicHex)
@@ -674,7 +679,7 @@ function createDispatch (ctx) {
         const { buildInviteLink } = require('./invite')
         const inviteLink = buildInviteLink({ parentPublicKey, swarmTopic: topicHex, role: 'p' })
 
-        return { inviteLink, inviteString: inviteLink, qrData: inviteLink, swarmTopic: topicHex, parentPublicKey }
+        return { inviteLink, inviteString: inviteLink, qrData: inviteLink, swarmTopic: topicHex, parentPublicKey, expiresAt: createdAt + INVITE_TTL_MS }
       }
 
       case 'child-invite:generate': {
@@ -684,6 +689,8 @@ function createDispatch (ctx) {
         if (liveMode && liveMode !== 'child') {
           throw new Error('child-invite:generate requires child mode')
         }
+        const allowed = await checkAddParent(ctx, args && args[0] && args[0].pin)
+        if (!allowed.ok) return allowed
         const topicBuf = Buffer.allocUnsafe(32)
         if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
           crypto.getRandomValues(topicBuf)
@@ -693,18 +700,33 @@ function createDispatch (ctx) {
         const topicHex = topicBuf.toString('hex')
         const childPublicKey = Buffer.from(ctx.identity.publicKey).toString('hex')
 
-        await ctx.db.put('pendingInviteTopic:' + topicHex, { topicHex, createdAt: Date.now(), role: 'c' }).catch(() => {})
+        const createdAt = Date.now()
+        await replaceOwnInvite(ctx, { topicHex, createdAt, role: 'c' })
+        if (ctx.onInviteOpened) ctx.onInviteOpened()
 
         await ctx.joinTopic(topicHex)
 
         const { buildInviteLink } = require('./invite')
         const inviteLink = buildInviteLink({ childPublicKey, swarmTopic: topicHex, role: 'c' })
 
-        return { inviteLink, inviteString: inviteLink, qrData: inviteLink, swarmTopic: topicHex, childPublicKey }
+        return { inviteLink, inviteString: inviteLink, qrData: inviteLink, swarmTopic: topicHex, childPublicKey, expiresAt: createdAt + INVITE_TTL_MS }
+      }
+
+      case 'invite:check': {
+        // What a link is, so the screen can ask the right question. Changes nothing.
+        const { parseInviteLink } = require('./invite')
+        const parsed = parseInviteLink(args[0])
+        if (!parsed.ok) return { ok: false }
+        const known = await ctx.db.get('peers:' + parsed.hostPublicKey)
+        const allowed = parsed.role === 'p' && !known ? await checkAddParent(ctx) : { ok: true }
+        // pinReason: null, or why a PIN is asked: 'pin-required' or 'no-pin'
+        return { ok: true, role: parsed.role, hostKey: parsed.hostPublicKey, pinReason: allowed.ok ? null : allowed.reason }
       }
 
       case 'acceptInvite': {
         // args[0]: full pear://pearguard/join?t=... URL
+        // args[1]: { pin } - the PIN of a parent who is already paired. Only a
+        //          child that has a parent needs it, to add another one.
         const { parseInviteLink } = require('./invite')
         const parsed = parseInviteLink(args[0])
         if (!parsed.ok) throw new Error('invalid invite: ' + parsed.error)
@@ -717,7 +739,17 @@ function createDispatch (ctx) {
         // A freshly reset child has mode=null; accepting a /join invite puts it
         // back in child mode so the swarm connection sends its proactive hello.
         const liveMode = ctx.getMode ? ctx.getMode() : ctx.mode
-        if (!liveMode && !String(args[0]).includes('/coparent')) {
+        if (liveMode === 'parent') {
+          throw new Error("This link is for your child's device. Open it there.")
+        }
+
+        const existing = await ctx.db.get('peers:' + parentPublicKey)
+        if (!existing) {
+          const allowed = await checkAddParent(ctx, args[1] && args[1].pin)
+          if (!allowed.ok) return allowed
+        }
+
+        if (!liveMode) {
           await ctx.db.put('mode', 'child')
           if (ctx.onModeChange) ctx.onModeChange('child')
         }
@@ -726,6 +758,7 @@ function createDispatch (ctx) {
         // incoming connection to the new invite's topic even if we already have
         // a peers: entry from a prior pair.
         await ctx.db.put('pendingParent:' + parentPublicKey, { publicKey: parentPublicKey, swarmTopic, ts: Date.now() })
+        if (ctx.onInviteOpened) ctx.onInviteOpened()
 
         // Always join the new swarm topic. A parent that issued a fresh invite
         // after rotating topics won't be reachable on the old one, so even when
@@ -736,7 +769,6 @@ function createDispatch (ctx) {
         // If we already have a confirmed peers: entry for this parent, surface
         // an explicit alreadyPaired signal so the UI can stop waiting on a
         // peer:paired event that won't fire a second time.
-        const existing = await ctx.db.get('peers:' + parentPublicKey)
         if (existing) {
           return { ok: true, alreadyPaired: true, parentPublicKey, swarmTopic }
         }
@@ -759,6 +791,7 @@ function createDispatch (ctx) {
         const { childPublicKey, swarmTopic } = parsed
 
         await ctx.db.put('pendingChild:' + childPublicKey, { publicKey: childPublicKey, swarmTopic, ts: Date.now() })
+        if (ctx.onInviteOpened) ctx.onInviteOpened()
 
         await ctx.joinTopic(swarmTopic)
 
@@ -891,26 +924,15 @@ function createDispatch (ctx) {
 
       case 'pin:verify': {
         const { pin, packageName } = args
-        const raw = await ctx.db.get('policy')
-        if (!raw) { return { granted: false, reason: 'no-policy' } }
-        const policy = raw.value  // Hyperbee uses valueEncoding:'json' so raw.value is already parsed
-        // Co-parents each hold their own PIN in policy.pinHashes, and
-        // handlePolicyUpdate strips the pre-co-parent policy.pinHash from the
-        // child's copy. This used to compare against that stripped field alone,
-        // so on any child paired since then it denied every PIN, including the
-        // right one. Both real enforcement paths had already routed around it
-        // (AppBlockerModule, and desktop/src/enforcement/pin-verify.js, each
-        // reimplementing the check), which is why nothing looked broken.
-        const hasAnyPin = !!(policy.pinHash || (policy.pinHashes && Object.keys(policy.pinHashes).length))
-        if (!hasAnyPin) { return { granted: false, reason: 'no-pin' } }
-
-        // Same BLAKE2b hash pin:set uses, matched against every parent's PIN.
-        const verified = verifyParentPin(policy, pin, ctx.sodium)
-
-        if (!verified) {
-          ctx.send({ type: 'event', event: 'override:denied', data: { packageName, reason: 'wrong-pin' } })
-          return { granted: false, reason: 'wrong-pin' }
+        const checked = await checkParentPin(ctx, pin, 'the PIN screen')
+        if (!checked.ok) {
+          const { reason } = checked
+          if (reason === 'wrong-pin' || reason === 'locked') {
+            ctx.send({ type: 'event', event: 'override:denied', data: { packageName, reason } })
+          }
+          return { granted: false, reason }
         }
+        const { policy } = checked
 
         const now = Date.now()
         const expiresAt = now + (policy.overrideDurationSeconds || 3600) * 1000
@@ -1154,42 +1176,14 @@ function createDispatch (ctx) {
         // The child device asks to be freed. Only makes sense on a child, and
         // only with a PIN one of its parents set.
         if (ctx.getMode && ctx.getMode() !== 'child') throw new Error('leave:request is child-only')
-        const { pin } = args || {}
-        const raw = await ctx.db.get('policy').catch(() => null)
-        const policy = raw && raw.value
-        if (!policy) return { ok: false, reason: 'not-paired' }
-        if (!policy.pinHash && !(policy.pinHashes && Object.keys(policy.pinHashes).length)) {
-          return { ok: false, reason: 'no-pin' }
+        const checked = await checkParentPin(ctx, (args || {}).pin, 'Remove supervision')
+        if (!checked.ok) {
+          const { reason, failCount, lockedForMs } = checked
+          if (reason === 'no-policy') return { ok: false, reason: 'not-paired' }
+          if (reason === 'no-pin') return { ok: false, reason }
+          ctx.send({ type: 'event', event: 'leave:denied', data: { reason, ...(failCount && { failCount }), lockedForMs } })
+          return { ok: false, reason, lockedForMs }
         }
-        // Throttle before checking, so a locked-out screen costs nothing to
-        // guess at and the wait cannot be reset by trying again.
-        const attemptsRaw = await ctx.db.get('leaveAttempts').catch(() => null)
-        const attempts = (attemptsRaw && attemptsRaw.value) || { failCount: 0 }
-        const lockedFor = leaveLockRemainingMs(attempts, Date.now())
-        if (lockedFor > 0) {
-          ctx.send({ type: 'event', event: 'leave:denied', data: { reason: 'locked', lockedForMs: lockedFor } })
-          return { ok: false, reason: 'locked', lockedForMs: lockedFor }
-        }
-        if (!verifyParentPin(policy, pin, ctx.sodium)) {
-          const failCount = (attempts.failCount || 0) + 1
-          const delay = leaveLockoutForFailCount(failCount)
-          const now = Date.now()
-          const updated = { failCount, ...(delay > 0 ? { lockedAt: now, lockedUntil: now + delay } : {}) }
-          await ctx.db.put('leaveAttempts', updated)
-          // Tell the parent someone is trying, through the same alert the block
-          // overlay raises. Only on a fresh lockout, mirroring the native side,
-          // so a burst of guesses is one alert rather than one per attempt.
-          if (delay > 0 && ctx.sendToAllParents) {
-            await ctx.sendToAllParents({
-              type: 'pin:failure',
-              payload: { packageName: null, appName: 'Remove supervision', failedAt: now, failCount, lockoutMs: delay },
-            })
-          }
-          ctx.send({ type: 'event', event: 'leave:denied', data: { reason: 'wrong-pin', failCount, lockedForMs: delay } })
-          return { ok: false, reason: 'wrong-pin', lockedForMs: delay }
-        }
-        // A correct PIN clears the record, exactly as the keypad does on success.
-        if (attempts.failCount) await ctx.db.del('leaveAttempts').catch(() => {})
         const existing = await ctx.db.get('leaveScheduled').catch(() => null)
         if (existing && existing.value) return { ok: true, ...existing.value }
         const requestedAt = Date.now()
@@ -1206,10 +1200,10 @@ function createDispatch (ctx) {
         // Cancelling from the child needs the PIN too, so a child cannot undo a
         // parent's cancel and re-arm without knowing it.
         if (ctx.getMode && ctx.getMode() !== 'child') throw new Error('leave:cancel is child-only')
-        const { pin } = args || {}
-        const raw = await ctx.db.get('policy').catch(() => null)
-        const policy = raw && raw.value
-        if (policy && !verifyParentPin(policy, pin, ctx.sodium)) return { ok: false, reason: 'wrong-pin' }
+        const checked = await checkParentPin(ctx, (args || {}).pin, 'Keep supervision')
+        if (!checked.ok && checked.reason !== 'no-policy') {
+          return { ok: false, reason: checked.reason, lockedForMs: checked.lockedForMs || 0 }
+        }
         await ctx.db.del('leaveScheduled').catch(() => {})
         if (ctx.sendToAllParents) {
           await ctx.sendToAllParents({ type: 'leave:cancelled', payload: { cancelledAt: Date.now(), by: 'child' } })
@@ -3485,6 +3479,148 @@ function verifyParentPin (policy, pin, sodium) {
 }
 
 /**
+ * Check a PIN typed on the child's device. Every screen that asks for one in the
+ * worklet goes through here, so they share one count of wrong tries and one wait.
+ *
+ * Runs one at a time: tries that arrive together must not all read the same count.
+ *
+ * @param {string} screen - where it was typed, for the parent's alert
+ * @returns {{ ok: true, policy }} or {{ ok: false, reason, lockedForMs?, failCount? }}
+ *   with reason 'no-policy' | 'no-pin' | 'wrong-pin' | 'locked'
+ */
+function checkParentPin (ctx, pin, screen) {
+  return withPolicyLock('__child_pin__', async () => {
+    const raw = await ctx.db.get('policy').catch(() => null)
+    const policy = raw && raw.value
+    if (!policy) return { ok: false, reason: 'no-policy' }
+    if (!hasParentPin(policy)) return { ok: false, reason: 'no-pin' }
+    // Throttle before checking, so a locked-out screen costs nothing to guess at
+    // and the wait cannot be reset by trying again.
+    const attemptsRaw = await ctx.db.get('leaveAttempts').catch(() => null)
+    const attempts = (attemptsRaw && attemptsRaw.value) || { failCount: 0 }
+    const now = Date.now()
+    const lockedFor = leaveLockRemainingMs(attempts, now)
+    if (lockedFor > 0) return { ok: false, reason: 'locked', lockedForMs: lockedFor }
+    if (verifyParentPin(policy, pin, ctx.sodium)) {
+      // A correct PIN clears the record, exactly as the keypad does on success.
+      if (attempts.failCount) await ctx.db.del('leaveAttempts').catch(() => {})
+      return { ok: true, policy }
+    }
+    const failCount = (attempts.failCount || 0) + 1
+    const delay = leaveLockoutForFailCount(failCount)
+    await ctx.db.put('leaveAttempts', { failCount, ...(delay > 0 ? { lockedAt: now, lockedUntil: now + delay } : {}) })
+    // Tell the parent someone is trying, through the same alert the block
+    // overlay raises. Only on a fresh lockout, mirroring the native side,
+    // so a burst of guesses is one alert rather than one per attempt.
+    if (delay > 0 && ctx.sendToAllParents) {
+      await ctx.sendToAllParents({
+        type: 'pin:failure',
+        payload: { packageName: null, appName: screen, failedAt: now, failCount, lockoutMs: delay },
+      })
+    }
+    return { ok: false, reason: 'wrong-pin', failCount, lockedForMs: delay }
+  })
+}
+
+function hasParentPin (policy) {
+  return !!(policy && (policy.pinHash || (policy.pinHashes && Object.keys(policy.pinHashes).length)))
+}
+
+async function hasPeers (db) {
+  for await (const { value } of db.createReadStream({ gt: 'peers:', lt: 'peers:~' })) {
+    if (value) return true
+  }
+  return false
+}
+
+/**
+ * May this child take on a new parent? The first one, yes. After that only with
+ * the PIN of a parent who is already paired.
+ */
+async function checkAddParent (ctx, pin) {
+  if (!await hasPeers(ctx.db)) return { ok: true }
+  if (!pin) {
+    const raw = await ctx.db.get('policy').catch(() => null)
+    return { ok: false, reason: hasParentPin(raw && raw.value) ? 'pin-required' : 'no-pin' }
+  }
+  const { ok, reason, lockedForMs } = await checkParentPin(ctx, pin, 'Add another parent')
+  if (ok) return { ok }
+  return { ok, reason: reason === 'no-policy' ? 'no-pin' : reason, lockedForMs: lockedForMs || 0 }
+}
+
+/** Store this device's own invite. It has one at a time, so earlier ones end. */
+async function replaceOwnInvite (ctx, invite) {
+  const earlier = []
+  for await (const { value } of ctx.db.createReadStream({ gt: 'pendingInviteTopic:', lt: 'pendingInviteTopic:~' })) {
+    if (value && value.topicHex) earlier.push(value.topicHex)
+  }
+  for (const topicHex of earlier) {
+    await ctx.db.del('pendingInviteTopic:' + topicHex)
+    await ctx.db.del('topics:' + topicHex)
+    if (ctx.swarm) {
+      try { ctx.swarm.leave(ctx.b4a.from(topicHex, 'hex')) } catch (_e) {}
+    }
+  }
+  await ctx.db.put('pendingInviteTopic:' + invite.topicHex, invite)
+}
+
+/**
+ * Remove invites past their time, the ones this device made and the ones it
+ * accepted. Returns the topics it no longer has a reason to listen on.
+ */
+async function expireInvites (db, now) {
+  const expired = []
+  for (const prefix of ['pendingInviteTopic:', 'pendingParent:', 'pendingChild:']) {
+    for await (const { key, value } of db.createReadStream({ gt: prefix, lt: prefix + '~' })) {
+      const since = (value && (value.createdAt || value.ts)) || 0
+      // Both directions, so a clock set back does not keep an invite open.
+      if (Math.abs(now - since) >= INVITE_TTL_MS) expired.push({ key, topicHex: value && (value.topicHex || value.swarmTopic) })
+    }
+  }
+  if (expired.length === 0) return []
+  for (const { key } of expired) await db.del(key)
+  const inUse = new Set()
+  for await (const { value } of db.createReadStream({ gt: 'peers:', lt: 'peers:~' })) {
+    // A record without its topic (#147) may belong to any of these, so keep them.
+    if (value && !value.swarmTopic) return []
+    if (value) inUse.add(value.swarmTopic)
+  }
+  const topics = expired.map((e) => e.topicHex).filter((t) => t && !inUse.has(t))
+  for (const topicHex of topics) await db.del('topics:' + topicHex)
+  return topics
+}
+
+/**
+ * The open invite a device we have no record of is answering, or null when there
+ * is none and it may not pair. Call expireInvites first.
+ *
+ * @param {string}   peerKey    - its key
+ * @param {string[]} topics     - topics the network layer found it on. Empty when
+ *                                it was the one that dialled.
+ * @param {string}   [code]     - the invite topic it named in its hello. Versions
+ *                                up to 1.0.34 do not send one.
+ * @returns {{ topicHex: string, own: boolean } | null}
+ */
+async function findOpenInvite (db, { mode, peerKey, topics, code }) {
+  // One this device accepted. It names the key of the device that made it.
+  const accepted = await db.get((mode === 'parent' ? 'pendingChild:' : 'pendingParent:') + peerKey)
+  if (accepted && accepted.value) return { topicHex: accepted.value.swarmTopic, own: false }
+
+  // One this device made.
+  let made = null
+  for await (const { value } of db.createReadStream({ gt: 'pendingInviteTopic:', lt: 'pendingInviteTopic:~' })) {
+    if (value && value.topicHex) made = value.topicHex
+  }
+  if (!made) return null
+  if (code ? code === made : topics.includes(made)) return { topicHex: made, own: true }
+  // Versions up to 1.0.34 may not name the invite. Enough for a first pairing;
+  // another parent on a child has to name it.
+  const unproven = !code && topics.length === 0
+  if (unproven && (mode === 'parent' || !await hasPeers(db))) return { topicHex: made, own: true }
+  return null
+}
+
+/**
  * Move a scheduled leave along by one tick and say what should happen now.
  *
  * Returns 'commit' when the device should free itself, 'pending' while the
@@ -3866,6 +4002,8 @@ async function handleRequestResolved (payload, db, send, childPublicKey) {
 
   // If the request already has a non-pending status, nothing to update.
   if (existing && existing.value.status !== 'pending') return
+  // A child only settles its own requests.
+  if (existing && existing.value.childPublicKey && childPublicKey && existing.value.childPublicKey !== childPublicKey) return
 
   if (existing) {
     // Normal path: update the existing pending entry. Backfill appName if missing
@@ -3970,4 +4108,4 @@ async function handleChildLeaveCancel (db, send) {
   return true
 }
 
-module.exports = { getAppIcon, getAppIcons, deleteAppIcons, migrateIconsOut, createDispatch, lapseUndeliveredGrants, pruneRuleArchives, leaveLockoutForFailCount, leaveLockRemainingMs, dateStrInZone, childZoneOffset, withPolicyLock, settleDeliveredGrant, recordPolicyAck, isLockActive, appsSignature, verifyParentPin, advanceScheduledLeave, replayPendingLeaveCancel, shouldAcceptLeaveScheduled, handleChildLeaveCancel, isRequestUnanswered, expireUnansweredRequests, stripAppIcons, shouldAcceptRelayedPolicy, handleAppDecision, handlePolicyUpdate, handleTimeExtend, handleTimeExtendGeneral, replayActiveGrants, applyScreenTimeBonus, bonusSecondsForToday, handleIncomingAppInstalled, handleIncomingAppUninstalled, handleIncomingAppsSync, handleIncomingTimeRequest, handleRequestResolved, appendPinUseLog, getPinUseLog, queueMessage, flushMessageQueue, mergeSessions, groupSessionsByLocalDate, pruneStaleKeys, dailyTotalsSignature, getExclusions, applyExclusionsToReport, resolveAppName, applyPolicyNamesToReport, isBlockClearedByFreshInvite }
+module.exports = { getAppIcon, getAppIcons, deleteAppIcons, migrateIconsOut, createDispatch, lapseUndeliveredGrants, pruneRuleArchives, leaveLockoutForFailCount, leaveLockRemainingMs, dateStrInZone, childZoneOffset, withPolicyLock, settleDeliveredGrant, recordPolicyAck, isLockActive, appsSignature, verifyParentPin, advanceScheduledLeave, replayPendingLeaveCancel, shouldAcceptLeaveScheduled, handleChildLeaveCancel, isRequestUnanswered, expireUnansweredRequests, stripAppIcons, shouldAcceptRelayedPolicy, handleAppDecision, handlePolicyUpdate, handleTimeExtend, handleTimeExtendGeneral, replayActiveGrants, applyScreenTimeBonus, bonusSecondsForToday, handleIncomingAppInstalled, handleIncomingAppUninstalled, handleIncomingAppsSync, handleIncomingTimeRequest, handleRequestResolved, appendPinUseLog, getPinUseLog, queueMessage, flushMessageQueue, mergeSessions, groupSessionsByLocalDate, pruneStaleKeys, dailyTotalsSignature, getExclusions, applyExclusionsToReport, resolveAppName, applyPolicyNamesToReport, isBlockClearedByFreshInvite, expireInvites, findOpenInvite, INVITE_TTL_MS }

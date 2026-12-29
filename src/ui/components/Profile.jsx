@@ -7,16 +7,9 @@ import { pickPhoto } from './avatarUtils.js'
 import Button from './primitives/Button.jsx'
 import Collapsible from './primitives/Collapsible.jsx'
 import ChildInviteCard from './ChildInviteCard.jsx'
-
-// Wrong guesses at the leave screen cost the same wait as wrong guesses at the
-// block screen, so the child needs to be told how long rather than just refused.
-function waitMessage (ms) {
-  const mins = Math.ceil(ms / 60000)
-  if (ms < 60000) return `Too many tries. Wait ${Math.ceil(ms / 1000)} seconds and try again.`
-  if (mins < 60) return `Too many tries. Wait ${mins} minute${mins === 1 ? '' : 's'} and try again.`
-  const hours = Math.round(mins / 60)
-  return `Too many tries. Wait ${hours} hour${hours === 1 ? '' : 's'} and try again.`
-}
+import ParentPinModal from './ParentPinModal.jsx'
+import { NO_ANSWER_TEXT, NO_ANSWER_TIMEOUT_MS } from './InviteLinkPrompt.jsx'
+import { waitMessage, pinErrorMessage } from './pinMessages.js'
 
 export default function Profile({ mode }) {
   const { colors, typography, spacing, radius } = useTheme()
@@ -40,6 +33,9 @@ export default function Profile({ mode }) {
   const [pairUiMode, setPairUiMode] = useState('initial') // 'initial' | 'methodPicker' | 'paste' | 'showQr'
   const [pasteUrl, setPasteUrl] = useState('')
   const [sharingLink, setSharingLink] = useState(false)
+  const [childInvite, setChildInvite] = useState(null) // this device's own invite, while it is shown
+  // Set while a paired parent's PIN is needed: { reason, run }. run(pin) tries again.
+  const [pinRequest, setPinRequest] = useState(null)
   const [parents, setParents] = useState([]) // child mode: list of paired parents
   const [pairedBanner, setPairedBanner] = useState(null) // string message or null
   const [parentsOpen, setParentsOpen] = useState(true)
@@ -163,8 +159,8 @@ export default function Profile({ mode }) {
 
   // After acceptInvite resolves, decide what UI state to land in.
   // - alreadyPaired: surface a banner and reset to idle (peer:paired won't fire).
-  // - new pair: enter 'success' and arm a 10s fallback that resets to idle if
-  //   peer:paired never arrives (network blip, parent offline, etc).
+  // - new pair: enter 'success' and arm a fallback that says so if peer:paired
+  //   never arrives (network blip, parent offline, invite over).
   function settleAfterAcceptInvite(result) {
     if (result && result.alreadyPaired) {
       setPairState('idle')
@@ -176,8 +172,27 @@ export default function Profile({ mode }) {
       setPairState('success')
       pairTimeoutRef.current = setTimeout(() => {
         pairTimeoutRef.current = null
-        if (!pairDoneRef.current) setPairState('idle')
-      }, 10000)
+        if (pairDoneRef.current) return
+        setPairState('error')
+        setPairError(NO_ANSWER_TEXT)
+      }, NO_ANSWER_TIMEOUT_MS)
+    }
+  }
+
+  // Calls a worklet method that adds a parent. When one is paired already it asks
+  // for that parent's PIN and tries again. onDone gets the result once it is ok.
+  async function withParentPin(method, args, onDone) {
+    const run = async (pin) => {
+      const result = await window.callBare(method, [...args, ...(pin ? [{ pin }] : [])])
+      if (result && result.ok === false) return result
+      setPinRequest(null)
+      await onDone(result)
+      return result
+    }
+    const first = await run()
+    if (first && first.ok === false) {
+      setPairState('idle')
+      setPinRequest({ reason: first.reason, run })
     }
   }
 
@@ -187,8 +202,7 @@ export default function Profile({ mode }) {
     try {
       const url = await window.callBare('qr:scan')  // camera opens natively; wait for scan
       setPairState('connecting')                      // show connecting only after scan
-      const result = await window.callBare('acceptInvite', [url])
-      settleAfterAcceptInvite(result)
+      await withParentPin('acceptInvite', [url], settleAfterAcceptInvite)
     } catch (e) {
       if (e.message === 'cancelled') {
         setPairState('idle')
@@ -204,15 +218,30 @@ export default function Profile({ mode }) {
     window.callBare('haptic:tap')
     setSharingLink(true)
     try {
-      const invite = await window.callBare('child-invite:generate')
-      if (!invite?.inviteLink) return
-      await window.callBare('share:text', {
-        text: `Tap this link on the parent device to pair with PearGuard:\n\n${invite.inviteLink}`,
+      await withParentPin('child-invite:generate', [], async (invite) => {
+        if (!invite?.inviteLink) return
+        await window.callBare('share:text', {
+          text: `Tap this link on the parent device to pair with PearGuard:\n\n${invite.inviteLink}`,
+        })
       })
     } catch {
       // silently fail; user can retry
     } finally {
       setSharingLink(false)
+    }
+  }
+
+  async function handleShowQr() {
+    window.callBare('haptic:tap')
+    setPairError(null)
+    try {
+      await withParentPin('child-invite:generate', [], (invite) => {
+        setChildInvite(invite)
+        setPairUiMode('showQr')
+      })
+    } catch {
+      setPairState('error')
+      setPairError('Failed to generate invite. Please try again.')
     }
   }
 
@@ -225,8 +254,7 @@ export default function Profile({ mode }) {
     setPasteUrl('')
     setPairState('connecting')
     try {
-      const result = await window.callBare('acceptInvite', [url])
-      settleAfterAcceptInvite(result)
+      await withParentPin('acceptInvite', [url], settleAfterAcceptInvite)
     } catch (e) {
       setPairState('error')
       setPairError(e.message)
@@ -341,7 +369,7 @@ export default function Profile({ mode }) {
                   <Button style={{ flex: 1 }} icon="QrCode" onClick={() => { window.callBare('haptic:tap'); setPairUiMode('initial'); handlePair(); }}>
                     Scan QR Code
                   </Button>
-                  <Button style={{ flex: 1 }} icon="QrCode" onClick={() => { window.callBare('haptic:tap'); setPairUiMode('showQr'); }}>
+                  <Button style={{ flex: 1 }} icon="QrCode" onClick={handleShowQr}>
                     Show QR Code
                   </Button>
                 </div>
@@ -372,6 +400,8 @@ export default function Profile({ mode }) {
 
             {pairState === 'idle' && pairUiMode === 'showQr' && (
               <ChildInviteCard
+                invite={childInvite}
+                onRenew={handleShowQr}
                 onConnected={() => { setPairUiMode('initial') }}
                 onDismiss={() => setPairUiMode('initial')}
               />
@@ -451,7 +481,7 @@ export default function Profile({ mode }) {
                     window.callBare('haptic:tap')
                     const res = await window.callBare('leave:cancel', { pin: leavePin }).catch(() => ({ ok: false }))
                     if (res && res.ok) { setLeaveState(null); setLeavePin(''); setLeaveError(null) }
-                    else setLeaveError('That PIN is not right.')
+                    else setLeaveError(pinErrorMessage(res))
                   }}
                 >
                   Keep supervision
@@ -501,6 +531,10 @@ export default function Profile({ mode }) {
               <p role="alert" style={{ fontSize: '13px', color: colors.error, marginBottom: 0 }}>{leaveError}</p>
             )}
           </Collapsible>
+
+          {pinRequest && (
+            <ParentPinModal reason={pinRequest.reason} onSubmit={pinRequest.run} onClose={() => setPinRequest(null)} />
+          )}
 
           {pairedBanner && (
             <div style={{

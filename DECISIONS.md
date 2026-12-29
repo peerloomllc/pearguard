@@ -2,6 +2,21 @@
 
 Per-app decision log for PearGuard. Append-only, newest on top. See `/home/tim/peerloomllc/CONSTITUTION.md` §4 for the entry format.
 
+## 2026-12-29 - pairing needs consent, and a second parent needs a parent's PIN
+
+Tier: T3
+Context: pairing defines who can see and control a child's device, so the rules for it belong in one place, the worklet, and not in each screen.
+Choice:
+- A device pairs with an unknown device only while an invite is open: one it made or one it accepted. An invite works for one device and for 15 minutes. A device has one own invite at a time.
+- Opening a link only asks. `invite:check` reads the link and changes nothing; `acceptInvite` and `acceptChildInvite` run after the person agrees.
+- A child with a parent takes on another one, by link, scan, paste or its own code, only with the PIN of a paired parent. Without a PIN set it is refused.
+- The other parents get `parent:added`, stored on the child for 7 days and sent again on reconnect.
+- All PIN prompts in the worklet share one count of wrong tries and one wait.
+- A parent device ignores messages only a parent may send, and files what a child sends under that child's key.
+- The unused `/coparent` link type is gone. Co-parents always used `/join`.
+Alternatives: dropping the invite topic after pairing. Rejected because the two devices also use it to find each other again. Asking the paired parent to approve on their own phone. Rejected for now because it fails when that phone is offline.
+Compat: `hello` gains an optional `invite` field, and `parent:added` is a new message that older parents ignore. Paired devices are not affected. Every first pairing between 1.0.34 and this version works. A second parent still on 1.0.34 pairs with their own link or code; the child's code needs the new version on that parent's phone.
+
 ## 2026-12-17 - keep the default dead-peer timeout; re-send lossy events on reconnect
 
 Tier: T2

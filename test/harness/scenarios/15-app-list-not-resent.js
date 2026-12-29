@@ -56,7 +56,11 @@ module.exports = {
       await call(coparent, 'identity:setName', { name: 'Mummy' })
       const coInvite = await call(coparent, 'invite:generate')
       const coPaired = waitEvent(coparent, (m) => m.event === 'peer:paired', 90000)
-      await call(child, 'acceptInvite', [coInvite.inviteLink])
+      // A second parent needs the PIN of the first.
+      await call(parent, 'pin:set', { pin: '4321' })
+      await new Promise((r) => setTimeout(r, 1500))
+      const accepted = await call(child, 'acceptInvite', [coInvite.inviteLink, { pin: '4321' }])
+      if (!accepted.ok) throw new Error('the co-parent invite was refused: ' + JSON.stringify(accepted))
       await coPaired
       await new Promise((r) => setTimeout(r, 3000))
       const forCoparent = await call(child, 'apps:sync', { apps: APPS, installedAll: ALL })

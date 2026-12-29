@@ -21,7 +21,7 @@ afterEach(() => {
 // Drive the card into the 'connecting' state via the scan flow.
 async function startConnecting() {
   window.callBare = jest.fn((method) => {
-    if (method === 'qr:scan') return Promise.resolve('pear://pearguard/coparent?t=abc');
+    if (method === 'qr:scan') return Promise.resolve('pear://pearguard/join?t=abc');
     if (method === 'acceptChildInvite') return Promise.resolve({ alreadyPaired: false });
     return Promise.resolve();
   });
@@ -53,4 +53,19 @@ test('a child:connected event invokes onConnected', async () => {
   expect(typeof connectedCb).toBe('function');
   act(() => connectedCb({ publicKey: 'child-1' }));
   expect(onConnected).toHaveBeenCalledWith({ publicKey: 'child-1' });
+});
+
+test('a code that has ended is replaced by a new one', async () => {
+  let made = 0;
+  window.callBare = jest.fn((method) => Promise.resolve(method === 'invite:generate'
+    ? { inviteLink: 'pear://pearguard/join?t=' + (++made), expiresAt: Date.now() + 15 * 60 * 1000 }
+    : undefined));
+  render(<InviteCard onConnected={jest.fn()} onDismiss={jest.fn()} />);
+  await act(async () => { fireEvent.click(screen.getByText('Show QR Code')); });
+  expect(screen.getByText(/works once, for 15 minutes/i)).toBeInTheDocument();
+  await act(async () => { jest.advanceTimersByTime(15 * 60 * 1000); });
+  expect(screen.getByText('This code has ended.')).toBeInTheDocument();
+  await act(async () => { fireEvent.click(screen.getByText('New code')); });
+  expect(screen.getByText(/works once, for 15 minutes/i)).toBeInTheDocument();
+  expect(made).toBe(2);
 });

@@ -2,7 +2,8 @@
 //
 // Expo Router screen for pearguard://join?t=<encoded> deep links.
 // Android intent filter routes pearguard://join?... to this screen.
-// This screen reconstructs the invite URL and forwards it to the Bare worklet.
+// This screen reconstructs the invite URL and forwards it to app/index.tsx, which
+// asks before anything is joined.
 
 import { useEffect } from 'react'
 import { View, Text, StyleSheet, DeviceEventEmitter } from 'react-native'
@@ -19,7 +20,6 @@ export default function JoinRoute () {
       let decoded = t
       try { decoded = decodeURIComponent(t) } catch {}
       const inviteUrl = `pear://pearguard/join?t=${decoded}`
-      console.log('[join] forwarding invite:', inviteUrl)
       // Delay slightly to ensure the main screen worklet is ready
       emitTimer = setTimeout(() => {
         DeviceEventEmitter.emit('pearguardLink', inviteUrl)
@@ -37,7 +37,7 @@ export default function JoinRoute () {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.text}>Connecting…</Text>
+      <Text style={styles.text}>Opening…</Text>
     </View>
   )
 }

@@ -20,7 +20,7 @@ const { generateKeypair, sign, verify } = require('./identity')
 // `log` is silent unless the host enables it on init (see src/log.js). warn/error
 // stay unconditional — those are the ones worth having in production.
 const { log, setLogEnabled } = require('./log')
-const { getAppIcon, deleteAppIcons, migrateIconsOut, createDispatch, lapseUndeliveredGrants, withPolicyLock, stripAppIcons, shouldAcceptRelayedPolicy, recordPolicyAck, handleAppDecision, handlePolicyUpdate, handleTimeExtend, handleTimeExtendGeneral, replayActiveGrants, replayPendingLeaveCancel, shouldAcceptLeaveScheduled, handleChildLeaveCancel, bonusSecondsForToday, handleIncomingAppInstalled, handleIncomingAppUninstalled, handleIncomingAppsSync, handleIncomingTimeRequest, handleRequestResolved, queueMessage, flushMessageQueue, mergeSessions, groupSessionsByLocalDate, pruneStaleKeys, dailyTotalsSignature, getExclusions, applyExclusionsToReport, resolveAppName, applyPolicyNamesToReport, isBlockClearedByFreshInvite, expireInvites, findOpenInvite, INVITE_TTL_MS } = require('./bare-dispatch')
+const { keepRemovedRules, recordProtection, getAppIcon, deleteAppIcons, migrateIconsOut, createDispatch, lapseUndeliveredGrants, withPolicyLock, stripAppIcons, shouldAcceptRelayedPolicy, recordPolicyAck, handleAppDecision, handlePolicyUpdate, handleTimeExtend, handleTimeExtendGeneral, replayActiveGrants, replayPendingLeaveCancel, shouldAcceptLeaveScheduled, handleChildLeaveCancel, bonusSecondsForToday, handleIncomingAppInstalled, handleIncomingAppUninstalled, handleIncomingAppsSync, handleIncomingTimeRequest, handleRequestResolved, queueMessage, flushMessageQueue, mergeSessions, groupSessionsByLocalDate, pruneStaleKeys, dailyTotalsSignature, getExclusions, applyExclusionsToReport, resolveAppName, applyPolicyNamesToReport, isBlockClearedByFreshInvite, expireInvites, findOpenInvite, INVITE_TTL_MS } = require('./bare-dispatch')
 const { describeBypassReason } = require('./bypass-reasons')
 const { RELAY_PUBLIC_KEY, RELAY_PREF_KEY, relayEnabledFromPref, relayThroughFor, relayingDht, lastDirectFailure, relayDialCount } = require('./relay')
 const { signMessage, verifyMessage } = require('./message')
@@ -371,9 +371,10 @@ async function initInner (dataDir, attempt = 0) {
     // schedule, matching each view's own cutoff. Auto-reclaim only removes tombstones,
     // not live rows, so this time-based sweep is what actually bounds growth.
 
-    // Bypass alerts (parent): key alert:{childPublicKey}:{ts}[:{pkg}], value.timestamp. 7-day window (matches alerts:list).
+    // Bypass alerts (parent): key alert:{childPublicKey}:{ts}[:{pkg}], value.timestamp, or
+    // value.receivedAt where the time is the child's. 7-day window (matches alerts:list).
     for await (const { key, value } of db.createReadStream({ gt: 'alert:', lt: 'alert:~' })) {
-      if (value && (value.timestamp || 0) < cutoff7Ms) await db.del(key)
+      if (value && (value.receivedAt || value.timestamp || 0) < cutoff7Ms) await db.del(key)
     }
 
     // Time requests: parent stores request:{requestId}, child stores req:{ts}:{pkg}; both carry requestedAt.
@@ -951,6 +952,7 @@ async function _handlePeerMessage (msg, conn, remoteKeyHex) {
             }
             // The relayed policy carries no icons; this parent's own stay in its
             // icon: keys, so nothing needs merging back in.
+            await keepRemovedRules(db, cpk, localRaw && localRaw.value, msg.payload)
             await db.put('policy:' + cpk, msg.payload)
             send({ type: 'event', event: 'policy:updated', data: msg.payload })
             log('[bare] parent stored relayed policy for child', cpk.slice(0, 8), 'v' + msg.payload.version)
@@ -1142,6 +1144,7 @@ async function _handlePeerMessage (msg, conn, remoteKeyHex) {
         currentAppIcon = await getAppIcon(db, childPublicKey, pkg)
         currentApp = resolveAppName(pkg, policyApps[pkg]?.appName, currentApp)
       }
+      await recordProtection(db, childPublicKey, msg.payload.protection)
       send({ type: 'event', event: 'heartbeat:received', data: { ...msg.payload, childPublicKey, childDisplayName, currentApp, currentAppIcon } })
       break
     }
@@ -1173,6 +1176,7 @@ async function _handlePeerMessage (msg, conn, remoteKeyHex) {
         id: 'bypass:' + detectedAt,
         type: described.tamper ? 'bypass' : 'enforcement_off',
         timestamp: detectedAt,
+        receivedAt: Date.now(),
         reason,
         appDisplayName: described.title,
         body: described.body,
@@ -1236,6 +1240,7 @@ async function _handlePeerMessage (msg, conn, remoteKeyHex) {
         id: 'parent_added:' + addedAt,
         type: 'parent_added',
         timestamp: addedAt,
+        receivedAt: Date.now(),
         appDisplayName: parentName + " was added as a parent on " + childDisplayName + "'s device",
         body: parentName + ' can now see and change everything there. Not agreed? Change your PIN and check the device.',
         childPublicKey,
@@ -1256,6 +1261,7 @@ async function _handlePeerMessage (msg, conn, remoteKeyHex) {
         id: 'pin_failure:' + failedAt,
         type: 'pin_failure',
         timestamp: failedAt,
+        receivedAt: Date.now(),
         packageName: packageName || null,
         appDisplayName: appName || packageName || null,
         childPublicKey,
@@ -1976,6 +1982,7 @@ const MUST_KEEP_PREFIXES = [
   // Which zone each child's clock is in. Cheap, and losing it silently reverts
   // that child's history to being filed on the parent's calendar.
   'childZone:', 'policyAck:', 'appsSig:', 'policyArchive:',
+  'removedApp:', 'protection:', 'alertsSeen:',
   // Messages waiting for a parent to come back. Dropping these on a rebuild
   // would silently lose a child's time requests and alerts.
   'pendingMsg:',

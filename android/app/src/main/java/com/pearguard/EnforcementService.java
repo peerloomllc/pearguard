@@ -60,7 +60,9 @@ public class EnforcementService extends Service {
     // after a process/boot restart doesn't cry wolf. 3 ticks x 5s poll ~= 15s.
     private int accessibilityStalledTicks = 0;
     private static final int ACCESSIBILITY_STALL_ALERT_TICKS = 3;
-    private boolean accessibilityStallAlerted = false;
+    // Static so the protection state sent to the parent can include it.
+    private static volatile boolean accessibilityStallAlerted = false;
+    private static final int USAGE_ACCESS_NOTIFICATION_ID = 1003;
     private final Set<String> shownWarnings = new HashSet<>();
     private int lastWarningDayOfYear = -1;
     private ConnectivityManager connectivityManager;
@@ -70,6 +72,10 @@ public class EnforcementService extends Service {
     // is treated as a manual time change. Generous enough to ignore NTP corrections
     // (seconds) while catching the hours-scale shifts needed to defeat a daily limit.
     private static final long CLOCK_TAMPER_THRESHOLD_MS = 120_000; // 2 minutes
+    // After a restart there is no running clock to compare with, only network time, and
+    // a clock that is set by hand may always have been a few minutes off.
+    private static final long NETWORK_TIME_THRESHOLD_MS = 600_000; // 10 minutes
+    private boolean networkTimeCheckDue = false;
 
     // --- Lifecycle ---
 
@@ -81,8 +87,8 @@ public class EnforcementService extends Service {
         startForeground(NOTIFICATION_ID, buildNotification());
         lastAccessibilityState = isAccessibilityServiceEnabled();
         registerNetworkCallback();
+        checkClockSinceLastRun();
         anchorClock();
-        seedTimezoneBaseline();
         registerClockChangeReceiver();
         handler.post(enforcementLoop);
     }
@@ -114,6 +120,7 @@ public class EnforcementService extends Service {
             try {
                 writeEnforcementHeartbeat();
                 checkAccessibilityService();
+                checkUsageAccess();
                 checkForegroundEnforcement();
                 checkWarningNotifications();
                 maybeFlushUsageStats();
@@ -138,6 +145,7 @@ public class EnforcementService extends Service {
             .edit()
             .putLong("enforcement_heartbeat_ms", now)
             .apply();
+        if (networkTimeCheckDue) checkNetworkTime();
     }
 
     /**
@@ -214,8 +222,8 @@ public class EnforcementService extends Service {
         boolean isEnabled = isAccessibilityServiceEnabled();
 
         if (lastAccessibilityState && !isEnabled) {
-            // Just became disabled — reportBypass persists to SharedPreferences so
-            // the next app launch can relay it even if the RN JS thread is suspended.
+            // Just became disabled - reportBypass keeps the alert until the app has
+            // handed it over, even if the RN JS thread is suspended.
             reportBypass("accessibility_disabled");
         }
 
@@ -238,6 +246,40 @@ public class EnforcementService extends Service {
         lastAccessibilityState = isEnabled;
     }
 
+    /** True once the parent was told that the service is on but does not run. */
+    static boolean isAccessibilityStalled() {
+        return accessibilityStallAlerted;
+    }
+
+    /**
+     * Every time limit counts through Usage access. The last state is kept, so switching
+     * it off while this service is not running is reported at the next start.
+     */
+    private void checkUsageAccess() {
+        if (!BypassAlertHelper.isSupervised(this)) return;
+        SharedPreferences prefs = getSharedPreferences("PearGuardPrefs", MODE_PRIVATE);
+        boolean was = prefs.getBoolean("usage_access_on", false);
+        boolean isOn = UsageStatsModule.hasUsageAccess(this);
+        if (was == isOn) return;
+        prefs.edit().putBoolean("usage_access_on", isOn).apply();
+        NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        if (isOn) {
+            if (nm != null) nm.cancel(USAGE_ACCESS_NOTIFICATION_ID);
+            return;
+        }
+        BypassAlertHelper.report(this, "usage_access_disabled");
+        if (nm == null) return;
+        PendingIntent pi = PendingIntent.getActivity(this, USAGE_ACCESS_NOTIFICATION_ID,
+            new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS), PendingIntent.FLAG_IMMUTABLE);
+        nm.notify(USAGE_ACCESS_NOTIFICATION_ID, new NotificationCompat.Builder(this, WARNING_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("PearGuard cannot count time")
+            .setContentText("Tap to turn on Usage access. Apps with a time limit stay closed until then.")
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setContentIntent(pi)
+            .build());
+    }
+
     // --- Clock-tamper detection ---
 
     /**
@@ -251,7 +293,63 @@ public class EnforcementService extends Service {
             .edit()
             .putLong("clock_anchor_wall", System.currentTimeMillis())
             .putLong("clock_anchor_elapsed", SystemClock.elapsedRealtime())
+            .putInt("clock_anchor_boot", bootCount())
             .apply();
+    }
+
+    private int bootCount() {
+        return Settings.Global.getInt(getContentResolver(), Settings.Global.BOOT_COUNT, -1);
+    }
+
+    /**
+     * Compare the clock and time zone with what this service saved when it last ran,
+     * before they are saved again. As in the receiver below, only a change made with
+     * automatic time off counts, and nothing is said when there is nothing to compare.
+     */
+    private void checkClockSinceLastRun() {
+        if (timezoneChanged() && !isAutoTimeZoneEnabled()) {
+            reportBypass("timezone_changed");
+            ClockTamperLock.lockZone(this);
+        }
+
+        SharedPreferences prefs = getSharedPreferences("PearGuardPrefs", MODE_PRIVATE);
+        int savedBoot = prefs.getInt("clock_anchor_boot", -1);
+        if (savedBoot == -1) return;
+        long now = System.currentTimeMillis();
+        boolean moved;
+        if (savedBoot == bootCount()) {
+            long drift = (now - prefs.getLong("clock_anchor_wall", now))
+                - (SystemClock.elapsedRealtime() - prefs.getLong("clock_anchor_elapsed", 0L));
+            moved = Math.abs(drift) > CLOCK_TAMPER_THRESHOLD_MS;
+        } else {
+            // How long the phone was off is not known, but time never runs backwards.
+            moved = now < prefs.getLong("enforcement_heartbeat_ms", 0L) - CLOCK_TAMPER_THRESHOLD_MS;
+            networkTimeCheckDue = !moved && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU;
+        }
+        if (moved && !isAutoTimeEnabled()) reportClockChanged();
+    }
+
+    /** Once after a restart, as soon as Android has the time from the network. */
+    private void checkNetworkTime() {
+        if (isAutoTimeEnabled()) {
+            networkTimeCheckDue = false;
+            return;
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return;
+        long networkTime;
+        try {
+            networkTime = SystemClock.currentNetworkTimeClock().millis();
+        } catch (java.time.DateTimeException e) {
+            return; // not known yet
+        }
+        networkTimeCheckDue = false;
+        if (Math.abs(System.currentTimeMillis() - networkTime) > NETWORK_TIME_THRESHOLD_MS) reportClockChanged();
+    }
+
+    private void reportClockChanged() {
+        reportBypass("clock_changed");
+        ClockTamperLock.lockClock(this);
+        checkForegroundEnforcement();
     }
 
     /**
@@ -306,9 +404,7 @@ public class EnforcementService extends Service {
                 // replaces the old "recent network change" grace, which a child defeated
                 // by toggling WiFi and then changing the clock within 90 seconds.
                 if (isAutoTimeEnabled()) return;
-                reportBypass("clock_changed");
-                ClockTamperLock.lockClock(EnforcementService.this);
-                checkForegroundEnforcement();
+                reportClockChanged();
             }
         };
         IntentFilter filter = new IntentFilter();
@@ -339,14 +435,6 @@ public class EnforcementService extends Service {
         return ClockTamperLock.isAutoTimeZoneEnabled(this);
     }
 
-    /** Records the current timezone ID so the first genuine change is detectable. */
-    private void seedTimezoneBaseline() {
-        getSharedPreferences("PearGuardPrefs", MODE_PRIVATE)
-            .edit()
-            .putString("last_timezone_id", java.util.TimeZone.getDefault().getID())
-            .apply();
-    }
-
     /**
      * True only when the device timezone ID actually differs from the last one we
      * recorded, updating the stored value. Many ACTION_TIMEZONE_CHANGED broadcasts
@@ -360,25 +448,9 @@ public class EnforcementService extends Service {
         return last != null && !last.equals(current);
     }
 
-    /**
-     * Persist + notify + relay a bypass detection, mirroring checkAccessibilityService
-     * so it survives a suspended JS thread (the reason is replayed on next launch).
-     */
     private void reportBypass(String reason) {
-        getSharedPreferences("PearGuardPrefs", MODE_PRIVATE)
-            .edit()
-            .putString("bypass_detected_reason", reason)
-            .putLong("bypass_detected_at", System.currentTimeMillis())
-            .apply();
-
+        BypassAlertHelper.report(this, reason);
         AppBlockerModule.showBypassNotification(this);
-
-        ReactContext reactContext = PearGuardReactHost.get();
-        if (reactContext != null && reactContext.hasActiveReactInstance()) {
-            reactContext
-                .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter.class)
-                .emit("onBypassDetected", reason);
-        }
     }
 
     /**

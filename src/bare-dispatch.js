@@ -309,6 +309,9 @@ const heartbeatCache = {
   screenTime: null,
   // [{ packageName, appName, limitSeconds, usedSeconds, remainingSeconds }] from native
   appLimits: null,
+  // { blocking, usage, admin } from native: which parts of the protection are on.
+  // Null where the shell does not report it (desktop, older builds).
+  protection: null,
 }
 
 /**
@@ -405,6 +408,7 @@ function createDispatch (ctx) {
         // harmless duplicate is the accepted cost of never deleting a real
         // co-parent, since no reliable signal tells the two cases apart.
         const children = []
+        const openRequests = await countOpenRequests(ctx.db, Date.now())
         const seenKeys = new Set()
         const seenNoiseKeys = new Set()
         let streamCount = 0
@@ -475,7 +479,8 @@ function createDispatch (ctx) {
             }
           }
           seenKeys.add(value.publicKey)
-          children.push({ ...value, isOnline, ...lockedField, ...leaveField, ...policySyncField, ...usageFields })
+          const attentionFields = await childAttention(ctx.db, value.publicKey, openRequests)
+          children.push({ ...value, isOnline, ...lockedField, ...leaveField, ...policySyncField, ...usageFields, ...attentionFields })
         }
         // Fallback: Hyperbee createReadStream range queries can miss recently-stored
         // records due to B-tree snapshot timing. Use db.get for any known peer keys
@@ -494,7 +499,7 @@ function createDispatch (ctx) {
             const policyRaw = await ctx.db.get('policy:' + key).catch(() => null)
             const locked = !!(policyRaw?.value?.locked)
             const lockMessage = policyRaw?.value?.lockMessage || ''
-            children.push({ ...value, isOnline, locked, lockMessage })
+            children.push({ ...value, isOnline, locked, lockMessage, ...await childAttention(ctx.db, key, openRequests) })
           }
         }
         if (children.length === 0 && ctx.knownPeerKeys && ctx.knownPeerKeys.size > 0) {
@@ -550,6 +555,13 @@ function createDispatch (ctx) {
         await ctx.db.del('policy:' + childPublicKey).catch(() => {})
         await ctx.db.del('leavePending:' + childPublicKey).catch(() => {})
         await ctx.db.del('leaveCancelPending:' + childPublicKey).catch(() => {})
+        await ctx.db.del('protection:' + childPublicKey).catch(() => {})
+        await ctx.db.del('alertsSeen:' + childPublicKey).catch(() => {})
+        const removedAppKeys = []
+        for await (const { key } of ctx.db.createReadStream({ gt: 'removedApp:' + childPublicKey + ':', lt: 'removedApp:' + childPublicKey + ':~' })) {
+          removedAppKeys.push(key)
+        }
+        for (const key of removedAppKeys) await ctx.db.del(key).catch(() => {})
         await deleteAppIcons(ctx.db, childPublicKey)
         const alertKeys = []
         for await (const { key } of ctx.db.createReadStream({ gt: 'alert:' + childPublicKey + ':', lt: 'alert:' + childPublicKey + ':~' })) {
@@ -1373,7 +1385,7 @@ function createDispatch (ctx) {
         // startup, so block-evaluator can still match the exe after a restart
         // when seen-exes.json has already deduped away the first-sighting.
         if (!policy.apps[packageName]) {
-          policy.apps[packageName] = {
+          policy.apps[packageName] = await removedRule(ctx.db, 'removedApp:' + packageName) || {
             // The parent's auto-approve setting rides along in policy.settings, so
             // the child can allow the app straight away instead of blocking it for
             // the round trip until the parent's policy:update arrives.
@@ -1417,6 +1429,8 @@ function createDispatch (ctx) {
         // Grab the display name before deleting so notifications show a readable label (#71)
         const appName = policy.apps[packageName].appName || packageName
 
+        // Set the rule aside for when the app comes back.
+        await ctx.db.put('removedApp:' + packageName, policy.apps[packageName])
         delete policy.apps[packageName]
         await ctx.db.put('policy', policy)
 
@@ -1455,7 +1469,7 @@ function createDispatch (ctx) {
         for (const { packageName, appName, isLauncher, category } of apps) {
           if (!policy.apps[packageName]) {
             const status = (isInitialSync || isLauncher || autoApprove) ? 'allowed' : 'pending'
-            policy.apps[packageName] = { status, appName: appName || packageName, addedAt: Date.now(), ...(category && { category }) }
+            policy.apps[packageName] = await removedRule(ctx.db, 'removedApp:' + packageName) || { status, appName: appName || packageName, addedAt: Date.now(), ...(category && { category }) }
             newCount++
           } else if (category && !policy.apps[packageName].category) {
             // Backfill category for apps already in policy
@@ -1473,6 +1487,7 @@ function createDispatch (ctx) {
         if (!isInitialSync && Array.isArray(installedAll) && installedAll.length > 0) {
           for (const packageName of pendingUninstalls(Object.keys(policy.apps), installedAll)) {
             removed.push({ packageName, appName: policy.apps[packageName].appName || packageName })
+            await ctx.db.put('removedApp:' + packageName, policy.apps[packageName])
             delete policy.apps[packageName]
           }
         }
@@ -1593,6 +1608,7 @@ function createDispatch (ctx) {
           // builds where the native method is absent — callers treat that as unknown.
           if ('screenTime' in args) heartbeatCache.screenTime = args.screenTime || null
           if ('appLimits' in args) heartbeatCache.appLimits = args.appLimits || null
+          if ('protection' in args) heartbeatCache.protection = args.protection || null
         }
         return { ok: true }
       }
@@ -1621,9 +1637,9 @@ function createDispatch (ctx) {
           payload: {
             childPublicKey,
             isOnline: true,
-            // TODO: enforcementActive should come from native:getEnforcementState via RN.
-            // Since we lack a synchronous callRN helper, default to null (unknown) for now.
-            enforcementActive: null,
+            // null = this device does not report it.
+            enforcementActive: heartbeatCache.protection ? heartbeatCache.protection.blocking : null,
+            protection: heartbeatCache.protection,
             currentApp: heartbeatCache.currentApp,
             currentAppPackage: heartbeatCache.currentAppPackage,
             todayScreenTimeSeconds: heartbeatCache.todayScreenTimeSeconds,
@@ -1693,7 +1709,14 @@ function createDispatch (ctx) {
 
       case 'bypass:detected': {
         const { reason } = args
-        const entry = { reason, detectedAt: Date.now() }
+        // Android keeps each alert with its own time until it is stored here, so the
+        // same one can arrive twice. The time is also the alert's name at the parent:
+        // two different alerts must not share it.
+        let detectedAt = args.detectedAt || Date.now()
+        for (let known; (known = await ctx.db.get('bypass:' + detectedAt).catch(() => null)); detectedAt++) {
+          if (known.value.reason === reason) return { logged: false }
+        }
+        const entry = { reason, detectedAt }
 
         await ctx.db.put('bypass:' + entry.detectedAt, entry)
 
@@ -2362,6 +2385,14 @@ function createDispatch (ctx) {
         return { dismissed: 1 }
       }
 
+      // The parent has this child's Activity on screen: its alerts are no longer unread.
+      case 'alerts:markSeen': {
+        const { childPublicKey } = args
+        if (!childPublicKey) throw new Error('invalid alerts:markSeen args')
+        await ctx.db.put('alertsSeen:' + childPublicKey, { at: Date.now() })
+        return { ok: true }
+      }
+
       case 'alerts:clear': {
         const { childPublicKey } = args
         if (!childPublicKey) throw new Error('invalid alerts:clear args')
@@ -2391,7 +2422,7 @@ function createDispatch (ctx) {
 
         // Bypass alerts stored when a bypass:alert P2P message was received from this child
         for await (const { key, value } of ctx.db.createReadStream({ gt: 'alert:' + childPublicKey + ':', lt: 'alert:' + childPublicKey + ':~' })) {
-          if ((value.timestamp || 0) < cutoff) {
+          if ((value.receivedAt || value.timestamp || 0) < cutoff) {
             await ctx.db.del(key) // auto-expire stale alerts
             continue
           }
@@ -3264,6 +3295,26 @@ function shouldAcceptRelayedPolicy (local, incoming) {
 }
 
 /**
+ * The rule an app had before it was uninstalled, or null. The record stays: it is only
+ * read while the policy has no entry for the app, and the next removal replaces it.
+ */
+async function removedRule (db, key) {
+  const raw = await db.get(key).catch(() => null)
+  return raw && raw.value && raw.value.status ? raw.value : null
+}
+
+/**
+ * Parent: a relayed policy can lack an app because a co-parent already heard that it was
+ * uninstalled. Set those rules aside, as handleIncomingAppUninstalled would.
+ */
+async function keepRemovedRules (db, childPublicKey, before, after) {
+  const apps = (after && after.apps) || {}
+  for (const [packageName, rule] of Object.entries((before && before.apps) || {})) {
+    if (!apps[packageName]) await db.put('removedApp:' + childPublicKey + ':' + packageName, rule)
+  }
+}
+
+/**
  * Handle an incoming `app:installed` P2P message from a child peer.
  * Runs on the PARENT device.
  */
@@ -3286,8 +3337,9 @@ async function handleIncomingAppInstalledUnlocked (payload, childPublicKey, db, 
 
   if (!policy.apps[packageName]) {
     const now = Date.now()
-    const autoApproved = await parentAutoApprovesNewApps(db)
-    policy.apps[packageName] = { status: autoApproved ? 'allowed' : 'pending', appName: appName || packageName, addedAt: now, ...(category && { category }), ...(exeBasename && { exeBasename }) }
+    const kept = await removedRule(db, 'removedApp:' + childPublicKey + ':' + packageName)
+    const autoApproved = !kept && await parentAutoApprovesNewApps(db)
+    policy.apps[packageName] = kept || { status: autoApproved ? 'allowed' : 'pending', appName: appName || packageName, addedAt: now, ...(category && { category }), ...(exeBasename && { exeBasename }) }
     policy.version = (policy.version || 0) + 1
     await db.put('policy:' + childPublicKey, policy)
     await putAppIcon(db, childPublicKey, packageName, iconBase64)
@@ -3315,13 +3367,15 @@ async function handleIncomingAppInstalledUnlocked (payload, childPublicKey, db, 
       childPublicKey,
       childDisplayName,
       ...(autoApproved && { autoApproved: true }),
+      ...(kept && { keptStatus: kept.status }),
     }
     await db.put('alert:' + childPublicKey + ':' + now, alertEntry)
 
     // ...and an actionable one, so the parent can decide from the Activity inbox
     // instead of hunting for the app in the Apps tab. An auto-approved app has
-    // nothing to decide, so it gets the informational alert only.
-    if (!autoApproved) {
+    // nothing to decide, so it gets the informational alert only. Neither has an app
+    // that came back with a rule.
+    if (policy.apps[packageName].status === 'pending') {
       await createInstallApprovalRequest(db, send, {
         childPublicKey, childDisplayName, packageName, appName, now,
       })
@@ -3329,7 +3383,7 @@ async function handleIncomingAppInstalledUnlocked (payload, childPublicKey, db, 
 
     // apps:synced refreshes the Apps tab; app:installed carries data for the notification
     send({ type: 'event', event: 'apps:synced', data: { childPublicKey, totalApps: Object.keys(policy.apps).length } })
-    send({ type: 'event', event: 'app:installed', data: { packageName, appName: appName || packageName, childPublicKey, childDisplayName, autoApproved } })
+    send({ type: 'event', event: 'app:installed', data: { packageName, appName: appName || packageName, childPublicKey, childDisplayName, autoApproved, ...(kept && { keptStatus: kept.status }) } })
   }
 }
 
@@ -3732,6 +3786,51 @@ async function expireUnansweredRequests (db, prefix, now, onExpired) {
   return expired
 }
 
+/** Parent: requests still waiting for an answer, counted per child. */
+async function countOpenRequests (db, now) {
+  const counts = {}
+  for await (const { value } of db.createReadStream({ gt: 'request:', lt: 'request:~' })) {
+    if (!value || value.status !== 'pending' || isRequestUnanswered(value, now)) continue
+    const c = counts[value.childPublicKey] || (counts[value.childPublicKey] = { pendingApprovals: 0, pendingTimeRequests: 0 })
+    if ((value.requestType || 'approval') === 'approval') c.pendingApprovals++
+    else c.pendingTimeRequests++
+  }
+  return counts
+}
+
+/**
+ * Parent: what the dashboard card must not lose on a reload. An alert is unread until
+ * the child's Activity is opened (alerts:markSeen). It is compared by the time it
+ * arrived here, since its own time comes from the child's clock.
+ */
+const UNREAD_ALERT_TYPES = new Set(['bypass', 'enforcement_off', 'pin_failure', 'parent_added'])
+async function childAttention (db, childPublicKey, openRequests) {
+  const seenRaw = await db.get('alertsSeen:' + childPublicKey).catch(() => null)
+  const seenAt = (seenRaw && seenRaw.value && seenRaw.value.at) || 0
+  let bypassAlerts = 0
+  for await (const { value } of db.createReadStream({ gt: 'alert:' + childPublicKey + ':', lt: 'alert:' + childPublicKey + ':~' })) {
+    if (value && UNREAD_ALERT_TYPES.has(value.type) && value.receivedAt > seenAt) bypassAlerts++
+  }
+  const protectionRaw = await db.get('protection:' + childPublicKey).catch(() => null)
+  return {
+    pendingApprovals: 0,
+    pendingTimeRequests: 0,
+    ...openRequests[childPublicKey],
+    bypassAlerts,
+    protection: (protectionRaw && protectionRaw.value) || null,
+  }
+}
+
+/** Parent: remember what a child's heartbeat says about its protection. */
+async function recordProtection (db, childPublicKey, protection) {
+  if (!protection || typeof protection !== 'object') return
+  const { blocking, usage, admin } = protection
+  const next = { blocking: blocking !== false, usage: usage !== false, admin: admin !== false }
+  const raw = await db.get('protection:' + childPublicKey).catch(() => null)
+  if (raw && JSON.stringify(raw.value) === JSON.stringify(next)) return
+  await db.put('protection:' + childPublicKey, next)
+}
+
 async function findPendingApproval (db, childPublicKey, packageName) {
   for await (const { value } of db.createReadStream({ gt: 'request:', lt: 'request:~' })) {
     if (value
@@ -3816,8 +3915,9 @@ async function handleIncomingAppsSyncUnlocked (payload, childPublicKey, db, send
       knownIcons[packageName] = iconBase64
     }
     if (!policy.apps[packageName]) {
-      policy.apps[packageName] = { status: (isFirstSync || autoApproved) ? 'allowed' : 'pending', appName: appName || packageName, addedAt: batchAddedAt, ...(category && { category }) }
-      newApps.push({ packageName, appName: appName || packageName })
+      const kept = await removedRule(db, 'removedApp:' + childPublicKey + ':' + packageName)
+      policy.apps[packageName] = kept || { status: (isFirstSync || autoApproved) ? 'allowed' : 'pending', appName: appName || packageName, addedAt: batchAddedAt, ...(category && { category }) }
+      newApps.push({ packageName, appName: appName || packageName, keptStatus: kept ? kept.status : undefined })
       newCount++
     } else {
       // Back-fill category for apps already in the policy
@@ -3845,7 +3945,7 @@ async function handleIncomingAppsSyncUnlocked (payload, childPublicKey, db, send
     // On first sync only suppress per-app alert entries and app:installed events.
     // (Everything is auto-allowed at first pairing, so there is nothing to decide.)
     if (!isFirstSync) {
-      for (const { packageName, appName } of newApps) {
+      for (const { packageName, appName, keptStatus } of newApps) {
         const now = Date.now()
         const alertEntry = {
           id: 'app_installed:' + now + ':' + packageName,
@@ -3855,7 +3955,7 @@ async function handleIncomingAppsSyncUnlocked (payload, childPublicKey, db, send
           appDisplayName: appName,
           childPublicKey,
           childDisplayName,
-          ...(autoApproved && { autoApproved: true }),
+          ...(keptStatus ? { keptStatus } : autoApproved && { autoApproved: true }),
         }
         await db.put('alert:' + childPublicKey + ':' + now + ':' + packageName, alertEntry)
         // Unless auto-approved, these apps were added as 'pending' above, so each
@@ -3863,12 +3963,12 @@ async function handleIncomingAppsSyncUnlocked (payload, childPublicKey, db, send
         // was offline can carry several; every one gets its own inbox item, and
         // findPendingApproval keeps it from double-listing an app the child has
         // already asked about.
-        if (!autoApproved) {
+        if (policy.apps[packageName].status === 'pending') {
           await createInstallApprovalRequest(db, send, {
             childPublicKey, childDisplayName, packageName, appName, now,
           })
         }
-        send({ type: 'event', event: 'app:installed', data: { packageName, appName, childPublicKey, childDisplayName, autoApproved } })
+        send({ type: 'event', event: 'app:installed', data: { packageName, appName, childPublicKey, childDisplayName, ...(keptStatus ? { keptStatus } : { autoApproved }) } })
       }
     }
 
@@ -3949,6 +4049,8 @@ async function handleIncomingAppUninstalledUnlocked (payload, childPublicKey, db
   // Prefer the label the child sent; fall back to parent's cached policy (#71)
   const appName = payloadAppName || policy.apps[packageName].appName || packageName
 
+  // Set the rule aside for when the app comes back.
+  await db.put('removedApp:' + childPublicKey + ':' + packageName, policy.apps[packageName])
   delete policy.apps[packageName]
   await db.put('policy:' + childPublicKey, policy)
 
@@ -4108,4 +4210,4 @@ async function handleChildLeaveCancel (db, send) {
   return true
 }
 
-module.exports = { getAppIcon, getAppIcons, deleteAppIcons, migrateIconsOut, createDispatch, lapseUndeliveredGrants, pruneRuleArchives, leaveLockoutForFailCount, leaveLockRemainingMs, dateStrInZone, childZoneOffset, withPolicyLock, settleDeliveredGrant, recordPolicyAck, isLockActive, appsSignature, verifyParentPin, advanceScheduledLeave, replayPendingLeaveCancel, shouldAcceptLeaveScheduled, handleChildLeaveCancel, isRequestUnanswered, expireUnansweredRequests, stripAppIcons, shouldAcceptRelayedPolicy, handleAppDecision, handlePolicyUpdate, handleTimeExtend, handleTimeExtendGeneral, replayActiveGrants, applyScreenTimeBonus, bonusSecondsForToday, handleIncomingAppInstalled, handleIncomingAppUninstalled, handleIncomingAppsSync, handleIncomingTimeRequest, handleRequestResolved, appendPinUseLog, getPinUseLog, queueMessage, flushMessageQueue, mergeSessions, groupSessionsByLocalDate, pruneStaleKeys, dailyTotalsSignature, getExclusions, applyExclusionsToReport, resolveAppName, applyPolicyNamesToReport, isBlockClearedByFreshInvite, expireInvites, findOpenInvite, INVITE_TTL_MS }
+module.exports = { keepRemovedRules, recordProtection, getAppIcon, getAppIcons, deleteAppIcons, migrateIconsOut, createDispatch, lapseUndeliveredGrants, pruneRuleArchives, leaveLockoutForFailCount, leaveLockRemainingMs, dateStrInZone, childZoneOffset, withPolicyLock, settleDeliveredGrant, recordPolicyAck, isLockActive, appsSignature, verifyParentPin, advanceScheduledLeave, replayPendingLeaveCancel, shouldAcceptLeaveScheduled, handleChildLeaveCancel, isRequestUnanswered, expireUnansweredRequests, stripAppIcons, shouldAcceptRelayedPolicy, handleAppDecision, handlePolicyUpdate, handleTimeExtend, handleTimeExtendGeneral, replayActiveGrants, applyScreenTimeBonus, bonusSecondsForToday, handleIncomingAppInstalled, handleIncomingAppUninstalled, handleIncomingAppsSync, handleIncomingTimeRequest, handleRequestResolved, appendPinUseLog, getPinUseLog, queueMessage, flushMessageQueue, mergeSessions, groupSessionsByLocalDate, pruneStaleKeys, dailyTotalsSignature, getExclusions, applyExclusionsToReport, resolveAppName, applyPolicyNamesToReport, isBlockClearedByFreshInvite, expireInvites, findOpenInvite, INVITE_TTL_MS }

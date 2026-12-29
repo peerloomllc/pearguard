@@ -23,7 +23,7 @@ export const CHILD_TOUR_SLIDES = [
   },
   {
     title: 'Quick override with a PIN',
-    body: 'If your parent set up a PIN, you can enter it on the block screen for a short override without waiting for approval. Each use is logged.',
+    body: 'Your parent can type their PIN on the block screen to open an app for a short time. Each use is logged.',
     navigate: nav('home'),
     cta: 'Got it',
   },

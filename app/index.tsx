@@ -19,7 +19,7 @@ import * as DocumentPicker from 'expo-document-picker'
 import * as Sharing from 'expo-sharing'
 import { useRouter } from 'expo-router'
 import * as Linking from 'expo-linking'
-import { setBareCaller } from './setup'
+import { getBareCaller, setBareCaller } from './setup'
 import ScannerModal from './QrScannerModal'
 import Constants from 'expo-constants'
 // Shared with the worklet so parent-facing bypass wording stays truthful:
@@ -230,21 +230,57 @@ function sendToWorklet (msg: object, pendingId?: number) {
 
 async function pushHeartbeatDataOnce () {
   try {
-    const [usageList, currentAppPackage, screenTime, appLimits] = await Promise.all([
+    const [usageList, currentAppPackage, screenTime, appLimits, protection] = await Promise.all([
       NativeModules.UsageStatsModule?.getDailyUsageAllEvents?.(),
       NativeModules.UsageStatsModule?.getLastForegroundPackage?.(),
       // Enforced budget (#179). Distinct from the raw sum below, which counts
       // PearGuard, phone/messaging and screen-time-exempt apps.
       NativeModules.UsageStatsModule?.getScreenTimeStatus?.().catch(() => null),
       NativeModules.UsageStatsModule?.getAppLimitStatus?.().catch(() => null),
+      // What is switched on, for the parent's dashboard.
+      NativeModules.UsageStatsModule?.checkChildPermissions?.()
+        .then((p: { blocking: boolean; usageStats: boolean; deviceAdmin: boolean }) => ({ blocking: p.blocking, usage: p.usageStats, admin: p.deviceAdmin }))
+        .catch(() => null),
     ])
     const usage: { packageName: string; appName: string; secondsToday: number }[] = usageList || []
     const todayScreenTimeSeconds = usage.reduce((sum, a) => sum + (a.secondsToday || 0), 0)
     const foregroundEntry = currentAppPackage ? usage.find((a) => a.packageName === currentAppPackage) : null
     const currentApp = foregroundEntry ? foregroundEntry.appName : null
-    sendToWorklet({ method: 'heartbeat:updateData', args: { currentApp, currentAppPackage: currentAppPackage || null, todayScreenTimeSeconds, screenTime: screenTime || null, appLimits: appLimits || null } })
+    sendToWorklet({ method: 'heartbeat:updateData', args: { currentApp, currentAppPackage: currentAppPackage || null, todayScreenTimeSeconds, screenTime: screenTime || null, appLimits: appLimits || null, protection: protection || null } })
   } catch (e) {
     console.warn('[PearGuard] heartbeat data push failed:', e)
+  }
+}
+
+// A child whose device lacks something PearGuard needs is sent to that setup step.
+function openMissingSetupStep (router: ReturnType<typeof useRouter>) {
+  NativeModules.UsageStatsModule?.checkChildPermissions?.()
+    .then((p: { accessibility: boolean; usageStats: boolean; deviceAdmin: boolean; batteryOptimization: boolean; batteryOptAsked: boolean }) => {
+      if (!p.accessibility) router.replace('/child-setup?step=1&source=bypass_recovery')
+      else if (!p.usageStats) router.replace('/child-setup?step=2')
+      else if (!p.deviceAdmin) router.replace('/child-setup?step=3')
+      else if (!p.batteryOptimization && !p.batteryOptAsked) router.replace('/child-setup?step=4')
+    })
+    .catch((e: unknown) => console.warn('[index] checkChildPermissions error:', e))
+}
+
+// Hand the alerts Android kept (BypassAlertHelper) to the worklet, and drop each one only
+// once it is stored there. Two runs at once are harmless: the worklet knows an alert by
+// its time.
+async function relayBypassAlerts () {
+  const callBare = getBareCaller()
+  if (!callBare || !_dbReady || _mode !== 'child') return
+  try {
+    const alerts: { reason: string; at: number }[] = JSON.parse(await NativeModules.UsageStatsModule?.getBypassAlerts?.() || '[]')
+    if (alerts.length === 0) return
+    for (const { reason, at } of alerts) {
+      await callBare('bypass:detected', { reason, detectedAt: at })
+      NativeModules.UsageStatsModule?.removeBypassAlert?.(at)
+    }
+    await pushHeartbeatDataOnce()
+    sendToWorklet({ method: 'heartbeat:send' })
+  } catch (e) {
+    console.warn('[PearGuard] could not hand over alerts:', e)
   }
 }
 
@@ -747,15 +783,7 @@ export default function Root () {
           sendToWorklet({ method: 'swarm:reconnect' })
           if (isAndroid) {
             consumePendingNavigation()
-            if (_dbReady && _mode === 'child') {
-              NativeModules.UsageStatsModule?.checkChildPermissions?.()
-                .then((p: { accessibility: boolean; usageStats: boolean; batteryOptimization: boolean; batteryOptAsked: boolean }) => {
-                  if (!p.accessibility) router.replace('/child-setup?step=1&source=bypass_recovery')
-                  else if (!p.usageStats) router.replace('/child-setup?step=2')
-                  else if (!p.batteryOptimization && !p.batteryOptAsked) router.replace('/child-setup?step=3')
-                })
-                .catch((e: unknown) => console.warn('[index] checkChildPermissions error:', e))
-            }
+            if (_dbReady && _mode === 'child') openMissingSetupStep(router)
           } else {
             // iOS: check for pending background sync
             PearGuardBGSync?.checkPendingBGSync?.().then((pending: boolean) => {
@@ -789,11 +817,8 @@ export default function Root () {
             sendToWorklet({ method: 'app:uninstalled', args: { packageName: e.packageName } })
           }),
 
-          // Accessibility Service or Device Admin disabled — forward as bypass:detected
-          DeviceEventEmitter.addListener('onBypassDetected', (e: { reason: string } | string) => {
-            const reason = typeof e === 'string' ? e : e.reason
-            sendToWorklet({ method: 'bypass:detected', args: { reason } })
-          }),
+          // Protection was changed on this device - forward as bypass:detected
+          DeviceEventEmitter.addListener('onBypassDetected', relayBypassAlerts),
 
           // Child tapped "Send Request" on block overlay — forward as time:request.
           // Pass all fields through so requestType ('approval' | 'extra_time') and
@@ -854,6 +879,8 @@ export default function Root () {
           // upserts per day, so resending 30 days 288 times a day was waste. The
           // reconnect path (usageFlushRequested) still sends all 30 to fill gaps.
           DeviceEventEmitter.addListener('onUsageFlush', async (_e: { timestamp: number }) => {
+            // The heartbeat timer sleeps while the app is in the background, this does not.
+            pushHeartbeatDataOnce()
             try {
               const [usageList, weeklyList, foregroundPkg, sessionsList, dailyTotals] = await Promise.all([
                 NativeModules.UsageStatsModule.getDailyUsageAllEvents(),
@@ -1020,8 +1047,9 @@ export default function Root () {
               // derived from the reason: some reasons are real tampering, but others
               // (e.g. an unsupported Wayland compositor) are PearGuard's own
               // limitation, and blaming the child for those would be a false
-              // accusation. See src/bypass-reasons.js.
-              if (msg.event === 'alert:bypass') {
+              // accusation. See src/bypass-reasons.js. The child's own device gets this
+              // event too, but there Android has already said what to turn on.
+              if (msg.event === 'alert:bypass' && _mode !== 'child') {
                 const { childPublicKey, childDisplayName, reason } = msg.data ?? {}
                 const childName = childDisplayName || 'Your child'
                 const { title, body } = describeBypassReason(reason, childName)
@@ -1081,18 +1109,21 @@ export default function Root () {
               // Parent: show "X installed a new app" notification (childDisplayName present = came via P2P)
               // Child: show "You installed a new app" notification (no childDisplayName = local event)
               if (msg.event === 'app:installed') {
-                const { childPublicKey, childDisplayName, appName, packageName, autoApproved } = msg.data ?? {}
+                const { childPublicKey, childDisplayName, appName, packageName, autoApproved, keptStatus } = msg.data ?? {}
                 const appLabel = appName || packageName || 'an app'
+                // Set when there is nothing to decide.
+                const settled = keptStatus && keptStatus !== 'pending'
+                  ? 'its old rules are back'
+                  : autoApproved ? 'allowed automatically' : null
                 if (childDisplayName) {
                   // Parent device — message arrived from child over P2P
                   if (isAndroid) {
-                    NativeModules.UsageStatsModule?.showAppInstalledNotification?.(childDisplayName, appLabel, childPublicKey || '', !!autoApproved)
-                  } else if (autoApproved) {
-                    // Nothing to decide: the parent's auto-approve setting already
-                    // allowed it. Land on the Apps tab so they can still block it.
+                    NativeModules.UsageStatsModule?.showAppInstalledNotification?.(childDisplayName, appLabel, childPublicKey || '', settled && appLabel + ': ' + settled)
+                  } else if (settled) {
+                    // Land on the Apps tab, where the rules can still be changed.
                     showNotification(
                       'New App Installed',
-                      childDisplayName + ' installed ' + appLabel + ' - allowed automatically',
+                      childDisplayName + ' installed ' + appLabel + ' - ' + settled,
                       childPublicKey,
                       'apps',
                     )
@@ -1109,7 +1140,7 @@ export default function Root () {
                   }
                 } else if (_mode === 'child' && isAndroid) {
                   // Child device — local install event, notify the child themselves
-                  NativeModules.UsageStatsModule?.showAppInstalledNotification?.('You', appLabel, '', false)
+                  NativeModules.UsageStatsModule?.showAppInstalledNotification?.('You', appLabel, '', null)
                 }
               }
               // Notify about app uninstalls — same mode-split pattern
@@ -1258,7 +1289,7 @@ export default function Root () {
         // Force-stop and background-bypass detection (child only).
         if (data.mode === 'child') {
           NativeModules.UsageStatsModule?.checkChildPermissions?.()
-            .then((p: { accessibility: boolean; usageStats: boolean; enforcementHeartbeatMs: number; bypassDetectedReason: string; bypassDetectedAt: number }) => {
+            .then((p: { accessibility: boolean; enforcementHeartbeatMs: number }) => {
               const now = Date.now()
 
               // Force-stop detection: heartbeat is recent but accessibility is now off.
@@ -1267,16 +1298,12 @@ export default function Root () {
                 sendToWorklet({ method: 'bypass:detected', args: { reason: 'force_stopped' } })
                 NativeModules.UsageStatsModule?.clearEnforcementHeartbeat?.()
               }
-
-              // Background-bypass detection: EnforcementService persisted a bypass event
-              // while the RN JS thread was suspended (app backgrounded). Relay it now.
-              const bypassAge = now - (p.bypassDetectedAt || 0)
-              if (p.bypassDetectedReason && bypassAge < 24 * 60 * 60 * 1000) {
-                sendToWorklet({ method: 'bypass:detected', args: { reason: p.bypassDetectedReason } })
-                NativeModules.UsageStatsModule?.clearBypassDetected?.()
-              }
             })
             .catch(() => {})
+          // Alerts raised while the app was asleep or not running.
+          relayBypassAlerts()
+          // On a fresh start there is no change to 'active' to do this on.
+          if (isAndroid && AppState.currentState === 'active') setTimeout(() => openMissingSetupStep(router), 500)
 
           // Flush any usage reports queued while the RN bridge was dead
           NativeModules.UsageStatsModule?.getQueuedReports?.()

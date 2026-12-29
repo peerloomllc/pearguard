@@ -2,6 +2,21 @@
 
 Per-app decision log for PearGuard. Append-only, newest on top. See `/home/tim/peerloomllc/CONSTITUTION.md` §4 for the entry format.
 
+## 2026-12-29 - an app's rules, and the state of the protection, are kept and reported
+
+Tier: T2
+Context: rules, alerts and permission checks should hold while apps come and go, while PearGuard sleeps and across a restart.
+Choice:
+- The rules of a removed app are kept apart from the policy (`removedApp:` records, on the child and on each parent) and used again when the app comes back. They are never deleted on return, only replaced at the next removal, so a late copy of the policy cannot lose them. Unpairing deletes them.
+- Android keeps each alert in a list with its own time (`BypassAlertHelper`) until the worklet has stored it. That time is the alert's name, so sending it twice is harmless.
+- Usage access is checked with Accessibility. While it is off, apps with an own, category or total time limit stay closed. Settings, phone and text apps stay open.
+- Setup asks for Device Admin, with an empty policy list. Every child device without it is sent to that step when PearGuard is opened. Leaving supervision releases it.
+- At its start the enforcement service compares clock and time zone with its last saved values. After a restart it also compares with Android's network time (API 33 and up). Only a change made with automatic time off counts.
+- The default phone and text apps are exempt only if they came with the device.
+- The heartbeat carries `protection: { blocking, usage, admin }`. The dashboard shows it, together with unread alerts, open approvals and time requests, until Activity is opened.
+Alternatives: keep a removed app in the policy, marked as removed. Rejected because older versions would list it as installed. Use the parent's clock as the reference. Rejected because a parent's clock can be wrong too, and the child must hold offline. Only alert when Usage access is off, without closing apps. Rejected by Tim: time limits would then not hold until a parent reacts.
+Compat: no message changes its meaning. `protection` and `keptStatus` are optional and older versions ignore them. Kept rules need the new version on the parent. A child on 1.0.34 with a new parent works. An older parent shows the Usage access alert with its general text.
+
 ## 2026-12-29 - pairing needs consent, and a second parent needs a parent's PIN
 
 Tier: T3

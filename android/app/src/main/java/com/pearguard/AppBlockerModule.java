@@ -894,6 +894,7 @@ public class AppBlockerModule extends AccessibilityService {
             // effectiveScreenTimeLimitSeconds folds in any general-time grant (#179).
             int screenLimit = effectiveScreenTimeLimitSeconds(this, policy);
             if (screenLimit > 0 && !isScreenTimeExempt(policy, packageName)) {
+                if (isTimeUncounted(packageName)) return USAGE_ACCESS_REASON;
                 int totalUsed = getTotalDailyUsageSeconds(policy);
                 if (totalUsed >= screenLimit) {
                     int minutes = screenLimit / 60;
@@ -928,6 +929,9 @@ public class AppBlockerModule extends AccessibilityService {
                 // Step 4: Daily limit exceeded. Per-app limit wins; category
                 // limit is the fallback only when no per-app limit is set.
                 int limitSeconds = appPolicy.optInt("dailyLimitSeconds", -1);
+                if ((limitSeconds > 0 || hasCategoryLimit(policy, appPolicy)) && isTimeUncounted(packageName)) {
+                    return USAGE_ACCESS_REASON;
+                }
                 if (limitSeconds > 0) {
                     int usedSeconds = getDailyUsageSeconds(packageName);
                     if (usedSeconds >= limitSeconds) {
@@ -957,6 +961,24 @@ public class AppBlockerModule extends AccessibilityService {
         }
 
         return null; // allow
+    }
+
+    static final String USAGE_ACCESS_REASON =
+        "PearGuard cannot count time. Turn on Usage access for PearGuard in Settings to keep using this app.";
+
+    /**
+     * Without Usage access every app reads as 0 seconds, so one with a limit stays
+     * closed. Settings stays open: the child needs it to turn Usage access back on.
+     */
+    private boolean isTimeUncounted(String packageName) {
+        return !UsageStatsModule.hasUsageAccess(this)
+            && !packageName.equals(ClockTamperLock.settingsPackage(this, android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS));
+    }
+
+    private static boolean hasCategoryLimit(JSONObject policy, JSONObject appPolicy) {
+        JSONObject categories = policy.optJSONObject("categories");
+        JSONObject category = categories == null ? null : categories.optJSONObject(appPolicy.optString("category", ""));
+        return category != null && category.optInt("dailyLimitSeconds", -1) > 0;
     }
 
     // A launchable, non-system app that is not in the parent's policy is treated
@@ -1655,6 +1677,7 @@ public class AppBlockerModule extends AccessibilityService {
     private void dismissOverlay() {
         cancelDeferredDismiss();
         overlayPending = false;
+        enforcementSuppressedUntil = 0;
         if (pinDialogView != null) {
             try { windowManager.removeView(pinDialogView); } catch (Exception ignored) {}
             pinDialogView = null;
@@ -1908,6 +1931,7 @@ public class AppBlockerModule extends AccessibilityService {
                 (durationSeconds) -> {
                     try { windowManager.removeView(holder[0]); } catch (Exception ignored) {}
                     pinDialogView = null;
+                    enforcementSuppressedUntil = 0;
 
                     ReactContext rc = PearGuardReactHost.get();
                     if (rc != null && rc.hasActiveReactInstance()) {

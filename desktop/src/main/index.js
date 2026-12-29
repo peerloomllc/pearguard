@@ -361,7 +361,7 @@ async function handleShellMethod(method, args) {
     // Desktop has no camera. The parent already copies the invite link via the
     // "Share Link" button; the child pastes that to their clipboard and taps
     // Pair, at which point we read it back here.
-    const text = clipboard.readText().trim()
+    const text = (await clipboard.readText()).trim()
     if (!text || !text.startsWith('pear://pearguard/join')) {
       throw new Error('Copy the invite link from the parent device, then try again.')
     }
@@ -381,7 +381,7 @@ async function handleShellMethod(method, args) {
   if (method === 'share:text') {
     // Desktop has no native share sheet — copy to clipboard so the user can paste it anywhere.
     const text = (args && args.text) || ''
-    if (text) clipboard.writeText(text)
+    if (text) await clipboard.writeText(text)
     return null
   }
   if (method === 'haptic:tap') return null  // no-op on desktop
@@ -448,6 +448,7 @@ function createWindow() {
       preload: path.join(__dirname, '..', 'renderer', 'preload.js'),
       contextIsolation: false,
       nodeIntegration: false,
+      devTools: !app.isPackaged,
     },
   })
   const entry = process.env.PEARGUARD_SMOKE ? 'smoke.html' : 'index.html'
@@ -471,7 +472,7 @@ function createWindow() {
 
   // Mirror renderer console to the main process stdout when logging is on.
   if (process.env.PEARGUARD_SMOKE || process.env.PEARGUARD_UI_SMOKE || process.env.PEARGUARD_LOG_RENDERER) {
-    mainWindow.webContents.on('console-message', (_e, _level, message) => {
+    mainWindow.webContents.on('console-message', ({ message }) => {
       console.log('[renderer]', message)
     })
   }
@@ -501,7 +502,7 @@ function createWindow() {
     mainWindow.webContents.once('did-finish-load', () => {
       setTimeout(async () => {
         try {
-          clipboard.writeText('pear://pearguard/join?t=smoketest')
+          await clipboard.writeText('pear://pearguard/join?t=smoketest')
           const info = await mainWindow.webContents.executeJavaScript(`(async () => {
             const out = {
               rootHTMLLength: document.getElementById('root')?.innerHTML.length || 0,
@@ -526,6 +527,10 @@ function createWindow() {
     })
   }
 }
+
+// Electron's standard menu has Quit and developer tools, which this app must
+// not offer. Before ready, so the first window never gets it.
+Menu.setApplicationMenu(null)
 
 app.whenReady().then(() => {
   powerMonitor.on('shutdown', () => markSessionEnd('shutdown'))

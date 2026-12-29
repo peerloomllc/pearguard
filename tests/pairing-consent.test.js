@@ -1,4 +1,5 @@
-// Who may pair, checked against the real worklet (src/bare.js) with a fake swarm.
+// Who may pair, checked against the real worklet (src/bare.js) with a fake swarm
+// and storage in memory: rocksdb-native does not load on the Node 20 that CI uses.
 // The peers are scripted: each has its own key and signs its own messages.
 
 const { EventEmitter } = require('events')
@@ -43,8 +44,26 @@ async function until (check, ms = 15000) {
   return null
 }
 
+class MemoryCore { async ready () {} async close () {} }
+class MemoryBee {
+  constructor () { this.rows = new Map() }
+  async ready () {}
+  async close () {}
+  // A turn of the event loop, so calls that arrive together do interleave.
+  async get (key) { await sleep(0); return this.rows.has(key) ? { key, value: JSON.parse(this.rows.get(key)) } : null }
+  async put (key, value) { await sleep(0); this.rows.set(key, JSON.stringify(value)) }
+  async del (key) { await sleep(0); this.rows.delete(key) }
+  async * createReadStream ({ gt = '', lt } = {}) {
+    await sleep(0)
+    const keys = [...this.rows.keys()].filter((k) => k > gt && (!lt || k < lt)).sort()
+    for (const [key, json] of keys.map((k) => [k, this.rows.get(k)])) yield { key, value: JSON.parse(json) }
+  }
+}
+
 async function startWorklet (mode) {
   jest.resetModules()
+  jest.doMock('hypercore', () => MemoryCore)
+  jest.doMock('hyperbee', () => MemoryBee)
   let swarm = null
   jest.doMock('hyperswarm', () => class FakeSwarm extends EventEmitter {
     constructor (opts) { super(); this.keyPair = opts.keyPair; this.dht = { stats: {} }; this.joined = new Set(); swarm = this }

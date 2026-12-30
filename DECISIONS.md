@@ -17,6 +17,19 @@ Choice:
 Alternatives: electron-updater's own signature check. Rejected because it needs a Windows certificate and does not cover Linux.
 Compat: 1.0.34 and older update as before. From this version on, every release needs the `.sha256.sig` files.
 
+## 2026-12-29 - a family's data stays on its own phones, and unpairing deletes it
+
+Tier: T2
+Context: what a phone stores about a child belongs only on the paired devices, and not longer than the pairing lasts.
+Choice:
+- Nothing of the app is in a cloud backup or in Android's direct move to a new phone (`data_extraction_rules.xml`, `backup_rules.xml`, `modules/backup-exclusion` on iOS). A copied key would make two devices with one identity.
+- Unpairing deletes every record about the child on the parent's phone (`CHILD_RECORDS` in `bare-dispatch.js`). The rules stay in `policyArchive:`. `blocked:` stays, so a child that was offline is told later.
+- Deleted records stay in an append-only store, so the store is rewritten after each unpairing. An `eraseDeleted` record marks that this still has to happen, and the next start does it. The first start of this version also deletes what older versions left behind.
+- A rewrite that was cut off between its two renames is repaired at the next start.
+- A connection that sends more than 32 MB without a line end is closed.
+Alternatives: keep the data in the direct move between Android phones. Rejected because the old phone can stay in use with the same key. A parent moves with PearGuard's own backup file.
+Compat: no message changes. A connection from an older version is not affected, its largest message is about 16 MB.
+
 ## 2026-12-29 - an app's rules, and the state of the protection, are kept and reported
 
 Tier: T2

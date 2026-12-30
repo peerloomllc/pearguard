@@ -119,7 +119,7 @@ export default function AdvancedTab({ child, onUnpair }) {
           <Button variant="danger" icon="Trash" onClick={handleRemove} style={{ flex: 1 }}>Unpair</Button>
         </>}
       >
-        This will remove {child.displayName} from your dashboard. You'll need to re-pair to monitor this device again.
+        This removes {child.displayName} from your dashboard and deletes their app history, alerts and requests from this phone. The rules are kept. To monitor this device again, you need to pair it again.
       </Modal>
 
       <RulesTransferModal

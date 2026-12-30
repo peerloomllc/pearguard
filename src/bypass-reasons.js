@@ -68,7 +68,7 @@ function describeBypassReason(reason, childName) {
     case 'force_stopped':
       return {
         title: 'PearGuard was stopped on ' + who + "'s device",
-        body: who + ' force-stopped PearGuard. App blocking is not running.',
+        body: 'PearGuard was stopped on ' + who + "'s device. App blocking was off until it started again.",
         tamper: true,
       }
 

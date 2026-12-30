@@ -47,7 +47,8 @@ Electron upgrade, run `npm run rebuild`.
 
 `npm run build:linux` produces an AppImage and a .deb in `dist/`. The AppImage
 self-mounts on launch and uses electron-updater for in-place upgrades from
-GitHub releases. The .deb installs to `/opt/PearGuard/` and registers a
+GitHub releases. An update is only installed when its `.sha256` file carries
+PeerLoom's signature (`src/main/update-verify.js`). The .deb installs to `/opt/PearGuard/` and registers a
 desktop entry; autostart is handled by a `~/.config/autostart/pearguard.desktop`
 file the app writes on first launch.
 

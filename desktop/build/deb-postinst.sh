@@ -31,6 +31,9 @@ fi
 chown root:root '/opt/PearGuard/chrome-sandbox' || true
 chmod 4755 '/opt/PearGuard/chrome-sandbox' || true
 
+# pkexec runs it to install an update.
+chmod 0755 '/opt/PearGuard/resources/updater-helper.sh' || true
+
 if hash update-mime-database 2>/dev/null; then
     update-mime-database /usr/share/mime || true
 fi

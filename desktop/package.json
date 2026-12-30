@@ -160,6 +160,10 @@
         {
           "from": "build/pearguard-watchdog.service",
           "to": "pearguard-watchdog.service"
+        },
+        {
+          "from": "build/updater-helper.sh",
+          "to": "updater-helper.sh"
         }
       ]
     },

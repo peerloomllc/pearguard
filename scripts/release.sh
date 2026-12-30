@@ -889,7 +889,7 @@ fi
 fi # end NEEDS_BUILD (desktop artifacts)
 
 # ---------------------------------------------------------------------------
-# 5e. Generate .sha256 sidecars for the desktop artifacts, then the final gate
+# 5e. Generate and sign .sha256 sidecars for the desktop artifacts, then the final gate
 #
 # The desktop builds above are slow and best-effort, so their checksums and the
 # last look at the full asset list happen here rather than at step 4e. This is
@@ -900,7 +900,8 @@ for _artifact in "${EXE_NAME:-}" "${APPIMAGE_NAME:-}" "${DEB_NAME:-}" "${RPM_NAM
   [ -z "$_artifact" ] && continue
   [ -f "$_artifact" ] || continue
   ( cd "$REPO_ROOT" && sha256sum "$_artifact" > "${_artifact}.sha256" )
-  echo "    sha256  $(cut -d' ' -f1 < "${_artifact}.sha256")  $_artifact"
+  release_sign_checksum "$_artifact"
+  echo "    sha256  $(cut -d' ' -f1 < "${_artifact}.sha256")  $_artifact (signed)"
 done
 
 echo ""
@@ -1015,7 +1016,8 @@ echo "==> Creating GitHub release $RELEASE_TAG..."
 GH_TOKEN=$(_github_token)   # re-resolve in case env changed
 
 # Assemble the asset list. Each binary is accompanied by its .sha256 sidecar
-# so downloaders can verify integrity without a separate checksums file.
+# so downloaders can verify integrity without a separate checksums file. The desktop
+# app only installs an update whose .sha256 carries our signature (.sha256.sig).
 RELEASE_ASSETS=()
 RELEASE_ASSETS+=("$APK_NAME")
 [ -f "${APK_NAME}.sha256" ] && RELEASE_ASSETS+=("${APK_NAME}.sha256")
@@ -1026,6 +1028,7 @@ fi
 if $PUBLISH_DESKTOP && [ -n "$EXE_NAME" ] && [ -f "$EXE_NAME" ]; then
   RELEASE_ASSETS+=("$EXE_NAME")
   [ -f "${EXE_NAME}.sha256" ] && RELEASE_ASSETS+=("${EXE_NAME}.sha256")
+  [ -f "${EXE_NAME}.sha256.sig" ] && RELEASE_ASSETS+=("${EXE_NAME}.sha256.sig")
   # electron-updater clients fetch latest.yml from the GitHub release to learn
   # there is a newer version. Without this asset, in-place upgrades stop working.
   [ -f "latest.yml" ] && RELEASE_ASSETS+=("latest.yml")
@@ -1033,10 +1036,13 @@ fi
 if $PUBLISH_LINUX && [ -n "$APPIMAGE_NAME" ] && [ -f "$APPIMAGE_NAME" ]; then
   RELEASE_ASSETS+=("$APPIMAGE_NAME")
   [ -f "${APPIMAGE_NAME}.sha256" ] && RELEASE_ASSETS+=("${APPIMAGE_NAME}.sha256")
+  [ -f "${APPIMAGE_NAME}.sha256.sig" ] && RELEASE_ASSETS+=("${APPIMAGE_NAME}.sha256.sig")
   RELEASE_ASSETS+=("$DEB_NAME")
   [ -f "${DEB_NAME}.sha256" ] && RELEASE_ASSETS+=("${DEB_NAME}.sha256")
+  [ -f "${DEB_NAME}.sha256.sig" ] && RELEASE_ASSETS+=("${DEB_NAME}.sha256.sig")
   RELEASE_ASSETS+=("$RPM_NAME")
   [ -f "${RPM_NAME}.sha256" ] && RELEASE_ASSETS+=("${RPM_NAME}.sha256")
+  [ -f "${RPM_NAME}.sha256.sig" ] && RELEASE_ASSETS+=("${RPM_NAME}.sha256.sig")
   # Linux electron-updater clients (AppImage) poll latest-linux.yml the same
   # way Windows clients poll latest.yml. Required for in-app auto-update.
   [ -f "latest-linux.yml" ] && RELEASE_ASSETS+=("latest-linux.yml")

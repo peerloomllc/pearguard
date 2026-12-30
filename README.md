@@ -55,13 +55,15 @@ When the parent and child devices are online at the same time - whether on the s
 All data is encrypted in transit and every policy update is cryptographically signed by the parent device. The child device only applies policies it can verify came from a paired parent.
 
 ### Enforcement
-On Android child devices, PearGuard uses Android's Accessibility Service and Device Admin APIs to enforce app blocks, time limits and bedtime windows. These are standard Android parental-control surfaces - the child cannot disable them without the parent's approval.
+On Android child devices, PearGuard uses Android's Accessibility Service and Device Admin APIs to enforce app blocks, time limits and bedtime windows.
+
+A child can still switch PearGuard off in the phone's settings or remove it. A parent on Android gets a notification when that happens. A parent on iPhone sees it when they open PearGuard and may not get a notification.
 
 On Windows child devices, enforcement runs in user space: a foreground-window monitor watches which app is in front and an overlay covers a blocked app when a time limit or schedule kicks in. The blocked app keeps running behind the overlay. A watchdog Windows Service and a scheduled task relaunch the client if it stops, and the service also restarts it if it freezes. See the [Windows Client](#windows-client) section for details.
 
 Linux child builds ship as `.deb` and `.AppImage` alongside the Windows installer and use the same desktop client. The `.deb` installs a watchdog system service that runs as root and restarts the client in the child's desktop session if it is closed or freezes. The `.AppImage` has no installer, so it relies on a login autostart entry only and nothing relaunches it if it is killed.
 
-**Desktop enforcement is deterrence, not containment.** On both Windows and Linux the overlay runs at the child's own privilege level. The watchdog runs as SYSTEM on Windows and as root on Linux (`.deb` only), so removing it needs admin rights. A technically capable child with admin rights can defeat it. Android enforcement is the strong path; desktop is suited to younger children and to households where the rules are agreed rather than contested.
+**Desktop enforcement is deterrence, not containment.** On both Windows and Linux the overlay runs at the child's own privilege level. The watchdog runs as SYSTEM on Windows and as root on Linux (`.deb` only), so removing it needs admin rights. A technically capable child with admin rights can defeat it. Android is harder to get around, but not impossible. Desktop is suited to younger children and to households where the rules are agreed rather than contested.
 
 ### Pairing
 Parent and child pair via an invite link or QR code. The link encodes the cryptographic address of the pairing - there's no server involved. After pairing, both devices remember each other.
@@ -78,7 +80,11 @@ An invite works for one device and for 15 minutes. Opening a link asks before an
 - No analytics, tracking or telemetry
 - No third-party SDKs
 - All sync traffic is encrypted end-to-end
-- Activity data stays on the parent and child devices - never uploaded anywhere
+- Activity data stays on the parent and child devices - never uploaded anywhere and left out of iCloud and Google backups
+
+**What a parent sees.** A parent sees the installed apps, the app open now, the time spent in each app, time requests and alerts.
+
+**What Android's Accessibility Service is used for.** PearGuard sees which app is open, so it can cover a blocked one. It does not read what is on the screen and does not record what is typed. The name of the app in use and the time spent in it are sent, encrypted, to the paired parents and to nobody else.
 
 ---
 
@@ -108,7 +114,8 @@ Desktop machines have no camera, so Windows pairs via copy/paste:
 
 - **Child device must be Android, Windows or Linux** - iOS does not expose the enforcement APIs required (Accessibility Service, Device Admin). The parent device can run Android or iOS.
 - **Both devices must be online simultaneously** to sync policy changes or activity in real time - changes made offline sync the next time devices connect
-- **Desktop enforcement is deterrence** - see the Enforcement section. Use the Android child app where enforcement has to hold against someone trying to break it
+- **Desktop enforcement is deterrence** - see the Enforcement section. The Android child app is harder to get around
+- **A child can switch it off** - on Android too. See the Enforcement section for when a parent hears about it
 - **The system clock is trusted** - schedules, bedtimes and daily limits all read the device's local time. Android detects a manual clock change and alerts the parent, and the desktop client refuses budget resets it can prove are a timezone shift, but a changed clock can still buy time before a parent reacts
 - **No web or content filtering, deliberately** - PearGuard does not filter URLs, DNS or search results, and will not. Doing so means routing or reading the child's browsing, which is exactly the thing this app exists not to do. Block the stock browser and allow-list a vetted kids' browser instead
 

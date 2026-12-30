@@ -1,28 +1,49 @@
+const fs = require('fs')
+const path = require('path')
 const { autoUpdater } = require('electron-updater')
-const { app, dialog } = require('electron')
-const { exec } = require('child_process')
+const { app, dialog, shell } = require('electron')
+const { execFile, spawn } = require('child_process')
+const { verifyUpdate } = require('./update-verify')
+
+const RELEASES = 'https://github.com/peerloomllc/pearguard/releases'
 
 // Check on startup, then every 6h. Same cadence Electron's own apps use; long
 // enough that an idle child PC isn't constantly hitting GitHub, short enough
 // that a critical fix lands within the same school day a release ships.
 const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000
 
-// The watchdog Windows Service relaunches PearGuard.exe within ~60s of it
-// dying. During an in-place upgrade, NSIS' customUnInit stops this service
-// itself, but there's a race window between autoUpdater quitting the app and
-// the new installer firing customUnInit where the watchdog could relaunch
-// PearGuard and trigger the "cannot close, please close manually" loop.
-// Stopping it ahead of quitAndInstall closes that window. The new installer's
-// customInstall recreates the service so this is self-healing.
-const WATCHDOG_SVC = 'PearGuardWatchdogSvc'
+// The checksum and its signature are assets of the same release. Put beside the file, where
+// the check looks for them.
+async function fetchSidecars(file, version) {
+  for (const ext of ['.sha256', '.sha256.sig']) {
+    const url = `${RELEASES}/download/v${version}/${path.basename(file)}${ext}`
+    const res = await fetch(url, { signal: AbortSignal.timeout(30_000) })
+    if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`)
+    fs.writeFileSync(file + ext, await res.text())
+  }
+}
 
-function stopWatchdog() {
-  // No watchdog service on non-Windows platforms — autostart on Linux is a
-  // passive .desktop entry, not a service that could race with the installer.
-  if (process.platform !== 'win32') return Promise.resolve()
-  return new Promise((resolve) => {
-    exec(`sc.exe stop ${WATCHDOG_SVC}`, { timeout: 10000 }, () => resolve())
+// 'deb' or 'rpm' for an installed package (written by electron-builder), else null.
+function packageType() {
+  try { return fs.readFileSync(path.join(process.resourcesPath, 'package-type'), 'utf8').trim() } catch (_e) { return null }
+}
+
+// The helper checks the file again as root, then installs it.
+function installPackage(file) {
+  return new Promise((resolve, reject) => {
+    execFile('pkexec', [path.join(process.resourcesPath, 'updater-helper.sh'), file], (err, _out, stderr) => {
+      if (err) reject(new Error(String(stderr).trim() || err.message))
+      else resolve()
+    })
   })
+}
+
+// Starts PearGuard again once this process is gone. app.relaunch() would start it without
+// the right to gain privileges. On Ubuntu the sandbox needs that right and stops the app.
+function restart() {
+  spawn('/bin/sh', ['-c', 'while kill -0 "$0" 2>/dev/null; do sleep 0.2; done; exec "$@"',
+    String(process.pid), process.execPath, ...process.argv.slice(1)], { detached: true, stdio: 'ignore' }).unref()
+  app.quit()
 }
 
 function initAutoUpdater({ getMainWindow }) {
@@ -63,9 +84,39 @@ function initAutoUpdater({ getMainWindow }) {
     }
   })
 
-  autoUpdater.on('update-downloaded', async () => {
-    await stopWatchdog()
-    autoUpdater.quitAndInstall(true /* isSilent */, true /* forceRunAfter */)
+  autoUpdater.on('update-downloaded', async ({ downloadedFile, version }) => {
+    try {
+      await fetchSidecars(downloadedFile, version)
+      await verifyUpdate(downloadedFile, { installed: app.getVersion() })
+    } catch (e) {
+      downloading = false
+      console.warn('[updater] update not verified:', e.message)
+      const { response } = await dialog.showMessageBox({
+        type: 'warning',
+        title: 'PearGuard update',
+        message: 'This update could not be verified, so it was not installed. You can get it from the download page.',
+        buttons: ['Open download page', 'Close'],
+        defaultId: 0,
+        cancelId: 1,
+      })
+      if (response === 0) shell.openExternal(RELEASES)
+      return
+    }
+    if (packageType()) {
+      try {
+        await installPackage(downloadedFile)
+      } catch (e) {
+        downloading = false
+        console.warn('[updater] install failed:', e.message)
+        return
+      }
+      restart()
+      return
+    }
+    // On Windows PearGuard keeps running while the administrator prompt is open. The installer
+    // stops it and its watchdog, and starts the new version.
+    if (process.platform === 'win32') autoUpdater.install(true /* isSilent */, true /* isForceRunAfter */)
+    else autoUpdater.quitAndInstall(true, true)
   })
 
   autoUpdater.on('error', (e) => {

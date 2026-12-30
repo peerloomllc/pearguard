@@ -1,12 +1,7 @@
-// Electron's Linux sandbox fails under Fedora Wayland and some other distros
-// because the chrome-sandbox helper isn't setuid. Disable it before requiring
-// electron so the setting propagates to child processes. Windows ignores this.
-if (process.platform === 'linux') {
-  process.env.ELECTRON_DISABLE_SANDBOX = '1'
-}
-
 const path = require('path')
 const fs = require('fs')
+const os = require('os')
+const { spawnSync } = require('child_process')
 const { app, BrowserWindow, Tray, Menu, ipcMain, Notification, clipboard, dialog, powerMonitor } = require('electron')
 
 // Stay on X11 (XWayland). As a native Wayland window the block screen cannot
@@ -93,6 +88,7 @@ const { OverlayManager } = require('./overlay')
 const { ensureRegistered: ensureWatchdogRegistered } = require('./watchdog')
 const { TamperDetector } = require('./tamper-detector')
 const { initAutoUpdater } = require('./updater')
+const CHILD_METHODS = require('./child-methods')
 const { ensureAutostart: ensureLinuxAutostart } = require('./autostart-linux')
 const { ensureExtensionInstalled: ensureGnomeExtension, applyDeferredUpdate: applyDeferredExtensionUpdate } = require('./gnome-extension-installer')
 const { GnomeExtensionWatchdog, extractState } = require('./gnome-extension-watchdog')
@@ -140,6 +136,7 @@ let isQuitting = false
 let bare = null
 let pendingCalls = new Map()  // id -> { resolve, reject }
 let nextId = 1
+let overlay = null
 let enforcement = null  // lazily constructed in app.whenReady so tests can stub active-win
 let usageFlushTimer = null
 let heartbeatTimer = null
@@ -399,6 +396,7 @@ async function handleShellMethod(method, args) {
 }
 
 ipcMain.handle('bare-call', async (_event, { method, args }) => {
+  if (!CHILD_METHODS.has(method)) throw new Error('not available on this device: ' + method)
   const shellResult = await handleShellMethod(method, args)
   if (shellResult !== undefined) return shellResult
 
@@ -442,8 +440,27 @@ function createTray() {
   tray.on('click', showMainWindow)
 }
 
+// At logout Linux ends PearGuard with the same signal as a `kill`. The difference: the
+// desktop's own target is waiting to stop, or has stopped.
+function linuxSessionEnding() {
+  if (process.platform !== 'linux') return false
+  const ask = (...args) => String(spawnSync('systemctl', ['--user', ...args, 'graphical-session.target'], { encoding: 'utf8', timeout: 2000 }).stdout)
+  if (/ stop /.test(ask('list-jobs', '--no-legend'))) return true
+  const state = ask('show', '-p', 'ActiveState', '-p', 'ActiveEnterTimestamp')
+  return /^ActiveState=inactive$/m.test(state) && /^ActiveEnterTimestamp=./m.test(state)
+}
+
+// When this login session began, or the computer when that is not known. On Linux the
+// screen can go away before PearGuard hears that the session ends, and it stops at once.
+function sessionStartedAt() {
+  const booted = Date.now() - os.uptime() * 1000
+  if (process.platform !== 'linux') return booted
+  const { stdout } = spawnSync('systemctl', ['--user', 'show', '--timestamp=unix', '-p', 'ActiveEnterTimestamp', '--value', 'graphical-session.target'], { encoding: 'utf8', timeout: 2000 })
+  return Math.max(booted, Number(String(stdout).trim().replace('@', '')) * 1000 || 0)
+}
+
 function markSessionEnd(event) {
-  console.log('[main] OS session ending (' + event + ') - marking clean quit')
+  console.log('[main] OS session ending (' + event + ')')
   if (tamperDetector) tamperDetector.markSessionEnding()
 }
 
@@ -456,7 +473,7 @@ function createWindow() {
     title: 'PearGuard',
     webPreferences: {
       preload: path.join(__dirname, '..', 'renderer', 'preload.js'),
-      contextIsolation: false,
+      contextIsolation: true,
       nodeIntegration: false,
       devTools: !app.isPackaged,
     },
@@ -728,7 +745,7 @@ app.whenReady().then(() => {
     const usageTracker = new UsageTracker({
       filePath: path.join(app.getPath('userData'), 'usage.json'),
     })
-    const overlay = new OverlayManager({
+    overlay = new OverlayManager({
       rendererDir: path.join(__dirname, '..', 'renderer'),
     })
     // Ignore foreground events from any window we own. Without this, clicking
@@ -1089,15 +1106,17 @@ app.whenReady().then(() => {
       }
     }
 
-    // Tamper detection: compare the previous runtime-state marker against
-    // now; if we were killed (no clean-quit flag, recent heartbeat), tell
-    // bare so it logs an alert and notifies every paired parent. Must run
+    // Tamper detection: if the last run ended in another way than an update or
+    // the end of the login session, tell bare so it logs an alert and notifies
+    // every paired parent (tamper-detector.js). Must run
     // after bare is ready so callBare resolves. Skip during smoke runs so
     // the state file doesn't accumulate spurious markers.
     if (!process.env.PEARGUARD_SMOKE && !process.env.PEARGUARD_UI_SMOKE) {
       try {
         tamperDetector = new TamperDetector({
           userDataDir: dataDir,
+          version: app.getVersion(),
+          sessionStartedAt,
           onTamper: ({ reason, age }) => {
             console.warn('[main] tamper detected:', reason, 'heartbeat age ms:', age)
             callBare('bypass:detected', { reason }).catch((e) => {
@@ -1396,12 +1415,10 @@ app.on('before-quit', () => {
   // session) and destroy any active overlay so its close-veto cannot abort quit.
   if (enforcement) {
     enforcement.stop()
-    if (enforcement.overlay) enforcement.overlay.hide()
+    overlay.end()
   }
   flushUsageOnce()
-  // Stamp the runtime-state file so the next launch knows this was a clean
-  // quit (user chose Quit from tray / system shutdown) rather than a kill.
-  if (tamperDetector) tamperDetector.markCleanQuit()
+  if (tamperDetector) tamperDetector.markQuit({ sessionEnding: linuxSessionEnding() })
 })
 
 // No window-all-closed handler: the main window's close event is intercepted

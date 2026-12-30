@@ -2,6 +2,21 @@
 
 Per-app decision log for PearGuard. Append-only, newest on top. See `/home/tim/peerloomllc/CONSTITUTION.md` §4 for the entry format.
 
+## 2026-12-29 - the child's PC app reports how it ended and installs only signed updates
+
+Tier: T3 (updates), T2 (the rest)
+Context: a parent should hear when PearGuard was stopped on a PC, and not when the PC was shut down or PearGuard was updated. An update changes the whole computer, so the app has to know who made it.
+Choice:
+- `runtime-state.json` records how the last run ended and which version ran. No alert after a shutdown, restart, logout, power cut or start of a newer version. An alert after any other quit, and after a kill when the last heartbeat is less than 2 minutes old, as before.
+- On Linux a logout and a `kill` send the same signal. A waiting stop of `graphical-session.target` tells them apart. The screen can also go away first and end PearGuard without a mark, so a computer or login session that started after the last heartbeat counts as a shutdown.
+- The cover never opens again once PearGuard is ending.
+- The window gets only the commands the child screens send (`child-methods.js`), runs apart from the page's code (`contextIsolation`) and in the browser sandbox. The AppImage cannot use the sandbox.
+- electron-updater still finds and downloads an update. PearGuard then checks our Ed25519 signature on the checksum file, the file name with its version and the checksum (`update-verify.js`, copied from PearTune). On Linux a helper checks the same again as root on its own copy.
+- PearGuard keeps running until the administrator has agreed to the update, so a cancelled prompt leaves it on. After a .deb or .rpm update a small shell command starts it again: `app.relaunch()` takes away a right that the sandbox needs on Ubuntu.
+- The release script signs with the shared `release_sign_checksum` and stops without the key.
+Alternatives: electron-updater's own signature check. Rejected because it needs a Windows certificate and does not cover Linux.
+Compat: 1.0.34 and older update as before. From this version on, every release needs the `.sha256.sig` files.
+
 ## 2026-12-29 - an app's rules, and the state of the protection, are kept and reported
 
 Tier: T2

@@ -1,33 +1,33 @@
 const fs = require('fs')
 const path = require('path')
+const { isNewer } = require('./update-verify')
 
-// Persists a small runtime-state file and uses it to distinguish a clean quit
-// from a kill. On startup, if the previous session didn't set cleanQuit and
-// the last heartbeat is recent enough that we couldn't have been off cleanly,
-// report it as a force-stop tamper event. Bare's `bypass:detected` path then
-// stores an alert and relays `bypass:alert` to every paired parent, matching
-// the Android enforcement-service behavior.
+// Keeps a small runtime-state file that says how the last run ended and which version ran.
+// At the next start a stop that was not an update or the end of the login session goes to
+// the parents as force_stopped, through bare's `bypass:detected`, as on Android.
 //
-// False-positive cases we accept as "correct enough" for parental control:
-//   - Abrupt power-off / BSOD before `before-quit` fires: reads as tampered.
-//   - Electron main-process crash: reads as tampered. Both are signals the
-//     parent probably wants to see.
+//   ended: 'session'  the computer shut down, restarted or logged out: no alert
+//   ended: 'quit'     PearGuard was ended in another way: alert
+//   no `ended`        it was killed, or the power went off: alert when the last heartbeat
+//                     is less than STALE_MS old. The watchdog restarts it within a minute,
+//                     so a longer gap is a computer that was off.
 //
-// False-negative we accept:
-//   - Kill the app, leave it off for >STALE_MS, then it relaunches: won't
-//     fire. That's fine: a long outage is more plausibly a reboot or
-//     shutdown, and the scheduled-task watchdog relaunches within a minute
-//     anyway, so a real bypass lands inside the window.
+// No alert either way when this start runs a newer version. Files written before 1.0.35
+// have no version, so they count as older. A run that was not marked is no alert either when
+// the computer or the login session started after its last heartbeat (`sessionStartedAt`).
 
 const HEARTBEAT_INTERVAL_MS = 30_000
 const STALE_MS = 2 * 60_000
 
 class TamperDetector {
-  constructor({ userDataDir, onTamper, now = Date.now }) {
+  constructor({ userDataDir, version, onTamper, sessionStartedAt = () => 0, now = Date.now }) {
     this._path = path.join(userDataDir, 'runtime-state.json')
+    this._version = version
     this._onTamper = onTamper
+    this._sessionStartedAt = sessionStartedAt
     this._now = now
     this._timer = null
+    this._sessionEndingAt = null
   }
 
   _read() {
@@ -38,7 +38,8 @@ class TamperDetector {
     }
   }
 
-  _write(state) {
+  _write(ended) {
+    const state = { version: this._version, lastHeartbeat: this._now(), ...(ended ? { ended } : {}) }
     try {
       fs.writeFileSync(this._path, JSON.stringify(state))
     } catch (e) {
@@ -46,22 +47,21 @@ class TamperDetector {
     }
   }
 
-  // Inspect the previous session's marker, fire the tamper callback if
-  // applicable, then immediately claim the current session (cleanQuit=false,
-  // fresh heartbeat). Returns the evaluation so callers can log/test it.
+  // Judge how the previous run ended, then claim this one.
   checkOnStartup() {
     const prev = this._read()
     const now = this._now()
     let result = { tampered: false, reason: null, prev }
 
-    if (prev && prev.cleanQuit === false && typeof prev.lastHeartbeat === 'number') {
+    if (prev && !isNewer(this._version, prev.version) && prev.ended !== 'session') {
       const age = now - prev.lastHeartbeat
-      if (age >= 0 && age <= STALE_MS) {
+      const killed = age >= 0 && age <= STALE_MS && this._sessionStartedAt() <= prev.lastHeartbeat
+      if (prev.ended === 'quit' || killed) {
         result = { tampered: true, reason: 'force_stopped', prev, age }
       }
     }
 
-    this._write({ cleanQuit: false, lastHeartbeat: now })
+    this._write()
 
     if (result.tampered && typeof this._onTamper === 'function') {
       try {
@@ -76,9 +76,7 @@ class TamperDetector {
 
   startHeartbeat() {
     if (this._timer) return
-    this._timer = setInterval(() => {
-      this._write({ cleanQuit: false, lastHeartbeat: this._now() })
-    }, HEARTBEAT_INTERVAL_MS)
+    this._timer = setInterval(() => this._write(), HEARTBEAT_INTERVAL_MS)
     if (typeof this._timer.unref === 'function') this._timer.unref()
   }
 
@@ -89,16 +87,18 @@ class TamperDetector {
     }
   }
 
-  // The OS is ending the session. Record a clean quit but keep the heartbeat
-  // running: if the shutdown is cancelled, the next tick (within 30s) flips the
-  // marker back to unclean, so a cancelled logout can't hide a later kill.
+  // The OS is ending the session. The heartbeat keeps running: when the shutdown is
+  // cancelled, the next tick (within 30s) takes the mark away, so it can't hide a later kill.
   markSessionEnding() {
-    this._write({ cleanQuit: true, lastHeartbeat: this._now() })
+    this._sessionEndingAt = this._now()
+    this._write('session')
   }
 
-  markCleanQuit() {
+  // PearGuard is ending. `sessionEnding` says the login session ends with it.
+  markQuit({ sessionEnding = false } = {}) {
     this.stopHeartbeat()
-    this._write({ cleanQuit: true, lastHeartbeat: this._now() })
+    const announced = this._sessionEndingAt !== null && this._now() - this._sessionEndingAt <= STALE_MS
+    this._write(sessionEnding || announced ? 'session' : 'quit')
   }
 }
 

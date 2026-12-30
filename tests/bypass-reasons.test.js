@@ -6,7 +6,7 @@ describe('describeBypassReason', () => {
     expect(a.body).toMatch(/Accessibility Service/)
     expect(a.tamper).toBe(true)
 
-    expect(describeBypassReason('force_stopped', 'Ben').body).toMatch(/force-stopped/)
+    expect(describeBypassReason('force_stopped', 'Ben').body).toBe("PearGuard was stopped on Ben's device. App blocking was off until it started again.")
     expect(describeBypassReason('clock_changed', 'Ben').title).toMatch(/clock/i)
     expect(describeBypassReason('timezone_changed', 'Ben').title).toMatch(/time zone/i)
   })

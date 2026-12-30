@@ -68,6 +68,7 @@ class OverlayManager extends EventEmitter {
     // goes back to the screen the child is actually using.
     this._lastSender = null
     this._shortcutsRegistered = false
+    this._ended = false
 
     const forward = (event) => (e, payload) => {
       this._lastSender = e && e.sender
@@ -82,6 +83,7 @@ class OverlayManager extends EventEmitter {
 
   // payload: { packageName, appName, reason, category }
   show(payload) {
+    if (this._ended) return
     this._currentPayload = payload
     if (this._wins.size === 0) {
       this._screen.on('display-added', this._onDisplaysChanged)
@@ -242,6 +244,13 @@ class OverlayManager extends EventEmitter {
       if (!win.isDestroyed()) win.destroy()
     }
     this._teardown()
+  }
+
+  // PearGuard is ending: take the cover away and never open one again. A check that was
+  // still running could, and its close handler then kept the process alive.
+  end() {
+    this._ended = true
+    this.hide()
   }
 
   // Push a transient result back to the renderer so it can show success/error

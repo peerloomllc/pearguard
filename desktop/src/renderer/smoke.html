@@ -20,6 +20,7 @@
   <h2>Events</h2>
   <pre id="events"></pre>
 
+  <script src="bridge.js"></script>
   <script>
     const rowsEl = document.getElementById('rows');
     const eventsEl = document.getElementById('events');
@@ -52,11 +53,6 @@
 
     (async () => {
       try {
-        const pong = await call('ping');
-        addRow('ping ->', JSON.stringify(pong), 'ok');
-      } catch (e) { addRow('ping ->', e.message, 'err'); }
-
-      try {
         const mode = await call('identity:getMode');
         addRow('identity:getMode ->', JSON.stringify(mode), 'ok');
       } catch (e) { addRow('identity:getMode ->', e.message, 'err'); }
@@ -67,25 +63,17 @@
       } catch (e) { addRow('settings:getTheme ->', e.message, 'err'); }
 
       try {
-        await call('setMode', ['child']);
-        addRow('setMode(child) ->', 'ok', 'ok');
-        const mode2 = await call('identity:getMode');
-        addRow('identity:getMode (after) ->', JSON.stringify(mode2), 'ok');
-      } catch (e) { addRow('setMode ->', e.message, 'err'); }
-
-      try {
         await call('identity:setName', { name: 'Windows Test' });
         addRow('identity:setName ->', 'ok', 'ok');
         const name = await call('identity:getName');
         addRow('identity:getName ->', JSON.stringify(name), 'ok');
       } catch (e) { addRow('identity:setName ->', e.message, 'err'); }
 
+      // Not a command of the child screens, so it has to be refused.
       try {
         await call('setMode', ['parent']);
-        const invite = await call('invite:generate');
-        const ok = invite && invite.inviteLink && invite.inviteLink.startsWith('pear');
-        addRow('invite:generate ->', invite.inviteLink.slice(0, 60) + '...', ok ? 'ok' : 'err');
-      } catch (e) { addRow('invite:generate ->', e.message, 'err'); }
+        addRow('setMode ->', 'was not refused', 'err');
+      } catch (e) { addRow('setMode ->', e.message, 'ok'); }
     })();
   </script>
 </body>

@@ -2046,69 +2046,64 @@ function makeTempDir() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'pg-tamper-'))
 }
 
-test('TamperDetector first run reports no tamper (no prior state file)', () => {
+// Runs PearGuard `version` at `now` after a run that left `prev` behind.
+function startAfter(prev, { version = '1.0.35', now = 1000, sessionStartedAt } = {}) {
   const dir = makeTempDir()
-  let fired = null
-  const td = new TamperDetector({ userDataDir: dir, onTamper: (r) => { fired = r }, now: () => 1000 })
-  const result = td.checkOnStartup()
-  assert.strictEqual(result.tampered, false)
-  assert.strictEqual(fired, null)
-  const state = JSON.parse(fs.readFileSync(path.join(dir, 'runtime-state.json'), 'utf8'))
-  assert.strictEqual(state.cleanQuit, false)
-  assert.strictEqual(state.lastHeartbeat, 1000)
-})
-
-test('TamperDetector clean quit on prior session → no tamper', () => {
-  const dir = makeTempDir()
-  fs.writeFileSync(path.join(dir, 'runtime-state.json'), JSON.stringify({ cleanQuit: true, lastHeartbeat: 500 }))
-  let fired = null
-  const td = new TamperDetector({ userDataDir: dir, onTamper: (r) => { fired = r }, now: () => 1000 })
-  const result = td.checkOnStartup()
-  assert.strictEqual(result.tampered, false)
-  assert.strictEqual(fired, null)
-})
-
-test('TamperDetector recent heartbeat + no clean quit → tamper fires', () => {
-  const dir = makeTempDir()
-  fs.writeFileSync(path.join(dir, 'runtime-state.json'), JSON.stringify({ cleanQuit: false, lastHeartbeat: 500 }))
-  let fired = null
-  const td = new TamperDetector({ userDataDir: dir, onTamper: (r) => { fired = r }, now: () => 1000 })
-  const result = td.checkOnStartup()
-  assert.strictEqual(result.tampered, true)
-  assert.strictEqual(result.reason, 'force_stopped')
-  assert.ok(fired !== null)
-  assert.strictEqual(fired.reason, 'force_stopped')
-})
-
-test('TamperDetector stale heartbeat (beyond window) → no tamper', () => {
-  const dir = makeTempDir()
-  const start = 10_000_000
-  fs.writeFileSync(path.join(dir, 'runtime-state.json'), JSON.stringify({ cleanQuit: false, lastHeartbeat: start }))
-  let fired = null
-  const td = new TamperDetector({ userDataDir: dir, onTamper: (r) => { fired = r }, now: () => start + STALE_MS + 1 })
-  const result = td.checkOnStartup()
-  assert.strictEqual(result.tampered, false)
-  assert.strictEqual(fired, null)
-})
-
-test('TamperDetector markCleanQuit persists cleanQuit=true', () => {
-  const dir = makeTempDir()
-  const td = new TamperDetector({ userDataDir: dir, onTamper: () => {}, now: () => 2000 })
+  if (prev) fs.writeFileSync(path.join(dir, 'runtime-state.json'), JSON.stringify(prev))
+  const fired = []
+  const td = new TamperDetector({ userDataDir: dir, version, sessionStartedAt, onTamper: (r) => fired.push(r.reason), now: () => now })
   td.checkOnStartup()
-  td.markCleanQuit()
-  const state = JSON.parse(fs.readFileSync(path.join(dir, 'runtime-state.json'), 'utf8'))
-  assert.strictEqual(state.cleanQuit, true)
+  return { td, dir, fired, state: () => JSON.parse(fs.readFileSync(path.join(dir, 'runtime-state.json'), 'utf8')) }
+}
+
+test('TamperDetector first run: no alert, and it claims the run', () => {
+  const { fired, state } = startAfter(null)
+  assert.deepStrictEqual(fired, [])
+  assert.deepStrictEqual(state(), { version: '1.0.35', lastHeartbeat: 1000 })
 })
 
-test('TamperDetector OS shutdown (markSessionEnding) → next launch is not a tamper', () => {
-  const dir = makeTempDir()
-  const td = new TamperDetector({ userDataDir: dir, onTamper: () => {}, now: () => 2000 })
-  td.checkOnStartup()
-  td.markSessionEnding()
-  let fired = null
-  const next = new TamperDetector({ userDataDir: dir, onTamper: (r) => { fired = r }, now: () => 3000 })
-  assert.strictEqual(next.checkOnStartup().tampered, false)
-  assert.strictEqual(fired, null)
+test('TamperDetector alerts after a quit, however long ago, and after a recent kill', () => {
+  assert.deepStrictEqual(startAfter({ version: '1.0.35', lastHeartbeat: 500, ended: 'quit' }).fired, ['force_stopped'])
+  assert.deepStrictEqual(startAfter({ version: '1.0.35', lastHeartbeat: 500, ended: 'quit' }, { now: 500 + 10 * STALE_MS }).fired, ['force_stopped'])
+  assert.deepStrictEqual(startAfter({ version: '1.0.35', lastHeartbeat: 500 }).fired, ['force_stopped'])
+  assert.deepStrictEqual(startAfter({ version: '1.0.35', lastHeartbeat: 500 }, { now: 501 + STALE_MS }).fired, [])
+})
+
+test('TamperDetector does not alert after an update, also from a version that wrote no version', () => {
+  assert.deepStrictEqual(startAfter({ version: '1.0.9', lastHeartbeat: 500, ended: 'quit' }, { version: '1.0.10' }).fired, [])
+  assert.deepStrictEqual(startAfter({ version: '1.0.9', lastHeartbeat: 500 }, { version: '1.0.10' }).fired, [])
+  assert.deepStrictEqual(startAfter({ cleanQuit: false, lastHeartbeat: 500 }).fired, [])
+  assert.deepStrictEqual(startAfter({ version: '1.0.10', lastHeartbeat: 500, ended: 'quit' }, { version: '1.0.9' }).fired, ['force_stopped'])
+})
+
+test('TamperDetector does not alert when the login session ended with it', () => {
+  const quit = startAfter(null)
+  quit.td.markQuit({ sessionEnding: true })
+  assert.deepStrictEqual(startAfter(quit.state()).fired, [])
+  const announced = startAfter(null)
+  announced.td.markSessionEnding()
+  assert.deepStrictEqual(startAfter(announced.state()).fired, [])
+  announced.td.markQuit()
+  assert.deepStrictEqual(startAfter(announced.state()).fired, [])
+})
+
+test('TamperDetector does not alert when the computer or the session started after the last heartbeat', () => {
+  const prev = { version: '1.0.35', lastHeartbeat: 5000 }
+  assert.deepStrictEqual(startAfter(prev, { now: 40000, sessionStartedAt: () => 6000 }).fired, [])
+  assert.deepStrictEqual(startAfter(prev, { now: 40000, sessionStartedAt: () => 4000 }).fired, ['force_stopped'])
+  // A stop that was seen stays reported, whatever was restarted after it.
+  assert.deepStrictEqual(startAfter({ ...prev, ended: 'quit' }, { now: 40000, sessionStartedAt: () => 6000 }).fired, ['force_stopped'])
+})
+
+test('TamperDetector alerts after a quit that nothing explains, also after a cancelled shutdown', () => {
+  const { td, state } = startAfter(null)
+  td.markQuit()
+  assert.strictEqual(state().ended, 'quit')
+  const cancelled = startAfter(null)
+  cancelled.td.markSessionEnding()
+  cancelled.td._now = () => 1001 + STALE_MS
+  cancelled.td.markQuit()
+  assert.strictEqual(cancelled.state().ended, 'quit')
 })
 
 test('TamperDetector corrupt state file is ignored (no tamper fire)', () => {
@@ -4304,6 +4299,16 @@ function fakeOverlayElectron(displays) {
 
 const PRIMARY = { id: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 } }
 const SECOND = { id: 2, bounds: { x: 1920, y: 0, width: 2560, height: 1440 } }
+
+test('overlay stays away once PearGuard is ending', () => {
+  const f = fakeOverlayElectron([PRIMARY])
+  const o = new OverlayManager({ rendererDir: '/r', electron: f.electron })
+  o.show({ packageName: 'a' })
+  o.end()
+  assert.ok(f.created.every((w) => w.destroyed))
+  o.show({ packageName: 'b' })
+  assert.strictEqual(f.created.length, 1)
+})
 
 test('overlay opens one window per display, each on its own bounds', () => {
   const f = fakeOverlayElectron([PRIMARY, SECOND])

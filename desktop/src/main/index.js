@@ -9,6 +9,16 @@ const path = require('path')
 const fs = require('fs')
 const { app, BrowserWindow, Tray, Menu, ipcMain, Notification, clipboard, dialog, powerMonitor } = require('electron')
 
+// Stay on X11 (XWayland). As a native Wayland window the block screen cannot
+// choose its display or stay on top, so a second screen stayed uncovered.
+// Electron reads this before our code runs, so it has to be a flag. The
+// launcher script passes it; the start-at-login entry runs the binary directly.
+if (process.platform === 'linux' && app.isPackaged && app.commandLine.getSwitchValue('ozone-platform') !== 'x11') {
+  app.relaunch({ args: [...process.argv.slice(1), '--ozone-platform=x11'] })
+  app.exit(0)
+  return
+}
+
 // Tee console output to a rolling log file. Desktop shortcuts launch
 // electron.exe directly with no stdout redirection, so without this the only
 // way to see logs is to run `npm start > pearguard.log`. File lives under

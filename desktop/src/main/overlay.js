@@ -145,6 +145,7 @@ class OverlayManager extends EventEmitter {
         preload: path.join(this._rendererDir, 'overlay-preload.js'),
         contextIsolation: true,
         nodeIntegration: false,
+        devTools: false,
       },
     })
     win.setAlwaysOnTop(true, 'screen-saver')

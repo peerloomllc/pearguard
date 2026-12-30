@@ -31,6 +31,7 @@ import { ReplayBuffer } from '../src/webview-replay'
 import { isInviteLink } from '../src/shell/systemLink'
 import { pendingInvite } from '../src/shell/pendingInvite'
 import { createLineDecoder } from '../src/line-decoder'
+import { excludeFromBackup } from '../modules/backup-exclusion'
 import { createBgSyncWake } from '../src/shell/bgSyncWake'
 // Diagnostic log for the intermittent background-return WebView freeze.
 
@@ -753,6 +754,8 @@ export default function Root () {
       const dataUri = docDir + 'pearguard'
       await FileSystem.makeDirectoryAsync(dataUri, { intermediates: true }).catch(() => {})
       const dataDir = dataUri.replace(/^file:\/\//, '')
+      // Keep it out of iCloud Backup. Android: res/xml/data_extraction_rules.xml.
+      await excludeFromBackup(dataDir)
 
       // Always load the UI bundle (needed on every mount, including after setup navigates back)
       const jsAsset = Asset.fromModule(require('../assets/app-ui.bundle'))

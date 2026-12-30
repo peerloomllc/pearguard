@@ -15,6 +15,21 @@ description: |
   - Pair via QR code or invite link
   - Fully offline-capable - your family's data stays on your devices
 
+  What a parent sees:
+  A parent sees the installed apps, the app open now, the time spent in each
+  app, time requests and alerts.
+
+  What Android's Accessibility Service is used for:
+  PearGuard sees which app is open, so it can cover a blocked one. It does
+  not read what is on the screen and does not record what is typed. The name
+  of the app in use and the time spent in it are sent, encrypted, to the
+  paired parents and to nobody else.
+
+  Can a child turn it off?
+  A child can still switch PearGuard off in the phone's settings or remove
+  it. A parent on Android gets a notification when that happens. A parent on
+  iPhone sees it when they open PearGuard and may not get a notification.
+
 tags:
   - parental-controls
   - privacy

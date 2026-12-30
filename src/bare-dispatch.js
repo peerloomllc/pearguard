@@ -547,38 +547,8 @@ function createDispatch (ctx) {
           await pruneRuleArchives(ctx.db)
         }
 
-        // Remove parent-side records.
-        // Collect keys first, then delete — avoids deadlocking Hyperbee's internal lock
-        // (createReadStream + del cannot interleave).
-        await ctx.db.del('peers:' + childPublicKey).catch(() => {})
         if (ctx.knownPeerKeys) ctx.knownPeerKeys.delete(childPublicKey)
-        await ctx.db.del('policy:' + childPublicKey).catch(() => {})
-        await ctx.db.del('leavePending:' + childPublicKey).catch(() => {})
-        await ctx.db.del('leaveCancelPending:' + childPublicKey).catch(() => {})
-        await ctx.db.del('protection:' + childPublicKey).catch(() => {})
-        await ctx.db.del('alertsSeen:' + childPublicKey).catch(() => {})
-        const removedAppKeys = []
-        for await (const { key } of ctx.db.createReadStream({ gt: 'removedApp:' + childPublicKey + ':', lt: 'removedApp:' + childPublicKey + ':~' })) {
-          removedAppKeys.push(key)
-        }
-        for (const key of removedAppKeys) await ctx.db.del(key).catch(() => {})
-        await deleteAppIcons(ctx.db, childPublicKey)
-        const alertKeys = []
-        for await (const { key } of ctx.db.createReadStream({ gt: 'alert:' + childPublicKey + ':', lt: 'alert:' + childPublicKey + ':~' })) {
-          alertKeys.push(key)
-        }
-        for (const key of alertKeys) await ctx.db.del(key).catch(() => {})
-        const usageKeys = []
-        for await (const { key } of ctx.db.createReadStream({ gt: 'usageReport:' + childPublicKey + ':', lt: 'usageReport:' + childPublicKey + ':~' })) {
-          usageKeys.push(key)
-        }
-        for (const key of usageKeys) await ctx.db.del(key).catch(() => {})
-        // Remove parent-side request records for this child so a re-pair starts clean.
-        const requestKeys = []
-        for await (const { key, value } of ctx.db.createReadStream({ gt: 'request:', lt: 'request:~' })) {
-          if (value.childPublicKey === childPublicKey) requestKeys.push(key)
-        }
-        for (const key of requestKeys) await ctx.db.del(key).catch(() => {})
+        await forgetChild(ctx.db, childPublicKey)
 
         // Remove the persisted swarm topic for this child so it is not rejoined on
         // next startup. Also leave the topic on the live swarm so we stop advertising
@@ -620,6 +590,7 @@ function createDispatch (ctx) {
         }
 
         ctx.send({ type: 'event', event: 'child:unpaired', data: { childPublicKey } })
+        if (ctx.eraseDeleted) ctx.eraseDeleted()
         return { ok: true }
       }
 
@@ -3434,12 +3405,47 @@ async function getAppIcons (db, childPublicKey) {
   return icons
 }
 
-async function deleteAppIcons (db, childPublicKey) {
-  const prefix = 'icon:' + childPublicKey + ':'
+// Every kind of record a parent keeps about one child, as {kind}:{child} or
+// {kind}:{child}:{more}. Time requests carry the child in their value instead. Unpairing
+// deletes all of it and leaves the rules (policyArchive:) and blocked:, the bare key that
+// tells a device that was offline later. Add a new kind of record here.
+const CHILD_RECORDS = [
+  'peers', 'policy', 'policyAck', 'removedApp', 'icon', 'protection', 'alert', 'alertsSeen',
+  'usageReport', 'usageExclusions', 'sessions', 'dailyTotals', 'childZone',
+  'override', 'screentime:grant', 'leavePending', 'leaveCancelPending',
+]
+
+// Set while deleted records are still in the storage file. Hyperbee only appends, so a
+// rebuild has to follow (rebuildLocalDb in bare.js), also after a restart.
+const ERASE_DELETED = 'eraseDeleted'
+
+async function forgetChild (db, childPublicKey) {
   // Collect first: createReadStream and del cannot interleave.
   const keys = []
-  for await (const { key } of db.createReadStream({ gt: prefix, lt: prefix + '~' })) keys.push(key)
-  for (const key of keys) await db.del(key)
+  for (const kind of CHILD_RECORDS) {
+    const key = kind + ':' + childPublicKey
+    keys.push(key)
+    for await (const row of db.createReadStream({ gt: key + ':', lt: key + ':~' })) keys.push(row.key)
+  }
+  for await (const { key, value } of db.createReadStream({ gt: 'request:', lt: 'request:~' })) {
+    if (value && value.childPublicKey === childPublicKey) keys.push(key)
+  }
+  await db.put(ERASE_DELETED, true)
+  for (const key of keys) await db.del(key).catch(() => {})
+}
+
+// Parent side: is this record about a child that is no longer paired? The alert that a
+// child ended supervision stays its 7 days, so the parent can read it.
+function isLeftover (key, value, pairedKeys) {
+  if (value && value.type === 'leave_committed') return false
+  let child = null
+  if (key.startsWith('request:')) {
+    child = value && value.childPublicKey
+  } else {
+    const kind = CHILD_RECORDS.find((k) => key.startsWith(k + ':'))
+    if (kind) child = key.slice(kind.length + 1).split(':')[0]
+  }
+  return !!child && !pairedKeys.has(child)
 }
 
 // Write any icons a policy still carries to icon: keys and return the policy
@@ -4210,4 +4216,4 @@ async function handleChildLeaveCancel (db, send) {
   return true
 }
 
-module.exports = { keepRemovedRules, recordProtection, getAppIcon, getAppIcons, deleteAppIcons, migrateIconsOut, createDispatch, lapseUndeliveredGrants, pruneRuleArchives, leaveLockoutForFailCount, leaveLockRemainingMs, dateStrInZone, childZoneOffset, withPolicyLock, settleDeliveredGrant, recordPolicyAck, isLockActive, appsSignature, verifyParentPin, advanceScheduledLeave, replayPendingLeaveCancel, shouldAcceptLeaveScheduled, handleChildLeaveCancel, isRequestUnanswered, expireUnansweredRequests, stripAppIcons, shouldAcceptRelayedPolicy, handleAppDecision, handlePolicyUpdate, handleTimeExtend, handleTimeExtendGeneral, replayActiveGrants, applyScreenTimeBonus, bonusSecondsForToday, handleIncomingAppInstalled, handleIncomingAppUninstalled, handleIncomingAppsSync, handleIncomingTimeRequest, handleRequestResolved, appendPinUseLog, getPinUseLog, queueMessage, flushMessageQueue, mergeSessions, groupSessionsByLocalDate, pruneStaleKeys, dailyTotalsSignature, getExclusions, applyExclusionsToReport, resolveAppName, applyPolicyNamesToReport, isBlockClearedByFreshInvite, expireInvites, findOpenInvite, INVITE_TTL_MS }
+module.exports = { keepRemovedRules, recordProtection, getAppIcon, getAppIcons, forgetChild, isLeftover, ERASE_DELETED, migrateIconsOut, createDispatch, lapseUndeliveredGrants, pruneRuleArchives, leaveLockoutForFailCount, leaveLockRemainingMs, dateStrInZone, childZoneOffset, withPolicyLock, settleDeliveredGrant, recordPolicyAck, isLockActive, appsSignature, verifyParentPin, advanceScheduledLeave, replayPendingLeaveCancel, shouldAcceptLeaveScheduled, handleChildLeaveCancel, isRequestUnanswered, expireUnansweredRequests, stripAppIcons, shouldAcceptRelayedPolicy, handleAppDecision, handlePolicyUpdate, handleTimeExtend, handleTimeExtendGeneral, replayActiveGrants, applyScreenTimeBonus, bonusSecondsForToday, handleIncomingAppInstalled, handleIncomingAppUninstalled, handleIncomingAppsSync, handleIncomingTimeRequest, handleRequestResolved, appendPinUseLog, getPinUseLog, queueMessage, flushMessageQueue, mergeSessions, groupSessionsByLocalDate, pruneStaleKeys, dailyTotalsSignature, getExclusions, applyExclusionsToReport, resolveAppName, applyPolicyNamesToReport, isBlockClearedByFreshInvite, expireInvites, findOpenInvite, INVITE_TTL_MS }

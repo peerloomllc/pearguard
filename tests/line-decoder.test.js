@@ -53,4 +53,11 @@ describe('createLineDecoder', () => {
     const d = createLineDecoder()
     expect(d(b4a.from('\n\na\n', 'utf8'))).toEqual(['', '', 'a'])
   })
+
+  test('a line over the limit throws and is let go, a whole line under it is not', () => {
+    const d = createLineDecoder(5)
+    expect(d(b4a.from('abcde\nabcde\nabc', 'utf8'))).toEqual(['abcde', 'abcde'])
+    expect(() => d(b4a.from('def', 'utf8'))).toThrow('longer than 5 bytes')
+    expect(d(b4a.from('ok\n', 'utf8'))).toEqual(['ok'])
+  })
 })

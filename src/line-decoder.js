@@ -22,11 +22,12 @@ const NEWLINE = 0x0a
  * Create a stateful decoder. Call the returned function with each incoming chunk
  * (a Buffer/Uint8Array, or defensively a string); it returns an array of the
  * complete lines that just became available (without their trailing newline).
- * Partial trailing bytes are retained until the rest of the line arrives.
+ * Partial trailing bytes are retained until the rest of the line arrives. Throws, and
+ * lets go of them, once they are more than `maxBytes`.
  *
  * @returns {(chunk: (Uint8Array|string)) => string[]}
  */
-function createLineDecoder () {
+function createLineDecoder (maxBytes = Infinity) {
   let buf = b4a.alloc(0)
   return function push (chunk) {
     const bytes = typeof chunk === 'string' ? b4a.from(chunk, 'utf8') : chunk
@@ -40,6 +41,10 @@ function createLineDecoder () {
     }
     // Retain only the unconsumed tail (copied so we never alias the stream's buffer).
     buf = start === 0 ? buf : b4a.from(buf.subarray(start))
+    if (buf.byteLength > maxBytes) {
+      buf = b4a.alloc(0)
+      throw new Error('line longer than ' + maxBytes + ' bytes')
+    }
     return lines
   }
 }

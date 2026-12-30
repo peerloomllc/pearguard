@@ -43,11 +43,19 @@ async function until (check, ms = 15000) {
   return null
 }
 
-class MemoryCore { async ready () {} async close () {} }
-class MemoryBee {
-  constructor () { this.rows = new Map() }
+// The rows go to a file when closed, so the worklet can rebuild and swap its folder.
+class MemoryCore {
+  constructor (dir) { this.dir = dir; fs.mkdirSync(dir, { recursive: true }) }
   async ready () {}
   async close () {}
+}
+class MemoryBee {
+  constructor (core) {
+    this.file = path.join(core.dir, 'rows.json')
+    this.rows = new Map(fs.existsSync(this.file) ? JSON.parse(fs.readFileSync(this.file, 'utf8')) : [])
+  }
+  async ready () {}
+  async close () { fs.writeFileSync(this.file, JSON.stringify([...this.rows])) }
   // A turn of the event loop, so calls that arrive together do interleave.
   async get (key) { await sleep(0); return this.rows.has(key) ? { key, value: JSON.parse(this.rows.get(key)) } : null }
   async put (key, value) { await sleep(0); this.rows.set(key, JSON.stringify(value)) }
@@ -59,10 +67,12 @@ class MemoryBee {
   }
 }
 
-async function startWorklet (mode) {
+async function startWorklet (mode, dir = null) {
   jest.resetModules()
   jest.doMock('hypercore', () => MemoryCore)
-  jest.doMock('hyperbee', () => class extends MemoryBee { constructor () { super(); db = this } })
+  jest.doMock('hyperbee', () => class extends MemoryBee {
+    constructor (core) { super(core); if (path.basename(core.dir) === 'core') db = this }
+  })
   let swarm = null
   let db = null
   jest.doMock('hyperswarm', () => class FakeSwarm extends EventEmitter {
@@ -90,13 +100,14 @@ async function startWorklet (mode) {
   global.BareKit = { IPC: ipc }
   require('../../src/bare.js')
 
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pg-consent-'))
+  if (!dir) dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pg-consent-'))
   dirs.push(dir)
   ipc.emit('data', Buffer.from(JSON.stringify({ method: 'init', dataDir: dir }) + '\n'))
   const ready = await until(() => out.find((m) => m.event === 'ready'))
 
   const w = {
     key: ready.data.publicKey,
+    dir,
     out,
     get swarm () { return swarm },
     get db () { return db },
@@ -111,7 +122,7 @@ async function startWorklet (mode) {
     connect: (peer, topics = []) => swarm.emit('connection', peer.conn, { topics: topics.map((t) => Buffer.from(t, 'hex')) }),
     pairedKeys: async () => (await w.call('children:list', {})).map((p) => p.publicKey),
   }
-  await w.call('setMode', [mode])
+  if (mode) await w.call('setMode', [mode])
   return w
 }
 

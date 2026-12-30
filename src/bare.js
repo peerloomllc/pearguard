@@ -20,7 +20,7 @@ const { generateKeypair, sign, verify } = require('./identity')
 // `log` is silent unless the host enables it on init (see src/log.js). warn/error
 // stay unconditional — those are the ones worth having in production.
 const { log, setLogEnabled } = require('./log')
-const { keepRemovedRules, recordProtection, getAppIcon, deleteAppIcons, migrateIconsOut, createDispatch, lapseUndeliveredGrants, withPolicyLock, stripAppIcons, shouldAcceptRelayedPolicy, recordPolicyAck, handleAppDecision, handlePolicyUpdate, handleTimeExtend, handleTimeExtendGeneral, replayActiveGrants, replayPendingLeaveCancel, shouldAcceptLeaveScheduled, handleChildLeaveCancel, bonusSecondsForToday, handleIncomingAppInstalled, handleIncomingAppUninstalled, handleIncomingAppsSync, handleIncomingTimeRequest, handleRequestResolved, queueMessage, flushMessageQueue, mergeSessions, groupSessionsByLocalDate, pruneStaleKeys, dailyTotalsSignature, getExclusions, applyExclusionsToReport, resolveAppName, applyPolicyNamesToReport, isBlockClearedByFreshInvite, expireInvites, findOpenInvite, INVITE_TTL_MS } = require('./bare-dispatch')
+const { keepRemovedRules, recordProtection, getAppIcon, forgetChild, isLeftover, ERASE_DELETED, migrateIconsOut, createDispatch, lapseUndeliveredGrants, withPolicyLock, stripAppIcons, shouldAcceptRelayedPolicy, recordPolicyAck, handleAppDecision, handlePolicyUpdate, handleTimeExtend, handleTimeExtendGeneral, replayActiveGrants, replayPendingLeaveCancel, shouldAcceptLeaveScheduled, handleChildLeaveCancel, bonusSecondsForToday, handleIncomingAppInstalled, handleIncomingAppUninstalled, handleIncomingAppsSync, handleIncomingTimeRequest, handleRequestResolved, queueMessage, flushMessageQueue, mergeSessions, groupSessionsByLocalDate, pruneStaleKeys, dailyTotalsSignature, getExclusions, applyExclusionsToReport, resolveAppName, applyPolicyNamesToReport, isBlockClearedByFreshInvite, expireInvites, findOpenInvite, INVITE_TTL_MS } = require('./bare-dispatch')
 const { describeBypassReason } = require('./bypass-reasons')
 const { RELAY_PUBLIC_KEY, RELAY_PREF_KEY, relayEnabledFromPref, relayThroughFor, relayingDht, lastDirectFailure, relayDialCount } = require('./relay')
 const { signMessage, verifyMessage } = require('./message')
@@ -72,6 +72,10 @@ const inviteTakenBy = new Map()
 
 // Messages only a parent may send. A parent device ignores them.
 const PARENT_ONLY_MESSAGES = new Set(['unpair', 'time:extend', 'time:extendGeneral', 'request:denied', 'app:decision'])
+
+// The largest message is a child's app list with its icons: about 3 MB for 500 apps, and up
+// to 16 MB from versions that sent bigger icons.
+const MAX_MESSAGE_BYTES = 32 * 1024 * 1024
 
 // ── IPC helpers ───────────────────────────────────────────────────────────────
 
@@ -164,8 +168,10 @@ async function initInner (dataDir, attempt = 0) {
   // instance releases the Hypercore lock file.
   _dataDir = dataDir
   try {
+    await finishSwap(dataDir)
     core = new Hypercore(dataDir + '/pearguard/core')
     await core.ready()
+    await removeSwapFolders(dataDir)
   } catch (e) {
     if (e.message && e.message.includes('lock') && attempt < 20) {
       console.warn('[bare] init lock retry', attempt + 1, e.message)
@@ -237,6 +243,7 @@ async function initInner (dataDir, attempt = 0) {
     storageBreakdown: () => storageBreakdown(),
     analyzeStorage: () => analyzeStorage(),
     rebuildLocalDb: (opts) => rebuildLocalDb(opts),
+    eraseDeleted: () => eraseDeleted(),
     // Generic "a pref just changed" hook so bare-dispatch doesn't need to know which
     // prefs have live in-memory counterparts.
     onPrefChange: (key, value) => {
@@ -484,7 +491,7 @@ async function initInner (dataDir, attempt = 0) {
   // daily ticks — with two paired children, parent can accrue hundreds of MB
   // per day from usage flushes.
   // Run cleanup before auto-reclaim at startup so they never race on closing db.
-  runDailyMaintenance().then(() => maybeAutoReclaim())
+  runDailyMaintenance().then(() => eraseLeftovers()).then(() => maybeAutoReclaim())
   setInterval(runDailyMaintenance, 24 * 60 * 60 * 1000)
   setInterval(maybeAutoReclaim, 60 * 60 * 1000)
 
@@ -627,7 +634,7 @@ async function onPeerConnection (conn, info) {
 
   // Per-connection byte buffer: decode only complete lines so a multi-byte UTF-8
   // char split across chunks can't corrupt a signed payload (and fail verify).
-  const decodeConn = createLineDecoder()
+  const decodeConn = createLineDecoder(MAX_MESSAGE_BYTES)
   // Sequential message processing: use a promise chain so each message fully
   // completes (including DB writes) before the next one starts. Without this,
   // rapid messages (e.g. queued time:request followed by request:resolved
@@ -635,7 +642,15 @@ async function onPeerConnection (conn, info) {
   // first (#122).
   let msgChain = Promise.resolve()
   conn.on('data', chunk => {
-    for (const line of decodeConn(chunk)) {
+    let lines
+    try {
+      lines = decodeConn(chunk)
+    } catch (e) {
+      console.warn('[bare] closing connection from', remoteKeyHex.slice(0, 8) + ':', e.message)
+      conn.destroy()
+      return
+    }
+    for (const line of lines) {
       if (!line.trim()) continue
       try {
         const msg = JSON.parse(line)
@@ -903,13 +918,8 @@ async function _handlePeerMessage (msg, conn, remoteKeyHex) {
         const peerRec = await db.get('peers:' + msg.from).catch(() => null)
         const childDisplayName = peerRec?.value?.displayName || 'Your child'
         const nowMs = Date.now()
-        await db.del('peers:' + msg.from).catch(() => {})
-        await db.del('policy:' + msg.from).catch(() => {})
-        await deleteAppIcons(db, msg.from).catch(() => {})
-        await db.del('policyAck:' + msg.from).catch(() => {})
-        await db.del('leavePending:' + msg.from).catch(() => {})
-        await db.del('leaveCancelPending:' + msg.from).catch(() => {})
         knownPeerKeys.delete(msg.from)
+        await forgetChild(db, msg.from)
         await db.put('alert:' + msg.from + ':' + nowMs, {
           id: 'leave_committed:' + nowMs,
           type: 'leave_committed',
@@ -919,6 +929,7 @@ async function _handlePeerMessage (msg, conn, remoteKeyHex) {
           childDisplayName,
         })
         send({ type: 'event', event: 'child:left', data: { childPublicKey: msg.from, childDisplayName } })
+        eraseDeleted()
       }
       break
 
@@ -2114,6 +2125,57 @@ async function analyzeStorage () {
   }
 }
 
+// Take what was deleted out of the storage file, in the background. When it fails, the
+// next start does it (eraseLeftovers).
+function eraseDeleted () {
+  return rebuildLocalDb({ keepAll: true }).catch((e) => console.warn('[bare] erase failed:', e.message))
+}
+
+async function pairedChildKeys () {
+  const paired = new Set(knownPeerKeys)
+  for await (const { key } of db.createReadStream({ gt: 'peers:', lt: 'peers:~' })) paired.add(key.slice('peers:'.length))
+  return paired
+}
+
+// At a parent's start: an erase that did not finish, and what versions before 1.0.35 left
+// behind of a child that was unpaired.
+async function eraseLeftovers () {
+  if (mode !== 'parent') return
+  try {
+    if (await hasLeftovers()) await eraseDeleted()
+  } catch (e) {
+    console.warn('[bare] looking for leftovers failed:', e.message)
+  }
+}
+
+async function hasLeftovers () {
+  if (await db.get(ERASE_DELETED).catch(() => null)) return true
+  const paired = await pairedChildKeys()
+  for await (const { key, value } of db.createReadStream()) {
+    if (isLeftover(key, value, paired)) return true
+  }
+  return false
+}
+
+// The swap below was cut off when there is no core but an old one. Its other folders are
+// removed once the core is open, so only by the instance that holds its lock.
+async function finishSwap (dataDir) {
+  const fs = reclaimFs()
+  const missing = async (dir) => !(await fs.promises.stat(dir).catch(() => null))
+  const coreDir = dataDir + '/pearguard/core'
+  if (!(await missing(coreDir)) || await missing(coreDir + '.old')) return
+  // An earlier instance may still be in the middle of it.
+  await new Promise((resolve) => setTimeout(resolve, 1000))
+  if (await missing(coreDir)) await fs.promises.rename(coreDir + '.old', coreDir)
+}
+
+async function removeSwapFolders (dataDir) {
+  const fs = reclaimFs()
+  for (const ext of ['.old', '.new']) {
+    await fs.promises.rm(dataDir + '/pearguard/core' + ext, { recursive: true, force: true }).catch(() => {})
+  }
+}
+
 async function rebuildLocalDb (opts = {}) {
   if (_rebuildBusy) throw new Error('rebuild already running')
   if (!_dataDir) throw new Error('dataDir not set')
@@ -2166,7 +2228,12 @@ async function rebuildLocalDb (opts = {}) {
       newDb = new Hyperbee(newCore, { keyEncoding: 'utf-8', valueEncoding: 'json' })
       await newDb.ready()
 
+      const paired = mode === 'parent' ? await pairedChildKeys() : null
       for await (const entry of db.createReadStream()) {
+        if (entry.key === ERASE_DELETED || (paired && isLeftover(entry.key, entry.value, paired))) {
+          dropped++
+          continue
+        }
         if (keepAll) {
           await newDb.put(entry.key, entry.value)
           kept++
@@ -2213,17 +2280,17 @@ async function rebuildLocalDb (opts = {}) {
       // Rewire dispatch ctx so subsequent calls use the new db.
       if (_dispatchCtx) _dispatchCtx.db = db
     } catch (swapErr) {
-      if (movedOld) {
-        try {
+      try {
+        if (movedOld) {
           await fs.promises.rm(coreDir, { recursive: true, force: true }).catch(() => {})
           await fs.promises.rename(bakDir, coreDir)
-          core = new Hypercore(coreDir)
-          await core.ready()
-          db = new Hyperbee(core, { keyEncoding: 'utf-8', valueEncoding: 'json' })
-          await db.ready()
-          if (_dispatchCtx) _dispatchCtx.db = db
-        } catch (_rbErr) {}
-      }
+        }
+        core = new Hypercore(coreDir)
+        await core.ready()
+        db = new Hyperbee(core, { keyEncoding: 'utf-8', valueEncoding: 'json' })
+        await db.ready()
+        if (_dispatchCtx) _dispatchCtx.db = db
+      } catch (_rbErr) {}
       throw swapErr
     }
 

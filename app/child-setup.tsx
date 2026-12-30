@@ -39,13 +39,13 @@ function IconPair() {
 const PERMISSION_STEPS = {
   1: {
     Picture: BlockPicture,
-    title: 'Close blocked apps',
-    lead: 'When your child opens an app you blocked, PearGuard closes it and shows a screen where they can ask you for more time.',
+    title: 'Block apps',
+    lead: 'When your child opens an app you blocked, PearGuard covers it with a screen where they can ask you for more time.',
     description:
-      'PearGuard uses the Accessibility Service to enforce parental control rules on this device. When a restricted app is opened, PearGuard detects it and closes it. PearGuard does not read screen content, does not log keystrokes and does not send any Accessibility data off this device. Only the list of allowed and blocked apps is synced peer-to-peer with the paired parent device.',
+      'PearGuard uses the Accessibility Service to apply the rules you set on this phone. PearGuard sees which app is open, so it can cover a blocked one. It does not read what is on the screen and does not record what is typed. The name of the app in use and the time spent in it are sent, encrypted, to the paired parents and to nobody else.',
     points: [
       { icon: 'EyeSlash', text: 'Never reads the screen or what they type' },
-      { icon: 'LockSimple', text: 'Nothing it sees leaves this phone' },
+      { icon: 'LockSimple', text: 'Sends the open app and the time to paired parents only' },
     ],
     hint: 'Android calls this "Accessibility". Find PearGuard in the list and turn it on, then come back.',
     buttonLabel: 'Open Accessibility Settings',
@@ -67,7 +67,7 @@ const PERMISSION_STEPS = {
   3: {
     Picture: KeepPicture,
     title: 'Keep PearGuard installed',
-    lead: 'With this on, Android asks for one more step before PearGuard can be uninstalled. If someone switches it off, you get an alert on your phone.',
+    lead: 'With this on, Android asks for one more step before PearGuard can be uninstalled. A child can still switch it off. An alert then goes to your phone. On an iPhone you may only see it when you open PearGuard.',
     description: '',
     points: [
       { icon: 'Shield', text: 'Only protects PearGuard from being uninstalled' },

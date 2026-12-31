@@ -28,6 +28,7 @@ public class BootReceiverModule extends BroadcastReceiver {
             !Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
             return;
         }
+        AutoStartCheck.markSeen(context);
 
         SharedPreferences prefs =
             context.getSharedPreferences("PearGuardPrefs", Context.MODE_PRIVATE);

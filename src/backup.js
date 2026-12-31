@@ -104,7 +104,7 @@ function parseAndVerify (jsonString, expectedKind) {
   if (payload.version > BACKUP_VERSION) throw new Error('This file is from a newer PearGuard. Update PearGuard and try again.')
   if (payload.version !== BACKUP_VERSION) throw new Error(NOT_OURS)
   if (expectedKind && payload.kind !== expectedKind) {
-    throw new Error(NOT_OURS)
+    throw new Error('This is a different kind of PearGuard file.')
   }
   const canonical = stableStringify(payload)
   const ok = verify(Buffer.from(canonical), hexToBuf(signature), hexToBuf(signerPublicKey))

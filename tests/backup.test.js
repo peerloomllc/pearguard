@@ -82,7 +82,7 @@ describe('backup / device-backup', () => {
   test('wrong kind rejected when gated', () => {
     const identity = hexIdentity()
     const json = buildRulesExport(samplePolicy(), 'bb'.repeat(32), identity)
-    expect(() => parseAndVerify(json, KIND_BACKUP)).toThrow(/not from PearGuard/)
+    expect(() => parseAndVerify(json, KIND_BACKUP)).toThrow(/different kind/)
   })
 
   test('malformed JSON rejected', () => {

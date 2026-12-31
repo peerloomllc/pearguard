@@ -39,7 +39,7 @@ function SummaryTile({ value, label, valueColor, onClick, disabled, colors, spac
       }}
     >
       <div style={{ fontSize: '22px', fontWeight: '700', color: valueColor }}>{value}</div>
-      <div style={{ fontSize: '11px', color: colors.text.muted, marginTop: `${spacing.xs}px` }}>{label}</div>
+      <div style={{ fontSize: '12px', color: colors.text.muted, marginTop: `${spacing.xs}px` }}>{label}</div>
     </button>
   )
 }
@@ -262,7 +262,6 @@ function ScreenTimeSection({ hasLimit, pending, exemptAppNames, screenTime, onSu
           {ASK_OPTIONS_MINUTES.map((m) => (
             <Button
               key={m}
-              variant="accent"
               disabled={sending}
               onClick={() => { window.callBare('haptic:tap'); ask(m) }}
               style={{ flex: 1, padding: `${spacing.md}px` }}
@@ -281,7 +280,6 @@ function ScreenTimeSection({ hasLimit, pending, exemptAppNames, screenTime, onSu
         </div>
       ) : (
         <Button
-          variant="accent"
           onClick={() => { window.callBare('haptic:tap'); setChoosing(true) }}
           style={{ width: '100%', padding: `${spacing.md}px` }}
         >

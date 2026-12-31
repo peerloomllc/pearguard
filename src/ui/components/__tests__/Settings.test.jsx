@@ -225,6 +225,7 @@ test('a failed save puts the toggle back and says so', async () => {
     return Promise.resolve({});
   });
   render(<Settings />);
+  fireEvent.click(await screen.findByRole('button', { name: 'New App Installs' }));
   fireEvent.click(await screen.findByLabelText(AUTO_APPROVE_LABEL));
   expect(await screen.findByRole('alert')).toHaveTextContent(/failed to save/i);
   expect(screen.getByLabelText(AUTO_APPROVE_LABEL)).toHaveAttribute('aria-checked', 'false');

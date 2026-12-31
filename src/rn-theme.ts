@@ -5,16 +5,16 @@
 export const colors = {
   primary: '#4CAF50',
   primaryLight: '#81C784',
-  primaryOn: '#FFFFFF',
+  primaryOn: '#0D0D0D',
   accent: '#7B9FEB',
   secondary: '#FFB74D',
-  error: '#EF5350',
+  error: '#F27875',
   success: '#66BB6A',
   surface: {
     base: '#0D0D0D',
     card: '#1A1A1A',
     elevated: '#252525',
-    input: '#333333',
+    input: '#252525',
     tintedGreen: '#1A2E1A',
     tintedBlue: '#1a1a2e',
     tintedRed: '#2e1a1a',
@@ -22,10 +22,11 @@ export const colors = {
   text: {
     primary: '#F0F0F0',
     secondary: '#A0A0A0',
-    muted: '#666666',
-    onPrimary: '#FFFFFF',
+    muted: '#8D8D8D',
+    onPrimary: '#0D0D0D',
   },
   border: '#333333',
+  edge: '#707070',
   divider: '#2A2A2A',
 }
 
@@ -46,5 +47,5 @@ export const typography = {
   subheading: { fontSize: 16, fontFamily: fontFamily.regular },
   body:       { fontSize: 14, fontFamily: fontFamily.regular },
   caption:    { fontSize: 12, fontFamily: fontFamily.regular },
-  micro:      { fontSize: 11, fontFamily: fontFamily.semibold },
+  micro:      { fontSize: 12, fontFamily: fontFamily.semibold },
 }

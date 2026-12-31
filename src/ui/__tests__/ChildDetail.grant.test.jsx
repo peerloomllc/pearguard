@@ -25,11 +25,13 @@ test('proactively grants bonus time with no requestId and confirms', async () =>
   render(<ChildDetail child={child} onBack={() => {}} />);
 
   // Open the grant sheet from the header button.
-  fireEvent.click(screen.getByLabelText('Grant bonus time'));
-  expect(screen.getByText(/Grant bonus time to Kiddo\?/i)).toBeInTheDocument();
+  fireEvent.click(screen.getByLabelText('Bonus time'));
+  expect(screen.getByText(/Give Kiddo bonus time\?/i)).toBeInTheDocument();
 
-  // Pick 30m.
-  fireEvent.click(screen.getByRole('button', { name: '30m' }));
+  // Picking an amount gives nothing yet.
+  fireEvent.click(screen.getByRole('button', { name: '30 min' }));
+  expect(window.callBare).not.toHaveBeenCalledWith('time:grantGeneral', expect.anything());
+  fireEvent.click(screen.getByRole('button', { name: 'Give 30 min' }));
 
   await waitFor(() => {
     expect(window.callBare).toHaveBeenCalledWith('time:grantGeneral', {
@@ -42,24 +44,50 @@ test('proactively grants bonus time with no requestId and confirms', async () =>
   expect(call[1]).not.toHaveProperty('requestId');
 
   // Confirmation replaces the picker.
-  expect(await screen.findByText(/Bonus time granted/i)).toBeInTheDocument();
-  expect(screen.getByText(/Added/i)).toHaveTextContent('30m');
+  expect(await screen.findByText(/Bonus time given/i)).toBeInTheDocument();
+  expect(screen.getByText(/more screen time today/i)).toHaveTextContent('Kiddo has 30 min more screen time today.');
 });
 
 test('offers multiple durations and maps each to the right seconds', async () => {
   render(<ChildDetail child={child} onBack={() => {}} />);
-  fireEvent.click(screen.getByLabelText('Grant bonus time'));
+  fireEvent.click(screen.getByLabelText('Bonus time'));
 
-  for (const [label, seconds] of [['15m', 900], ['1h', 3600], ['2h', 7200]]) {
+  for (const [label, seconds] of [['15 min', 900], ['1 hour', 3600], ['2 hours', 7200]]) {
     expect(screen.getByRole('button', { name: label })).toBeInTheDocument();
     void seconds;
   }
 
-  fireEvent.click(screen.getByRole('button', { name: '1h' }));
+  fireEvent.click(screen.getByRole('button', { name: '1 hour' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Give 1 hour' }));
   await waitFor(() => {
     expect(window.callBare).toHaveBeenCalledWith('time:grantGeneral', {
       childPublicKey: 'childpk',
       extraSeconds: 3600,
     });
   });
+});
+
+test('unlocking asks first, and the rest of a double tap does not answer', async () => {
+  render(<ChildDetail child={{ ...child, locked: true }} onBack={() => {}} />);
+  const unlocks = () => window.callBare.mock.calls.filter((c) => c[0] === 'policy:setLock');
+
+  fireEvent.click(screen.getByLabelText('Unlock device'));
+  expect(screen.getByText("Unlock Kiddo's device?")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Unlock' }), { detail: 2 });
+  expect(unlocks()).toHaveLength(0);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Unlock' }), { detail: 1 });
+  await waitFor(() => expect(unlocks()).toHaveLength(1));
+  expect(unlocks()[0][1]).toMatchObject({ childPublicKey: 'childpk', locked: false });
+});
+
+test('locking ignores the rest of a double tap too', async () => {
+  render(<ChildDetail child={child} onBack={() => {}} />);
+  const locks = () => window.callBare.mock.calls.filter((c) => c[0] === 'policy:setLock');
+
+  fireEvent.click(screen.getByLabelText('Lock device'));
+  fireEvent.click(screen.getByRole('button', { name: 'Lock' }), { detail: 2 });
+  expect(locks()).toHaveLength(0);
+  fireEvent.click(screen.getByRole('button', { name: 'Lock' }), { detail: 1 });
+  await waitFor(() => expect(locks()).toHaveLength(1));
 });

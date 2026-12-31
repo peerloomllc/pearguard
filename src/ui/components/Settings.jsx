@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useTheme } from '../theme.js';
 import Icon from '../icons.js';
 import Button from './primitives/Button.jsx';
+import Chip from './primitives/Chip.jsx';
 import Toggle from './primitives/Toggle.jsx';
 import Avatar from './Avatar.jsx';
 import AvatarPicker from './AvatarPicker.jsx';
@@ -79,7 +80,7 @@ function StorageModal({ modal, onClose, breakdown, analyze, result, colors, typo
         {modal === 'analyze' && analyze && (
           <div>
             <div style={{ padding: `${spacing.md}px`, backgroundColor: colors.surface.base, borderRadius: `${radius.md}px`, marginBottom: `${spacing.md}px`, textAlign: 'center' }}>
-              <div style={{ fontSize: 11, color: colors.text.muted, textTransform: 'uppercase', letterSpacing: 0.5 }}>Reclaimable</div>
+              <div style={{ fontSize: 12, color: colors.text.muted, textTransform: 'uppercase', letterSpacing: 0.5 }}>Reclaimable</div>
               <div style={{ fontSize: 24, fontWeight: 700, color: analyze.pct > 20 ? colors.error : colors.text.primary, marginTop: 4 }}>
                 ~{formatBytes(analyze.reclaimableBytes)} <span style={{ fontSize: 14, color: colors.text.muted }}>({analyze.pct}%)</span>
               </div>
@@ -110,7 +111,7 @@ function StorageModal({ modal, onClose, breakdown, analyze, result, colors, typo
         {modal === 'result' && result && (
           <div>
             <div style={{ padding: `${spacing.md}px`, backgroundColor: colors.surface.base, borderRadius: `${radius.md}px`, textAlign: 'center', marginBottom: `${spacing.md}px` }}>
-              <div style={{ fontSize: 11, color: colors.text.muted, textTransform: 'uppercase', letterSpacing: 0.5 }}>Freed</div>
+              <div style={{ fontSize: 12, color: colors.text.muted, textTransform: 'uppercase', letterSpacing: 0.5 }}>Freed</div>
               <div style={{ fontSize: 28, fontWeight: 700, color: colors.success, marginTop: 4 }}>{formatBytes(result.freed)}</div>
               <div style={{ fontSize: 13, color: colors.text.muted, marginTop: 4 }}>{formatBytes(result.before)} to {formatBytes(result.after)}</div>
             </div>
@@ -122,7 +123,7 @@ function StorageModal({ modal, onClose, breakdown, analyze, result, colors, typo
         )}
 
         <div style={{ marginTop: `${spacing.lg}px`, display: 'flex', justifyContent: 'center' }}>
-          <button onClick={onClose} style={{ padding: `${spacing.sm}px ${spacing.xl}px`, borderRadius: `${radius.md}px`, border: `1px solid ${colors.border}`, background: 'transparent', color: colors.text.primary, fontSize: 14, cursor: 'pointer', minWidth: 140 }}>Close</button>
+          <Button variant="secondary" onClick={onClose} style={{ minWidth: 140 }}>Close</Button>
         </div>
       </div>
     </div>
@@ -135,24 +136,16 @@ function ChipSelect({ options, selected, onChange, formatter, colors, spacing, r
       {options.map((val) => {
         const active = selected.includes(val);
         return (
-          <button
+          <Chip
             key={val}
+            active={active}
             onClick={() => {
               window.callBare('haptic:tap');
               onChange(active ? selected.filter((v) => v !== val) : [...selected, val].sort((a, b) => a - b));
             }}
-            style={{
-              padding: `${spacing.sm}px 14px`,
-              borderRadius: `${radius.full}px`,
-              border: `1px solid ${active ? colors.primary : colors.border}`,
-              backgroundColor: active ? colors.primary : 'transparent',
-              fontSize: '13px',
-              color: active ? '#FFFFFF' : colors.text.secondary,
-              cursor: 'pointer',
-            }}
           >
             {formatter ? formatter(val) : val}
-          </button>
+          </Chip>
         );
       })}
     </div>
@@ -165,7 +158,7 @@ function SettingsGroup({ title, children, colors, spacing }) {
   return (
     <section style={{ marginBottom: `${spacing.xl}px` }}>
       <h3 style={{
-        fontSize: '11px',
+        fontSize: '12px',
         fontWeight: 700,
         letterSpacing: '0.09em',
         textTransform: 'uppercase',
@@ -525,9 +518,10 @@ export default function Settings() {
 
   const inputStyle = {
     padding: '10px',
-    border: `1px solid ${colors.border}`,
+    border: `1px solid ${colors.edge}`,
     borderRadius: `${radius.md}px`,
-    fontSize: '15px',
+    fontSize: '16px',
+    minHeight: '44px',
     marginTop: `${spacing.xs}px`,
     backgroundColor: colors.surface.input,
     color: colors.text.primary,
@@ -547,21 +541,13 @@ export default function Settings() {
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginBottom: `${spacing.lg}px` }}>
           <Avatar avatar={avatar} name={savedName} size={80} onClick={() => setShowPicker(true)} />
           <div style={{ display: 'flex', gap: '8px', marginTop: `${spacing.sm}px` }}>
-            <button
-              onClick={() => { window.callBare('haptic:tap'); handlePickPhoto(); }}
-              disabled={photoLoading}
-              style={{ fontSize: '12px', padding: '5px 14px', borderRadius: `${radius.md}px`, border: `1px solid ${colors.border}`, background: 'transparent', color: colors.text.primary, cursor: photoLoading ? 'wait' : 'pointer', display: 'flex', alignItems: 'center', gap: '5px', opacity: photoLoading ? 0.5 : 1 }}
-            >
-              <Icon name="ImageSquare" size={14} color={colors.text.primary} /> Photo
-            </button>
+            <Button variant="secondary" icon="ImageSquare" disabled={photoLoading} onClick={() => { window.callBare('haptic:tap'); handlePickPhoto(); }}>
+              Photo
+            </Button>
             {avatar && avatar.type === 'custom' && (
-              <button
-                onClick={() => { window.callBare('haptic:tap'); handleRemovePhoto(); }}
-                disabled={photoLoading}
-                style={{ fontSize: '12px', padding: '5px 14px', borderRadius: `${radius.md}px`, border: '1px solid #D45F7A', background: 'transparent', color: '#D45F7A', cursor: photoLoading ? 'wait' : 'pointer', opacity: photoLoading ? 0.5 : 1 }}
-              >
+              <Button variant="danger" disabled={photoLoading} onClick={() => { window.callBare('haptic:tap'); handleRemovePhoto(); }}>
                 Remove
-              </button>
+              </Button>
             )}
           </div>
         </div>
@@ -597,7 +583,7 @@ export default function Settings() {
       <SettingsGroup title="What your children see" colors={colors} spacing={spacing}>
 
       {settingsLoaded && (
-        <Collapsible title="Time Request Options" icon="Clock" open={timeOptsOpen} onToggle={() => setTimeOptsOpen(o => !o)} maxHeight="260px" {...collapsibleProps}>
+        <Collapsible title="Time Request Options" icon="Clock" open={timeOptsOpen} onToggle={() => setTimeOptsOpen(o => !o)} {...collapsibleProps}>
           <p style={{ fontSize: '12px', color: colors.text.muted, marginBottom: `${spacing.md}px`, marginTop: 0 }}>
             Choose which duration options the child sees when requesting more time from the block overlay.
           </p>
@@ -615,7 +601,7 @@ export default function Settings() {
       )}
 
       {settingsLoaded && (
-        <Collapsible title="Warning Notifications" icon="Bell" open={warningOpen} onToggle={() => setWarningOpen(o => !o)} maxHeight="260px" {...collapsibleProps}>
+        <Collapsible title="Warning Notifications" icon="Bell" open={warningOpen} onToggle={() => setWarningOpen(o => !o)} {...collapsibleProps}>
           <p style={{ fontSize: '12px', color: colors.text.muted, marginBottom: `${spacing.md}px`, marginTop: 0 }}>
             The child will be notified this many minutes before a schedule block starts or a daily time limit runs out.
           </p>
@@ -634,7 +620,7 @@ export default function Settings() {
 
       {/* New App Installs */}
       {settingsLoaded && (
-        <Collapsible title="New App Installs" icon="DownloadSimple" open={newAppsOpen} onToggle={() => setNewAppsOpen(o => !o)} maxHeight="220px" {...collapsibleProps}>
+        <Collapsible title="New App Installs" icon="DownloadSimple" open={newAppsOpen} onToggle={() => setNewAppsOpen(o => !o)} {...collapsibleProps}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: `${spacing.md}px` }}>
             <span style={{ ...typography.body, color: colors.text.primary }}>Allow new apps automatically</span>
             <Toggle checked={autoApproveNewApps} onChange={handleAutoApproveToggle} ariaLabel="Allow new apps automatically" />
@@ -651,7 +637,7 @@ export default function Settings() {
       )}
 
       <div data-tour-id="settings-override-pin">
-      <Collapsible title="Override PIN" icon="LockSimple" open={pinOpen} onToggle={() => setPinOpen(o => !o)} maxHeight="350px" {...collapsibleProps}>
+      <Collapsible title="Override PIN" icon="LockSimple" open={pinOpen} onToggle={() => setPinOpen(o => !o)} {...collapsibleProps}>
         <p style={{ fontSize: '12px', color: colors.text.muted, marginBottom: `${spacing.md}px`, marginTop: 0 }}>
           This PIN is for you. Type it on your child's phone to open a blocked app for a short time. Keep it to yourself: it can also remove supervision. The PIN is hashed before leaving this device.
         </p>
@@ -663,7 +649,7 @@ export default function Settings() {
             <button
               type="button"
               onClick={() => { window.callBare('haptic:tap'); setPinRevealed(v => !v); }}
-              style={{ display: 'flex', alignItems: 'center', gap: `${spacing.xs}px`, background: 'none', border: 'none', padding: `${spacing.xs}px`, cursor: 'pointer', color: colors.text.muted, fontSize: '13px' }}
+              style={{ display: 'flex', alignItems: 'center', gap: `${spacing.xs}px`, minHeight: '44px', background: 'none', border: 'none', padding: `${spacing.xs}px`, cursor: 'pointer', color: colors.text.muted, fontSize: '13px' }}
               aria-label={pinRevealed ? 'Hide current PIN' : 'Show current PIN'}
             >
               <Icon name={pinRevealed ? 'EyeSlash' : 'Eye'} size={18} color={colors.text.muted} />
@@ -721,7 +707,7 @@ export default function Settings() {
       <SettingsGroup title="This device" colors={colors} spacing={spacing}>
 
       {settingsLoaded && (
-        <Collapsible title="Appearance" icon="SunDim" open={appearanceOpen} onToggle={() => setAppearanceOpen(o => !o)} maxHeight="200px" {...collapsibleProps}>
+        <Collapsible title="Appearance" icon="SunDim" open={appearanceOpen} onToggle={() => setAppearanceOpen(o => !o)} {...collapsibleProps}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: `${spacing.sm}px` }}>
               <Icon name={currentTheme === 'dark' ? 'Moon' : 'SunDim'} size={20} color={colors.text.primary} />
@@ -733,7 +719,7 @@ export default function Settings() {
       )}
 
       {settingsLoaded && relayStatus && (
-        <Collapsible title="Connection" icon="ShareNetwork" open={connectionOpen} onToggle={() => setConnectionOpen(o => !o)} maxHeight="620px" {...collapsibleProps}>
+        <Collapsible title="Connection" icon="ShareNetwork" open={connectionOpen} onToggle={() => setConnectionOpen(o => !o)} {...collapsibleProps}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: `${spacing.md}px` }}>
             <span style={{ fontSize: '14px', color: colors.text.primary }}>Use the PearGuard relay when a direct connection fails</span>
             <Toggle checked={relayEnabled} onChange={handleRelayToggle} ariaLabel="Use the relay when a direct connection fails" />
@@ -779,7 +765,7 @@ export default function Settings() {
       <SettingsGroup title="Data" colors={colors} spacing={spacing}>
 
       {settingsLoaded && (
-        <Collapsible title="Device Backup" icon="Export" open={backupOpen} onToggle={() => setBackupOpen(o => !o)} maxHeight="220px" {...collapsibleProps}>
+        <Collapsible title="Device Backup" icon="Export" open={backupOpen} onToggle={() => setBackupOpen(o => !o)} {...collapsibleProps}>
           <div style={{ fontSize: '13px', color: colors.text.muted, marginBottom: `${spacing.sm}px` }}>
             Save your full parent state (identity, children, policies) to migrate to a new device. To restore a backup, install the app on a fresh device and choose "Restore parent from backup" on the welcome screen.
           </div>
@@ -789,7 +775,7 @@ export default function Settings() {
         </Collapsible>
       )}
 
-      <Collapsible title="Storage" icon="Trash" open={storageOpen} onToggle={() => setStorageOpen(o => !o)} maxHeight="400px" {...collapsibleProps}>
+      <Collapsible title="Storage" icon="Trash" open={storageOpen} onToggle={() => setStorageOpen(o => !o)} {...collapsibleProps}>
         <p style={{ fontSize: '12px', color: colors.text.muted, marginBottom: `${spacing.md}px`, marginTop: 0 }}>
           The local database grows over time as telemetry (usage reports, alerts, sessions) accumulates. Check the current footprint and reclaim disk when it gets large.
         </p>

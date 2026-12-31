@@ -10,11 +10,14 @@ export default function Input({ label, error, style, inputStyle, ...props }) {
         style={{
           padding: `${spacing.sm + 2}px`,
           backgroundColor: colors.surface.input,
-          border: `1px solid ${error ? colors.error : colors.border}`,
+          border: `1px solid ${error ? colors.error : colors.edge}`,
           borderRadius: `${radius.md}px`,
           color: colors.text.primary,
           outline: 'none',
           ...typography.body,
+          fontSize: '16px',
+          minHeight: '44px',
+          boxSizing: 'border-box',
           ...inputStyle,
         }}
         {...props}

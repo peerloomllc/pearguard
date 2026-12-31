@@ -97,12 +97,13 @@ public class AppBlockerModule extends AccessibilityService {
         static final int SURFACE_ELEV   = Color.parseColor("#252525");
         static final int TEXT_PRIMARY   = Color.parseColor("#F0F0F0");
         static final int TEXT_SECONDARY = Color.parseColor("#A0A0A0");
-        static final int TEXT_MUTED     = Color.parseColor("#666666");
+        static final int TEXT_MUTED     = Color.parseColor("#8D8D8D");
         static final int BORDER         = Color.parseColor("#333333");
+        static final int EDGE           = Color.parseColor("#707070"); // empty PIN dots
         static final int DIVIDER        = Color.parseColor("#2A2A2A");
         static final int PRIMARY        = Color.parseColor("#4CAF50");
         static final int PRIMARY_BG     = Color.argb(38, 76, 175, 80); // 15% opacity
-        static final int ERROR          = Color.parseColor("#EF5350");
+        static final int ERROR          = Color.parseColor("#F27875");
         static final int CARD_RADIUS    = 16;
         static final int KEY_RADIUS     = 12;
         static final int BTN_RADIUS     = 12;
@@ -2051,7 +2052,7 @@ public class AppBlockerModule extends AccessibilityService {
                 } else if (i < len) {
                     d.setColor(OT.PRIMARY);
                 } else {
-                    d.setStroke(dp(2), OT.BORDER);
+                    d.setStroke(dp(2), OT.EDGE);
                     d.setColor(Color.TRANSPARENT);
                 }
                 dot.setBackground(d);

@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { useTheme } from '../theme.js'
+import Button from './primitives/Button.jsx'
 import { PRESETS, PRESET_IDS } from './presetAvatars.js'
 import Avatar from './Avatar.jsx'
 
@@ -30,12 +31,6 @@ export default function AvatarPicker({ currentAvatar, name, onSave, onCancel }) 
       }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: `${spacing.base}px` }}>
           <span style={{ fontSize: '18px', fontWeight: '700', color: colors.text.primary }}>Choose Avatar</span>
-          <button
-            style={{ background: 'none', border: 'none', fontSize: '24px', color: colors.text.muted, cursor: 'pointer', padding: '0 4px' }}
-            onClick={onCancel}
-          >
-            &times;
-          </button>
         </div>
 
         <div style={{ display: 'flex', justifyContent: 'center', marginBottom: `${spacing.base}px` }}>
@@ -44,10 +39,13 @@ export default function AvatarPicker({ currentAvatar, name, onSave, onCancel }) 
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: `${spacing.sm}px`, marginBottom: `${spacing.base}px`, justifyItems: 'center' }}>
           {PRESET_IDS.map((id) => (
-            <div
+            <button
               key={id}
+              aria-label={id}
+              aria-pressed={selectedPresetId === id}
               style={{
                 cursor: 'pointer',
+                background: 'none',
                 padding: '2px',
                 display: 'flex',
                 alignItems: 'center',
@@ -58,24 +56,13 @@ export default function AvatarPicker({ currentAvatar, name, onSave, onCancel }) 
               onClick={() => selectPreset(id)}
             >
               <Avatar avatar={{ type: 'preset', id }} name="" size={48} />
-            </div>
+            </button>
           ))}
         </div>
 
         <div style={{ display: 'flex', gap: `${spacing.sm}px`, marginTop: `${spacing.base}px` }}>
-          <button
-            style={{ flex: 1, padding: `${spacing.md}px`, border: `1px solid ${colors.border}`, borderRadius: `${radius.md}px`, backgroundColor: colors.surface.card, fontSize: '14px', fontWeight: '600', color: colors.text.secondary, cursor: 'pointer' }}
-            onClick={onCancel}
-          >
-            Cancel
-          </button>
-          <button
-            style={{ flex: 1, padding: `${spacing.md}px`, border: 'none', borderRadius: `${radius.md}px`, backgroundColor: colors.primary, fontSize: '14px', fontWeight: '600', color: '#FFFFFF', cursor: 'pointer' }}
-            onClick={() => onSave(selected)}
-            disabled={!selected}
-          >
-            Save
-          </button>
+          <Button variant="secondary" style={{ flex: 1 }} onClick={onCancel}>Cancel</Button>
+          <Button style={{ flex: 1 }} onClick={() => onSave(selected)} disabled={!selected}>Save</Button>
         </div>
       </div>
     </div>

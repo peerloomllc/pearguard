@@ -45,8 +45,8 @@ function DonationReminderModal({ onDonate, onDismiss }) {
           If you've received value from it, consider returning value to support development.
         </p>
         <div style={{ display: 'flex', flexDirection: 'column', gap: `${spacing.sm}px` }}>
-          <Button onClick={onDonate} style={{ width: '100%' }}>
-            <Icon name="Lightning" size={16} color="#FFFFFF" /> Donate
+          <Button icon="Lightning" onClick={onDonate} style={{ width: '100%' }}>
+            Donate
           </Button>
           <Button variant="secondary" onClick={onDismiss} style={{ width: '100%' }}>
             Maybe later
@@ -55,7 +55,7 @@ function DonationReminderModal({ onDonate, onDismiss }) {
             onClick={onDismiss}
             style={{
               background: 'none', border: 'none', cursor: 'pointer',
-              color: colors.text.muted, fontSize: '13px', padding: `${spacing.sm}px`,
+              color: colors.text.muted, fontSize: '13px', minHeight: '44px', padding: `${spacing.sm}px`,
             }}
           >
             Already donated &#10003;

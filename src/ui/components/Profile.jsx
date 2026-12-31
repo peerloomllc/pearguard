@@ -5,6 +5,7 @@ import Avatar from './Avatar.jsx'
 import AvatarPicker from './AvatarPicker.jsx'
 import { pickPhoto } from './avatarUtils.js'
 import Button from './primitives/Button.jsx'
+import StatusDot from './primitives/StatusDot.jsx'
 import Collapsible from './primitives/Collapsible.jsx'
 import ChildInviteCard from './ChildInviteCard.jsx'
 import ParentPinModal from './ParentPinModal.jsx'
@@ -266,9 +267,10 @@ export default function Profile({ mode }) {
 
   const inputStyle = {
     padding: '10px',
-    border: `1px solid ${colors.border}`,
+    border: `1px solid ${colors.edge}`,
     borderRadius: `${radius.md}px`,
-    fontSize: '15px',
+    fontSize: '16px',
+    minHeight: '44px',
     marginTop: `${spacing.xs}px`,
     backgroundColor: colors.surface.input,
     color: colors.text.primary,
@@ -281,21 +283,13 @@ export default function Profile({ mode }) {
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginBottom: `${spacing.xl}px` }}>
         <Avatar avatar={avatar} name={savedName} size={80} onClick={() => setShowPicker(true)} />
         <div style={{ display: 'flex', gap: '8px', marginTop: `${spacing.sm}px` }}>
-          <button
-            onClick={() => { window.callBare('haptic:tap'); handlePickPhoto(); }}
-            disabled={photoLoading}
-            style={{ fontSize: '12px', padding: '5px 14px', borderRadius: `${radius.md}px`, border: `1px solid ${colors.border}`, background: 'transparent', color: colors.text.primary, cursor: photoLoading ? 'wait' : 'pointer', display: 'flex', alignItems: 'center', gap: '5px', opacity: photoLoading ? 0.5 : 1 }}
-          >
-            <Icon name="ImageSquare" size={14} color={colors.text.primary} /> Photo
-          </button>
+          <Button variant="secondary" icon="ImageSquare" disabled={photoLoading} onClick={() => { window.callBare('haptic:tap'); handlePickPhoto(); }}>
+            Photo
+          </Button>
           {avatar && avatar.type === 'custom' && (
-            <button
-              onClick={() => { window.callBare('haptic:tap'); handleRemovePhoto(); }}
-              disabled={photoLoading}
-              style={{ fontSize: '12px', padding: '5px 14px', borderRadius: `${radius.md}px`, border: '1px solid #D45F7A', background: 'transparent', color: '#D45F7A', cursor: photoLoading ? 'wait' : 'pointer', opacity: photoLoading ? 0.5 : 1 }}
-            >
+            <Button variant="danger" disabled={photoLoading} onClick={() => { window.callBare('haptic:tap'); handleRemovePhoto(); }}>
               Remove
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -334,7 +328,6 @@ export default function Profile({ mode }) {
             icon="User"
             open={parentsOpen}
             onToggle={() => setParentsOpen((o) => !o)}
-            maxHeight="600px"
             colors={colors}
             spacing={spacing}
             radius={radius}
@@ -347,7 +340,7 @@ export default function Profile({ mode }) {
                     padding: '10px 0', borderBottom: `1px solid ${colors.divider}`,
                   }}>
                     <Avatar avatar={p.avatarThumb} name={p.displayName || 'Parent'} size={32} />
-                    <span style={{ width: '10px', height: '10px', borderRadius: '50%', flexShrink: 0, backgroundColor: p.isOnline ? colors.success : colors.border }} />
+                    <StatusDot online={p.isOnline} />
                     <span style={{ fontSize: '15px', fontWeight: '500', flex: 1, color: colors.text.primary }}>{p.displayName || 'Parent Device'}</span>
                     <span style={{ fontSize: '12px', color: colors.text.muted }}>{p.isOnline ? 'Connected' : 'Offline'}</span>
                   </div>
@@ -377,21 +370,21 @@ export default function Profile({ mode }) {
                   <button
                     onClick={handleShareLink}
                     disabled={sharingLink}
-                    style={{ background: 'none', border: 'none', color: colors.primary, fontSize: '13px', cursor: sharingLink ? 'wait' : 'pointer', padding: 0, opacity: sharingLink ? 0.6 : 1 }}
+                    style={{ minWidth: '44px', minHeight: '44px', background: 'none', border: 'none', color: colors.primary, fontSize: '13px', cursor: sharingLink ? 'wait' : 'pointer', padding: 0, opacity: sharingLink ? 0.6 : 1 }}
                   >
                     {sharingLink ? 'Generating...' : 'Share Link'}
                   </button>
                   <span style={{ color: colors.text.muted, fontSize: '13px' }}>·</span>
                   <button
                     onClick={() => { window.callBare('haptic:tap'); setPairUiMode('paste'); }}
-                    style={{ background: 'none', border: 'none', color: colors.primary, fontSize: '13px', cursor: 'pointer', padding: 0 }}
+                    style={{ minWidth: '44px', minHeight: '44px', background: 'none', border: 'none', color: colors.primary, fontSize: '13px', cursor: 'pointer', padding: 0 }}
                   >
                     Paste Link
                   </button>
                 </div>
                 <button
                   onClick={() => setPairUiMode('initial')}
-                  style={{ background: 'none', border: 'none', color: colors.text.secondary, fontSize: '13px', cursor: 'pointer', padding: 0, alignSelf: 'center' }}
+                  style={{ minWidth: '44px', minHeight: '44px', background: 'none', border: 'none', color: colors.text.secondary, fontSize: '13px', cursor: 'pointer', padding: 0, alignSelf: 'center' }}
                 >
                   Cancel
                 </button>
@@ -449,7 +442,6 @@ export default function Profile({ mode }) {
             icon="SignOut"
             open={leaveOpen}
             onToggle={() => setLeaveOpen((o) => !o)}
-            maxHeight="420px"
             colors={colors}
             spacing={spacing}
             radius={radius}
@@ -469,8 +461,8 @@ export default function Profile({ mode }) {
                   placeholder="Parent PIN"
                   aria-label="Parent PIN to keep supervision"
                   style={{
-                    width: '100%', padding: `${spacing.sm}px`, borderRadius: `${radius.md}px`,
-                    border: `1px solid ${colors.border}`, backgroundColor: colors.surface.card,
+                    width: '100%', minHeight: '44px', padding: `${spacing.sm}px`, borderRadius: `${radius.md}px`, fontSize: '16px',
+                    border: `1px solid ${colors.edge}`, backgroundColor: colors.surface.input,
                     color: colors.text.primary, marginBottom: `${spacing.sm}px`,
                   }}
                 />
@@ -502,8 +494,8 @@ export default function Profile({ mode }) {
                   placeholder="Parent PIN"
                   aria-label="Parent PIN to remove supervision"
                   style={{
-                    width: '100%', padding: `${spacing.sm}px`, borderRadius: `${radius.md}px`,
-                    border: `1px solid ${colors.border}`, backgroundColor: colors.surface.card,
+                    width: '100%', minHeight: '44px', padding: `${spacing.sm}px`, borderRadius: `${radius.md}px`, fontSize: '16px',
+                    border: `1px solid ${colors.edge}`, backgroundColor: colors.surface.input,
                     color: colors.text.primary, marginBottom: `${spacing.sm}px`,
                   }}
                 />
@@ -539,7 +531,7 @@ export default function Profile({ mode }) {
           {pairedBanner && (
             <div style={{
               backgroundColor: `${colors.success}22`,
-              color: colors.success,
+              color: colors.text.primary,
               border: `1px solid ${colors.success}44`,
               borderRadius: `${radius.md}px`,
               padding: `10px 14px`,

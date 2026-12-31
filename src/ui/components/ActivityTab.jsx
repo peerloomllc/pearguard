@@ -3,6 +3,8 @@ import { useTheme } from '../theme.js';
 import Icon from '../icons.js';
 import Card from './primitives/Card.jsx';
 import Button from './primitives/Button.jsx';
+import IconButton from './primitives/IconButton.jsx';
+import Input from './primitives/Input.jsx';
 import Badge from './primitives/Badge.jsx';
 import Modal from './primitives/Modal.jsx';
 
@@ -149,8 +151,8 @@ function PendingRequestCard({ req, childPublicKey, onResolved }) {
 
   return (
     <Card style={{ marginBottom: `${spacing.sm}px` }}>
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: `${spacing.sm}px` }}>
-        <div style={{ flex: 1 }}>
+      <div>
+        <div>
           <div style={{ ...typography.body, color: colors.text.primary, fontWeight: '600', marginBottom: '4px' }}>
             {title}
           </div>
@@ -174,9 +176,10 @@ function PendingRequestCard({ req, childPublicKey, onResolved }) {
           </div>
           <div style={{ ...typography.micro, color: colors.text.muted }}>{formatTime(req.timestamp)}</div>
         </div>
-        <div style={{ display: 'flex', gap: `${spacing.sm}px`, flexShrink: 0, paddingTop: '2px' }}>
+        <div style={{ display: 'flex', gap: `${spacing.sm}px`, marginTop: `${spacing.sm}px` }}>
           <Button
             variant="primary"
+            style={{ flex: 1 }}
             disabled={acting}
             onClick={handleApprove}
             aria-label={`Approve request for ${req.packageName}`}
@@ -185,6 +188,7 @@ function PendingRequestCard({ req, childPublicKey, onResolved }) {
           </Button>
           <Button
             variant="danger"
+            style={{ flex: 1 }}
             disabled={acting}
             onClick={isExtraTime ? () => setNoteOpen(true) : handleDeny}
             aria-label={`Deny request for ${req.packageName}`}
@@ -213,7 +217,7 @@ function PendingRequestCard({ req, childPublicKey, onResolved }) {
         <div style={{ ...typography.caption, color: colors.text.secondary, marginBottom: `${spacing.sm}px`, textAlign: 'center' }}>
           Your child sees it with the answer. Leave it empty to just say no.
         </div>
-        <input
+        <Input
           type="text"
           value={note}
           maxLength={140}
@@ -221,11 +225,6 @@ function PendingRequestCard({ req, childPublicKey, onResolved }) {
           placeholder="e.g. Homework first"
           aria-label="Reason for saying no"
           onChange={(e) => setNote(e.target.value)}
-          style={{
-            width: '100%', boxSizing: 'border-box', padding: `${spacing.sm}px`,
-            borderRadius: '8px', border: `1px solid ${colors.border}`, background: colors.surface.input || colors.surface.card,
-            color: colors.text.primary, fontSize: '14px',
-          }}
         />
       </Modal>
     </Card>
@@ -300,16 +299,7 @@ function ActivityRow({ item, onDismiss }) {
         </div>
       </div>
       {isDismissible(item) && (
-        <button
-          onClick={() => onDismiss(item)}
-          aria-label={`Dismiss ${meta.label}`}
-          style={{
-            background: 'none', border: 'none', cursor: 'pointer',
-            padding: `0 ${spacing.xs}px`, flexShrink: 0, lineHeight: 1,
-          }}
-        >
-          <Icon name="X" size={14} color={colors.text.muted} />
-        </button>
+        <IconButton name="X" label={`Dismiss ${meta.label}`} size={16} color={colors.text.muted} onClick={() => onDismiss(item)} />
       )}
     </div>
   );
@@ -421,6 +411,7 @@ export default function ActivityTab({ childPublicKey }) {
                 aria-label="Clear activity log"
                 style={{
                   background: 'none', border: 'none', cursor: 'pointer', padding: 0,
+                  minWidth: '44px', minHeight: '44px',
                   ...typography.caption, color: colors.text.secondary,
                 }}
               >
@@ -445,10 +436,10 @@ export default function ActivityTab({ childPublicKey }) {
               Pending requests are kept.
             </span>
             <div style={{ display: 'flex', gap: `${spacing.xs}px`, flexShrink: 0 }}>
-              <Button variant="secondary" onClick={() => setClearing(false)} style={{ fontSize: '12px', padding: '4px 10px' }}>
+              <Button variant="secondary" onClick={() => setClearing(false)}>
                 Cancel
               </Button>
-              <Button variant="danger" onClick={handleClearAll} style={{ fontSize: '12px', padding: '4px 10px' }}>
+              <Button variant="danger" onClick={handleClearAll}>
                 Clear
               </Button>
             </div>

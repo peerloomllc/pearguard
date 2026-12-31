@@ -93,10 +93,13 @@ test('Lock all asks once, then locks every child with the same message', async (
   expect(await screen.findByText('Unlock all children')).toBeInTheDocument();
 });
 
-test('Unlock all unlocks every child without asking', async () => {
+test('Unlock all asks, then unlocks every child', async () => {
   window.callBare.mockResolvedValue(MOCK_CHILDREN.map((c) => ({ ...c, locked: true })));
   render(<Dashboard />);
   fireEvent.click(await screen.findByText('Unlock all children'));
+  expect(screen.getByText('Unlock all children?')).toBeInTheDocument();
+  expect(setLockCalls()).toHaveLength(0);
+  fireEvent.click(screen.getByRole('button', { name: 'Unlock' }));
   await waitFor(() => expect(setLockCalls()).toHaveLength(2));
   expect(setLockCalls().every(([, a]) => a.locked === false)).toBe(true);
 });

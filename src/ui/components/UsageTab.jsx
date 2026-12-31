@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useTheme } from '../theme.js';
 import Button from './primitives/Button.jsx';
+import IconButton from './primitives/IconButton.jsx';
 import Icon from '../icons.js';
 import { useLocalDate } from '../useLocalDate.js';
 
@@ -40,21 +41,14 @@ function UsageBar({ appName, todaySeconds, weekSeconds, dailyLimitSeconds, index
 
   return (
     <div style={{ marginBottom: `${spacing.lg}px` }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <div style={{ fontSize: '14px', fontWeight: '600', color: colors.text.primary }}>{appName}</div>
         {onHide && (
-          <button
-            onClick={onHide}
-            title="Hide from usage"
-            aria-label={`Hide ${appName} from usage`}
-            style={{ background: 'none', border: 'none', padding: '4px', cursor: 'pointer', color: colors.text.muted, display: 'flex', alignItems: 'center', borderRadius: `${radius.sm}px` }}
-          >
-            <Icon name="EyeSlash" size={18} />
-          </button>
+          <IconButton name="EyeSlash" label={`Hide ${appName} from usage`} size={18} color={colors.text.muted} title="Hide from usage" onClick={onHide} />
         )}
       </div>
       <div>
-        <div style={{ fontSize: '12px', color: colors.text.secondary, marginBottom: '3px', marginTop: '6px' }}>Today: {formatSeconds(todaySeconds)}{dailyLimitSeconds ? ` of ${formatSeconds(dailyLimitSeconds)}` : ''}</div>
+        <div style={{ fontSize: '12px', color: colors.text.secondary, marginBottom: '3px' }}>Today: {formatSeconds(todaySeconds)}{dailyLimitSeconds ? ` of ${formatSeconds(dailyLimitSeconds)}` : ''}</div>
         <div style={{ height: '8px', backgroundColor: colors.surface.elevated, borderRadius: `${radius.sm}px`, overflow: 'hidden' }}>
           <div
             style={{
@@ -156,7 +150,7 @@ export default function UsageTab({ childPublicKey, onShowReports }) {
     <div style={{ padding: `${spacing.base}px` }}>
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: `${spacing.xs}px`, marginBottom: `${spacing.base}px` }}>
         {onShowReports && (
-          <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); onShowReports(); }} style={{ fontSize: '12px', padding: '4px 12px' }}>See Reports</Button>
+          <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); onShowReports(); }}>See Reports</Button>
         )}
         {report && <p style={{ fontSize: '12px', color: colors.text.muted, margin: 0 }}>Last synced: {timeAgo(report.lastSynced || report.timestamp)}</p>}
       </div>
@@ -183,7 +177,7 @@ export default function UsageTab({ childPublicKey, onShowReports }) {
         <div style={{ marginTop: `${spacing.lg}px`, paddingTop: `${spacing.base}px`, borderTop: `1px solid ${colors.border}` }}>
           <button
             onClick={() => { window.callBare('haptic:tap'); setShowHidden((s) => !s); }}
-            style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: colors.text.secondary, fontSize: '13px', display: 'flex', alignItems: 'center', gap: '6px' }}
+            style={{ background: 'none', border: 'none', minHeight: '44px', padding: 0, cursor: 'pointer', color: colors.text.secondary, fontSize: '13px', display: 'flex', alignItems: 'center', gap: '6px' }}
           >
             <Icon name={showHidden ? 'Eye' : 'EyeSlash'} size={16} />
             {hidden.length} hidden {hidden.length === 1 ? 'app' : 'apps'}
@@ -193,12 +187,9 @@ export default function UsageTab({ childPublicKey, onShowReports }) {
               {hidden.map((h) => (
                 <div key={h.packageName} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: `${spacing.xs}px ${spacing.sm}px`, backgroundColor: colors.surface.elevated, borderRadius: `${radius.sm}px` }}>
                   <span style={{ fontSize: '13px', color: colors.text.primary }}>{h.displayName}</span>
-                  <button
-                    onClick={() => handleUnhide(h.packageName)}
-                    style={{ background: 'none', border: `1px solid ${colors.border}`, padding: '4px 10px', cursor: 'pointer', color: colors.text.secondary, fontSize: '12px', borderRadius: `${radius.sm}px` }}
-                  >
+                  <Button variant="secondary" onClick={() => handleUnhide(h.packageName)}>
                     Unhide
-                  </button>
+                  </Button>
                 </div>
               ))}
             </div>

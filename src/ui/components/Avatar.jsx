@@ -78,7 +78,7 @@ export default function Avatar({ avatar, name, size = 48, onClick }) {
       style={{ ...circleStyle, backgroundColor: colors.surface.elevated }}
       onClick={onClick}
     >
-      <span style={{ color: colors.text.secondary, fontSize: Math.round(size * 0.35) + 'px', fontWeight: '700' }}>
+      <span style={{ color: colors.text.secondary, fontSize: Math.max(12, Math.round(size * 0.35)) + 'px', fontWeight: '700' }}>
         {getInitials(name)}
       </span>
     </div>

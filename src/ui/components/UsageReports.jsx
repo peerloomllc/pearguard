@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useTheme } from '../theme.js';
 import Icon from '../icons.js';
+import Chip from './primitives/Chip.jsx';
+import IconButton from './primitives/IconButton.jsx';
 
 // Return YYYY-MM-DD in local time (not UTC) so date queries
 // match the user's calendar day regardless of timezone.
@@ -117,7 +119,7 @@ function HourlyChart({ sessions, colors }) {
           y={chartH + 14}
           textAnchor="middle"
           fill={colors.text.muted}
-          fontSize="9"
+          fontSize="12"
         >
           {h === 0 ? '12a' : h < 12 ? `${h}a` : h === 12 ? '12p' : `${h - 12}p`}
         </text>
@@ -212,23 +214,11 @@ function DailySummary({ childPublicKey, colors, spacing, radius }) {
     }}>
       {/* Day selector */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: `${spacing.md}px`, marginBottom: `${spacing.base}px` }}>
-        <button
-          onClick={() => { window.callBare('haptic:tap'); navigate(-1); }}
-          disabled={!canGoBack}
-          style={{ background: 'none', border: 'none', cursor: canGoBack ? 'pointer' : 'default', padding: `${spacing.xs}px`, opacity: canGoBack ? 1 : 0.3 }}
-        >
-          <Icon name="CaretLeft" size={20} color={colors.text.primary} />
-        </button>
+        <IconButton name="CaretLeft" label="Previous day" color={colors.text.primary} disabled={!canGoBack} onClick={() => { window.callBare('haptic:tap'); navigate(-1); }} style={{ opacity: canGoBack ? 1 : 0.3 }} />
         <span style={{ fontSize: '15px', fontWeight: '600', color: colors.text.primary, minWidth: '140px', textAlign: 'center' }}>
           {formatDate(date)}
         </span>
-        <button
-          onClick={() => { window.callBare('haptic:tap'); navigate(1); }}
-          disabled={!canGoForward}
-          style={{ background: 'none', border: 'none', cursor: canGoForward ? 'pointer' : 'default', padding: `${spacing.xs}px`, opacity: canGoForward ? 1 : 0.3 }}
-        >
-          <Icon name="CaretRight" size={20} color={colors.text.primary} />
-        </button>
+        <IconButton name="CaretRight" label="Next day" color={colors.text.primary} disabled={!canGoForward} onClick={() => { window.callBare('haptic:tap'); navigate(1); }} style={{ opacity: canGoForward ? 1 : 0.3 }} />
       </div>
 
       {loading ? (
@@ -322,23 +312,9 @@ function WeeklyTrends({ childPublicKey, colors, spacing, radius }) {
       {/* Period toggle */}
       <div style={{ display: 'flex', justifyContent: 'center', gap: `${spacing.xs}px`, marginBottom: `${spacing.base}px` }}>
         {[7, 30].map((p) => (
-          <button
-            key={p}
-            onClick={() => { window.callBare('haptic:tap'); setPeriod(p); }}
-            style={{
-              padding: `${spacing.xs}px ${spacing.md}px`,
-              border: 'none',
-              borderRadius: `${radius.md}px`,
-              cursor: 'pointer',
-              fontSize: '13px',
-              fontWeight: period === p ? '600' : '400',
-              backgroundColor: period === p ? colors.primary : colors.surface.elevated,
-              color: period === p ? '#fff' : colors.text.muted,
-              transition: 'background-color 0.2s ease, color 0.2s ease',
-            }}
-          >
+          <Chip key={p} active={period === p} onClick={() => { window.callBare('haptic:tap'); setPeriod(p); }}>
             {p} days
-          </button>
+          </Chip>
         ))}
       </div>
 
@@ -392,7 +368,7 @@ function WeeklyTrends({ childPublicKey, colors, spacing, radius }) {
               y={chartH + 14}
               textAnchor="middle"
               fill={colors.text.muted}
-              fontSize="9"
+              fontSize="12"
             >
               {new Date(s.date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'short' }).slice(0, 2)}
             </text>
@@ -401,11 +377,11 @@ function WeeklyTrends({ childPublicKey, colors, spacing, radius }) {
             .map((idx) => (
             <text
               key={idx}
-              x={idx * (barW + gap) + barW / 2}
+              x={idx === 0 ? 0 : idx === summaries.length - 1 ? chartW : idx * (barW + gap) + barW / 2}
               y={chartH + 14}
-              textAnchor="middle"
+              textAnchor={idx === 0 ? 'start' : idx === summaries.length - 1 ? 'end' : 'middle'}
               fill={colors.text.muted}
-              fontSize="8"
+              fontSize="12"
             >
               {new Date(summaries[idx].date + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
             </text>
@@ -508,23 +484,11 @@ function AppDrillDown({ childPublicKey, colors, spacing, radius }) {
     <div>
       {/* Day selector */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: `${spacing.md}px`, marginBottom: `${spacing.base}px` }}>
-        <button
-          onClick={() => { if (canGoBack) { window.callBare('haptic:tap'); setDate(dateOffset(date, -1)); } }}
-          disabled={!canGoBack}
-          style={{ background: 'none', border: 'none', cursor: canGoBack ? 'pointer' : 'default', padding: `${spacing.xs}px`, opacity: canGoBack ? 1 : 0.3 }}
-        >
-          <Icon name="CaretLeft" size={20} color={colors.text.primary} />
-        </button>
+        <IconButton name="CaretLeft" label="Previous day" color={colors.text.primary} disabled={!canGoBack} onClick={() => { window.callBare('haptic:tap'); setDate(dateOffset(date, -1)); }} style={{ opacity: canGoBack ? 1 : 0.3 }} />
         <span style={{ fontSize: '15px', fontWeight: '600', color: colors.text.primary, minWidth: '140px', textAlign: 'center' }}>
           {formatDate(date)}
         </span>
-        <button
-          onClick={() => { if (canGoForward) { window.callBare('haptic:tap'); setDate(dateOffset(date, 1)); } }}
-          disabled={!canGoForward}
-          style={{ background: 'none', border: 'none', cursor: canGoForward ? 'pointer' : 'default', padding: `${spacing.xs}px`, opacity: canGoForward ? 1 : 0.3 }}
-        >
-          <Icon name="CaretRight" size={20} color={colors.text.primary} />
-        </button>
+        <IconButton name="CaretRight" label="Next day" color={colors.text.primary} disabled={!canGoForward} onClick={() => { window.callBare('haptic:tap'); setDate(dateOffset(date, 1)); }} style={{ opacity: canGoForward ? 1 : 0.3 }} />
       </div>
 
       {loading ? (
@@ -554,7 +518,7 @@ function AppDrillDown({ childPublicKey, colors, spacing, radius }) {
                 onClick={() => { window.callBare('haptic:tap'); handleExpand(app.packageName); }}
                 style={{
                   width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                  padding: `${spacing.sm + 2}px ${spacing.md}px`,
+                  minHeight: '44px', padding: `${spacing.sm}px ${spacing.md}px`,
                   border: 'none', background: 'none', cursor: 'pointer',
                 }}
               >
@@ -574,15 +538,15 @@ function AppDrillDown({ childPublicKey, colors, spacing, radius }) {
                   {/* Stats */}
                   <div style={{ display: 'flex', gap: `${spacing.md}px`, padding: `${spacing.sm}px 0`, flexWrap: 'wrap' }}>
                     <div>
-                      <div style={{ fontSize: '11px', color: colors.text.muted }}>Sessions</div>
+                      <div style={{ fontSize: '12px', color: colors.text.muted }}>Sessions</div>
                       <div style={{ fontSize: '14px', fontWeight: '600', color: colors.text.primary }}>{appSessions.length}</div>
                     </div>
                     <div>
-                      <div style={{ fontSize: '11px', color: colors.text.muted }}>Longest</div>
+                      <div style={{ fontSize: '12px', color: colors.text.muted }}>Longest</div>
                       <div style={{ fontSize: '14px', fontWeight: '600', color: colors.text.primary }}>{formatSeconds(longestSession)}</div>
                     </div>
                     <div>
-                      <div style={{ fontSize: '11px', color: colors.text.muted }}>Average</div>
+                      <div style={{ fontSize: '12px', color: colors.text.muted }}>Average</div>
                       <div style={{ fontSize: '14px', fontWeight: '600', color: colors.text.primary }}>{formatSeconds(avgSession)}</div>
                     </div>
                   </div>
@@ -590,14 +554,14 @@ function AppDrillDown({ childPublicKey, colors, spacing, radius }) {
                   {/* Sparkline */}
                   {sparkData[app.packageName] && (
                     <div style={{ padding: `${spacing.xs}px 0` }}>
-                      <div style={{ fontSize: '11px', color: colors.text.muted, marginBottom: '4px' }}>Last 7 days</div>
+                      <div style={{ fontSize: '12px', color: colors.text.muted, marginBottom: '4px' }}>Last 7 days</div>
                       <Sparkline data={sparkData[app.packageName]} colors={colors} />
                     </div>
                   )}
 
                   {/* Session list */}
                   <div style={{ marginTop: `${spacing.sm}px` }}>
-                    <div style={{ fontSize: '11px', color: colors.text.muted, marginBottom: '4px' }}>Sessions</div>
+                    <div style={{ fontSize: '12px', color: colors.text.muted, marginBottom: '4px' }}>Sessions</div>
                     {appSessions.map((s, i) => {
                       const start = new Date(s.startedAt);
                       const end = s.endedAt ? new Date(s.endedAt) : null;
@@ -685,7 +649,7 @@ function DonutChart({ categories, colors, totalSeconds }) {
       <text x={cx} y={cy - 6} textAnchor="middle" fill={colors.text.primary} fontSize="16" fontWeight="700">
         {formatSeconds(totalSeconds)}
       </text>
-      <text x={cx} y={cy + 10} textAnchor="middle" fill={colors.text.muted} fontSize="9">
+      <text x={cx} y={cy + 10} textAnchor="middle" fill={colors.text.muted} fontSize="12">
         Total
       </text>
     </svg>
@@ -733,23 +697,9 @@ function CategoryBreakdown({ childPublicKey, colors, spacing, radius }) {
       {/* Period toggle */}
       <div style={{ display: 'flex', justifyContent: 'center', gap: `${spacing.xs}px`, marginBottom: `${spacing.base}px` }}>
         {[{ value: 1, label: 'Today' }, { value: 7, label: '7 days' }, { value: 30, label: '30 days' }].map((p) => (
-          <button
-            key={p.value}
-            onClick={() => { window.callBare('haptic:tap'); setPeriod(p.value); }}
-            style={{
-              padding: `${spacing.xs}px ${spacing.md}px`,
-              border: 'none',
-              borderRadius: `${radius.md}px`,
-              cursor: 'pointer',
-              fontSize: '13px',
-              fontWeight: period === p.value ? '600' : '400',
-              backgroundColor: period === p.value ? colors.primary : colors.surface.elevated,
-              color: period === p.value ? '#fff' : colors.text.muted,
-              transition: 'background-color 0.2s ease, color 0.2s ease',
-            }}
-          >
+          <Chip key={p.value} active={period === p.value} onClick={() => { window.callBare('haptic:tap'); setPeriod(p.value); }}>
             {p.label}
-          </button>
+          </Chip>
         ))}
       </div>
 
@@ -776,7 +726,7 @@ function CategoryBreakdown({ childPublicKey, colors, spacing, radius }) {
                     onClick={() => { window.callBare('haptic:tap'); setExpanded(isExpanded ? null : cat.category); }}
                     style={{
                       width: '100%', display: 'flex', alignItems: 'center',
-                      padding: `${spacing.sm + 2}px ${spacing.md}px`,
+                      minHeight: '44px', padding: `${spacing.sm}px ${spacing.md}px`,
                       border: 'none', background: 'none', cursor: 'pointer', gap: `${spacing.sm}px`,
                     }}
                   >
@@ -820,14 +770,12 @@ export default function UsageReports({ childPublicKey, onBack }) {
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', backgroundColor: colors.surface.base }}>
       {/* Header */}
       <div style={{
-        display: 'flex', alignItems: 'center', gap: `${spacing.md}px`,
-        padding: `${spacing.md}px ${spacing.base}px`,
+        display: 'flex', alignItems: 'center', gap: `${spacing.xs}px`,
+        padding: `${spacing.xs}px`,
         borderBottom: `1px solid ${colors.border}`,
         backgroundColor: colors.surface.card,
       }}>
-        <button onClick={() => { window.callBare('haptic:tap'); onBack(); }} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: `${spacing.xs}px` }}>
-          <Icon name="CaretLeft" size={20} color={colors.primary} />
-        </button>
+        <IconButton name="CaretLeft" label="Back" color={colors.primary} onClick={() => { window.callBare('haptic:tap'); onBack(); }} />
         <span style={{ ...typography.subheading, color: colors.text.primary, fontWeight: '600' }}>Usage Reports</span>
       </div>
 
@@ -841,24 +789,9 @@ export default function UsageReports({ childPublicKey, onBack }) {
         {VIEWS.map((v) => {
           const active = v.key === view;
           return (
-            <button
-              key={v.key}
-              onClick={() => { window.callBare('haptic:tap'); setView(v.key); }}
-              style={{
-                flex: 1,
-                padding: `${spacing.xs + 2}px ${spacing.sm}px`,
-                border: 'none',
-                borderRadius: `${radius.md}px`,
-                cursor: 'pointer',
-                fontSize: '13px',
-                fontWeight: active ? '600' : '400',
-                backgroundColor: active ? colors.primary : 'transparent',
-                color: active ? '#fff' : colors.text.muted,
-                transition: 'background-color 0.2s ease, color 0.2s ease',
-              }}
-            >
+            <Chip key={v.key} active={active} onClick={() => { window.callBare('haptic:tap'); setView(v.key); }} style={{ flex: 1, padding: `0 ${spacing.xs}px`, fontSize: '13px' }}>
               {v.label}
-            </button>
+            </Chip>
           );
         })}
       </div>

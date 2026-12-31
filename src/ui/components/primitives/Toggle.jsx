@@ -15,31 +15,41 @@ export default function Toggle({ checked, onChange, style, ariaLabel }) {
       aria-label={ariaLabel}
       onClick={() => { window.callBare('haptic:tap'); onChange(!checked); }}
       style={{
-        position: 'relative',
-        width: `${trackW}px`,
-        height: `${trackH}px`,
-        borderRadius: `${trackH / 2}px`,
-        border: 'none',
-        cursor: 'pointer',
-        backgroundColor: checked ? colors.primary : colors.border,
-        transition: 'background-color 0.2s, border-color 0.2s',
+        display: 'flex',
+        alignItems: 'center',
+        flexShrink: 0,
+        height: '44px',
         padding: 0,
+        border: 'none',
+        background: 'none',
+        cursor: 'pointer',
         ...style,
       }}
     >
-      <div
+      <span
         style={{
-          position: 'absolute',
-          top: '2px',
-          left: `${offset}px`,
-          width: `${thumbSize}px`,
-          height: `${thumbSize}px`,
-          borderRadius: '50%',
-          backgroundColor: '#FFFFFF',
-          boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
-          transition: 'left 0.2s',
+          position: 'relative',
+          width: `${trackW}px`,
+          height: `${trackH}px`,
+          borderRadius: `${trackH / 2}px`,
+          backgroundColor: checked ? colors.primary : colors.edge,
+          transition: 'background-color 0.2s',
         }}
-      />
+      >
+        <span
+          style={{
+            position: 'absolute',
+            top: '2px',
+            left: `${offset}px`,
+            width: `${thumbSize}px`,
+            height: `${thumbSize}px`,
+            borderRadius: '50%',
+            backgroundColor: '#FFFFFF',
+            boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
+            transition: 'left 0.2s',
+          }}
+        />
+      </span>
     </button>
   );
 }

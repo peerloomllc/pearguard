@@ -1,9 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import Button from './primitives/Button.jsx';
+import IconButton from './primitives/IconButton.jsx';
 import Icon from '../icons.js';
 import { useTheme } from '../theme.js';
-
-const AMBER = '#F5A623';
 
 // Generic, manufacturer-agnostic guidance. We deliberately do not deep-link into
 // per-OEM autostart screens (those intents are undocumented and break across OS
@@ -27,7 +26,7 @@ function BatteryHelpModal({ onAllow, onClose }) {
         maxHeight: '80vh', overflowY: 'auto', WebkitOverflowScrolling: 'touch',
       }}>
         <div style={{ textAlign: 'center' }}>
-          <Icon name="Warning" size={32} color={AMBER} />
+          <Icon name="Warning" size={32} color={colors.secondary} />
           <h2 style={{ ...typography.heading, color: colors.text.primary, marginTop: `${spacing.md}px`, marginBottom: `${spacing.sm}px` }}>
             Keep PearGuard running
           </h2>
@@ -105,12 +104,12 @@ export default function BatteryBanner() {
   return (
     <>
       <div style={{
-        backgroundColor: `${AMBER}1A`,
-        borderBottom: `1px solid ${AMBER}55`,
+        backgroundColor: `${colors.secondary}1A`,
+        borderBottom: `1px solid ${colors.secondary}55`,
         padding: `${spacing.md}px ${spacing.base}px`,
         display: 'flex', alignItems: 'center', gap: `${spacing.sm}px`,
       }}>
-        <Icon name="Warning" size={20} color={AMBER} />
+        <Icon name="Warning" size={20} color={colors.secondary} />
         <div style={{ flex: 1, minWidth: 0 }}>
           <p style={{ ...typography.body, color: colors.text.primary, margin: 0, fontWeight: '600' }}>
             Battery saver may stop monitoring
@@ -119,23 +118,8 @@ export default function BatteryBanner() {
             Allow PearGuard to run in the background so it keeps reporting.
           </p>
         </div>
-        <button
-          onClick={() => setShowHelp(true)}
-          style={{
-            background: AMBER, border: 'none', borderRadius: `${radius.sm}px`,
-            color: '#1A1206', fontWeight: '600', fontSize: '13px',
-            padding: `${spacing.xs}px ${spacing.md}px`, cursor: 'pointer', whiteSpace: 'nowrap',
-          }}
-        >
-          Fix
-        </button>
-        <button
-          onClick={() => setDismissed(true)}
-          aria-label="Dismiss"
-          style={{ background: 'none', border: 'none', cursor: 'pointer', color: colors.text.muted, padding: `${spacing.xs}px`, lineHeight: 1 }}
-        >
-          <Icon name="X" size={16} color={colors.text.muted} />
-        </button>
+        <Button onClick={() => setShowHelp(true)}>Fix</Button>
+        <IconButton name="X" label="Dismiss" size={16} color={colors.text.secondary} onClick={() => setDismissed(true)} />
       </div>
       {showHelp && (
         <BatteryHelpModal

@@ -9,6 +9,8 @@ export default function Button({ children, variant = 'primary', icon, disabled, 
     alignItems: 'center',
     justifyContent: 'center',
     gap: `${spacing.sm}px`,
+    minWidth: '44px',
+    minHeight: '44px',
     padding: `${spacing.sm}px ${spacing.md}px`,
     border: 'none',
     borderRadius: `${radius.md}px`,
@@ -20,13 +22,12 @@ export default function Button({ children, variant = 'primary', icon, disabled, 
   };
 
   const variants = {
-    primary: { backgroundColor: colors.primary, color: '#FFFFFF' },
+    primary: { backgroundColor: colors.primary, color: colors.text.onColor },
     secondary: { backgroundColor: 'transparent', border: `1px solid ${colors.primary}`, color: colors.primary },
-    accent: { backgroundColor: colors.primary, color: '#000000' },
-    danger: { backgroundColor: colors.error, color: '#FFFFFF' },
+    danger: { backgroundColor: colors.error, color: colors.text.onColor },
   };
 
-  const iconColor = variant === 'secondary' ? colors.primary : variant === 'accent' ? '#000000' : '#FFFFFF';
+  const iconColor = variant === 'secondary' ? colors.primary : colors.text.onColor;
 
   return (
     <button style={{ ...base, ...variants[variant], ...style }} disabled={disabled} {...props}>

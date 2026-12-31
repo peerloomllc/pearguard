@@ -52,7 +52,7 @@ function CopyField({ value, hint }) {
           background: colors.surface.elevated,
           border: `1px solid ${colors.border}`,
           borderRadius: `${radius.md}px`,
-          padding: `${spacing.sm + 2}px ${spacing.md}px`,
+          padding: `0 ${spacing.md}px`,
           minHeight: `${DONATE_OPTION_MIN_H}px`,
           boxSizing: 'border-box',
         }}
@@ -75,6 +75,9 @@ function CopyField({ value, hint }) {
           onClick={copy}
           style={{
             flexShrink: 0,
+            minWidth: '44px',
+            minHeight: '44px',
+            justifyContent: 'center',
             background: 'transparent',
             border: 'none',
             cursor: 'pointer',
@@ -150,81 +153,79 @@ export default function AboutTab() {
         <div style={{ fontSize: '12px', color: colors.text.muted }}>Private. Peer-to-Peer. No Servers.</div>
       </div>
 
-      <Collapsible title="How it works" icon="Info" open={howOpen} onToggle={() => setHowOpen(v => !v)} maxHeight="240px" {...collapsibleProps}>
+      <Collapsible title="How it works" icon="Info" open={howOpen} onToggle={() => setHowOpen(v => !v)} {...collapsibleProps}>
         <p style={bodyStyle}>
           PearGuard connects parent and child devices directly using peer-to-peer
           technology. Your data never touches a server - policies, usage reports, and
           requests stay between your devices. No accounts. No subscriptions. No data
           collection.
         </p>
-        <Button variant="accent" onClick={() => openURL('https://pears.com/')} style={fullWidth}>
-          Learn about P2P <Icon name="ArrowSquareOut" size={14} color="#000000" />
+        <Button onClick={() => openURL('https://pears.com/')} style={fullWidth}>
+          Learn about P2P <Icon name="ArrowSquareOut" size={14} color={colors.text.onColor} />
         </Button>
       </Collapsible>
 
-      <Collapsible title="Tutorial" icon="BookOpen" open={tutorialOpen} onToggle={() => setTutorialOpen(v => !v)} maxHeight="200px" {...collapsibleProps}>
+      <Collapsible title="Tutorial" icon="BookOpen" open={tutorialOpen} onToggle={() => setTutorialOpen(v => !v)} {...collapsibleProps}>
         <p style={bodyStyle}>
           Replay the in-app walkthrough that introduces the Dashboard, Apps, Rules, and Activity tabs.
         </p>
-        <Button variant="accent" onClick={() => { window.callBare('haptic:tap'); window.__pearReplayTour?.(); }} style={fullWidth}>
-          <Icon name="BookOpen" size={16} color="#000000" /> Replay Tutorial
+        <Button onClick={() => { window.callBare('haptic:tap'); window.__pearReplayTour?.(); }} style={fullWidth}>
+          <Icon name="BookOpen" size={16} color={colors.text.onColor} /> Replay Tutorial
         </Button>
       </Collapsible>
 
-      <Collapsible title="Support development" icon="Lightning" open={valueOpen} onToggle={() => setValueOpen(v => !v)} maxHeight="200px" {...collapsibleProps}>
+      <Collapsible title="Support development" icon="Lightning" open={valueOpen} onToggle={() => setValueOpen(v => !v)} {...collapsibleProps}>
         <p style={bodyStyle}>
           PearGuard is free and open source. If you receive value from it, please
           consider returning value.
         </p>
         <div style={{ display: 'flex', gap: `${spacing.sm}px` }}>
-          <Button variant="accent" onClick={handleDonateBTC} style={flexOne}>
-            <Icon name="Lightning" size={14} color="#000000" /> BTC <Icon name="Lightning" size={14} color="#000000" />
+          <Button onClick={handleDonateBTC} style={flexOne}>
+            <Icon name="Lightning" size={14} color={colors.text.onColor} /> BTC <Icon name="Lightning" size={14} color={colors.text.onColor} />
           </Button>
-          <Button variant="accent" onClick={() => openURL('https://buymeacoffee.com/peerloomllc')} style={flexOne}>
-            <Icon name="CurrencyDollar" size={14} color="#000000" /> USD <Icon name="CurrencyDollar" size={14} color="#000000" />
+          <Button onClick={() => openURL('https://buymeacoffee.com/peerloomllc')} style={flexOne}>
+            <Icon name="CurrencyDollar" size={14} color={colors.text.onColor} /> USD <Icon name="CurrencyDollar" size={14} color={colors.text.onColor} />
           </Button>
         </div>
       </Collapsible>
 
-      <Collapsible title="Learn about Bitcoin" icon="BookOpen" open={bitcoinOpen} onToggle={() => setBitcoinOpen(v => !v)} maxHeight="220px" {...collapsibleProps}>
+      <Collapsible title="Learn about Bitcoin" icon="BookOpen" open={bitcoinOpen} onToggle={() => setBitcoinOpen(v => !v)} {...collapsibleProps}>
         <p style={bodyStyle}>
           New to Bitcoin? The Satoshi Nakamoto Institute has a free, concise crash
           course explaining how Bitcoin works and why it matters.
         </p>
-        <Button variant="accent" onClick={() => openURL('https://nakamotoinstitute.org/crash-course/')} style={fullWidth}>
-          <Icon name="BookOpen" size={16} color="#000000" /> Bitcoin Crash Course <Icon name="ArrowSquareOut" size={14} color="#000000" />
+        <Button onClick={() => openURL('https://nakamotoinstitute.org/crash-course/')} style={fullWidth}>
+          <Icon name="BookOpen" size={16} color={colors.text.onColor} /> Bitcoin Crash Course <Icon name="ArrowSquareOut" size={14} color={colors.text.onColor} />
         </Button>
       </Collapsible>
 
-      <Collapsible title="Share the app" icon="ShareNetwork" open={shareOpen} onToggle={() => setShareOpen(v => !v)} maxHeight="200px" {...collapsibleProps}>
+      <Collapsible title="Share the app" icon="ShareNetwork" open={shareOpen} onToggle={() => setShareOpen(v => !v)} {...collapsibleProps}>
         <p style={bodyStyle}>
           Know someone who could use private, serverless parental controls? Share
           PearGuard with them.
         </p>
-        <Button variant="accent" onClick={shareApp} style={fullWidth}>
-          <Icon name="ShareNetwork" size={16} color="#000000" /> Share PearGuard
+        <Button onClick={shareApp} style={fullWidth}>
+          <Icon name="ShareNetwork" size={16} color={colors.text.onColor} /> Share PearGuard
         </Button>
       </Collapsible>
 
-      <Collapsible title="Contact" icon="EnvelopeSimple" open={contactOpen} onToggle={() => setContactOpen(v => !v)} maxHeight="120px" {...collapsibleProps}>
+      <Collapsible title="Contact" icon="EnvelopeSimple" open={contactOpen} onToggle={() => setContactOpen(v => !v)} {...collapsibleProps}>
         <div style={{ display: 'flex', gap: `${spacing.sm}px`, justifyContent: 'center' }}>
           <Button
-            variant="accent"
             onClick={() => openURL('mailto:peerloomllc@proton.me?subject=%5BPearGuard%5D%20Feedback')}
           >
-            <Icon name="EnvelopeSimple" size={14} color="#000000" /> Send Email <Icon name="ArrowSquareOut" size={13} color="#000000" />
+            <Icon name="EnvelopeSimple" size={14} color={colors.text.onColor} /> Send Email <Icon name="ArrowSquareOut" size={13} color={colors.text.onColor} />
           </Button>
           <Button
-            variant="accent"
             onClick={() => openURL('https://github.com/peerloomllc/pearguard/issues')}
           >
-            <Icon name="Bug" size={14} color="#000000" /> Report Issue <Icon name="ArrowSquareOut" size={13} color="#000000" />
+            <Icon name="Bug" size={14} color={colors.text.onColor} /> Report Issue <Icon name="ArrowSquareOut" size={13} color={colors.text.onColor} />
           </Button>
         </div>
       </Collapsible>
 
-      <div style={{ textAlign: 'center', fontSize: '11px', color: colors.text.muted, paddingTop: `${spacing.md}px`, paddingBottom: `${spacing.sm}px` }}>
-        v{window.__pearVersion || ''} · <button onClick={() => { window.callBare('haptic:tap'); setNotesOpen(true); }} style={{ background: 'none', border: 'none', padding: '8px 4px', color: colors.primary, font: 'inherit', cursor: 'pointer' }}>What's new</button>
+      <div style={{ textAlign: 'center', fontSize: '12px', color: colors.text.muted, paddingTop: `${spacing.md}px`, paddingBottom: `${spacing.sm}px` }}>
+        v{window.__pearVersion || ''} · <button onClick={() => { window.callBare('haptic:tap'); setNotesOpen(true); }} style={{ background: 'none', border: 'none', minHeight: '44px', padding: '8px 4px', color: colors.primary, font: 'inherit', cursor: 'pointer' }}>What's new</button>
       </div>
 
       {notesOpen && <WhatsNew onClose={() => setNotesOpen(false)} />}
@@ -246,8 +247,8 @@ export default function AboutTab() {
 
               {lnDetected && (
                 <>
-                  <Button variant="accent" onClick={() => { openURL('lightning:' + LIGHTNING_ADDRESS); close(); }} style={optionBox}>
-                    <Icon name="Lightning" size={16} color="#000000" /> Open in your Lightning wallet <Icon name="Lightning" size={16} color="#000000" />
+                  <Button onClick={() => { openURL('lightning:' + LIGHTNING_ADDRESS); close(); }} style={optionBox}>
+                    <Icon name="Lightning" size={16} color={colors.text.onColor} /> Open in your Lightning wallet <Icon name="Lightning" size={16} color={colors.text.onColor} />
                   </Button>
                   <p style={{ lineHeight: '1.7', textAlign: 'center', margin: `${spacing.base}px 0 0` }}>or use another method:</p>
                 </>
@@ -257,8 +258,8 @@ export default function AboutTab() {
               <CopyField value={LIGHTNING_ADDRESS} hint="Paste into any Lightning, ecash or web wallet." />
 
               <div style={{ marginTop: `${spacing.base}px` }}>
-                <Button variant="accent" onClick={() => { openURL(STRIKE_TIP_URL); close(); }} style={optionBox}>
-                  <Icon name="Lightning" size={16} color="#000000" /> Show a QR / pay in a browser <Icon name="Lightning" size={16} color="#000000" />
+                <Button onClick={() => { openURL(STRIKE_TIP_URL); close(); }} style={optionBox}>
+                  <Icon name="Lightning" size={16} color={colors.text.onColor} /> Show a QR / pay in a browser <Icon name="Lightning" size={16} color={colors.text.onColor} />
                 </Button>
                 <p style={{ ...typography.caption, color: colors.text.muted, margin: `${spacing.xs}px 0 0`, textAlign: 'center', lineHeight: '1.5' }}>
                   Scan from another device or on desktop.

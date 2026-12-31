@@ -32,6 +32,7 @@ import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.view.DisplayCutout;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
@@ -1645,6 +1646,7 @@ public class AppBlockerModule extends AccessibilityService {
             try {
                 windowManager.addView(scrolling(pendingOverlay), fullScreen(params));
                 overlayView = pendingOverlay;
+                receiveKeys(true);
                 ((AudioManager) getSystemService(AUDIO_SERVICE)).requestAudioFocus(soundStop);
             } catch (Exception e) {
                 overlayView = null;
@@ -1658,6 +1660,31 @@ public class AppBlockerModule extends AccessibilityService {
     // video on in the background once the overlay is gone.
     private final AudioFocusRequest soundStop =
             new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).build();
+
+    /** Keys of a connected keyboard come here only while the block screen shows. */
+    private void receiveKeys(boolean on) {
+        droppedKeys.clear();
+        AccessibilityServiceInfo info = getServiceInfo();
+        if (info == null) return;
+        int flag = AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS;
+        info.flags = on ? info.flags | flag : info.flags & ~flag;
+        setServiceInfo(info);
+    }
+
+    private final Set<Integer> droppedKeys = new HashSet<>(); // pressed and not yet released
+
+    /**
+     * The block screen takes the keys and drops them, press and release. Volume, power, Back,
+     * Home and calls still work. A key pressed before the block screen came up is released
+     * normally, so that none stays pressed.
+     */
+    @Override
+    protected boolean onKeyEvent(KeyEvent event) {
+        if (event.getAction() == KeyEvent.ACTION_UP) return droppedKeys.remove(event.getKeyCode());
+        if (overlayView == null || event.isSystem()) return false;
+        droppedKeys.add(event.getKeyCode());
+        return true;
+    }
 
     /**
      * Dismiss the overlay and send the child to the launcher. Navigating home is
@@ -1689,6 +1716,7 @@ public class AppBlockerModule extends AccessibilityService {
                 windowManager.removeView(overlayView.getRootView());
             } catch (Exception ignored) {}
             overlayView = null;
+            receiveKeys(false);
             ((AudioManager) getSystemService(AUDIO_SERVICE)).abandonAudioFocusRequest(soundStop);
             currentOverlayPackage = null;
             currentOverlayBlockCategory = null;

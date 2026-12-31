@@ -993,8 +993,10 @@ function makeFakeOverlay() {
   return {
     shows: [],
     hides: 0,
+    keyboard: 0,
     show(p) { this.shows.push(p) },
     hide() { this.hides++ },
+    takeKeyboard() { this.keyboard++ },
   }
 }
 
@@ -1262,12 +1264,16 @@ test('Controller ignores foreground events from own electron windows', async () 
   controller.start()
   await new Promise(r => setTimeout(r, 20))
   assert.strictEqual(overlay.shows.length, 1, 'expected initial overlay show')
+  assert.ok(overlay.keyboard > 0, 'the program is still in front: the overlay takes the keyboard')
 
   // Now simulate the kid clicking a button — focus shifts to our overlay.
   pid = 999
   path = 'C:\\Program Files\\Electron\\electron.exe'
+  await new Promise(r => setTimeout(r, 15))
+  const taken = overlay.keyboard
   await new Promise(r => setTimeout(r, 30))
   controller.stop()
+  assert.strictEqual(overlay.keyboard, taken, 'the overlay has the keyboard: nothing to do')
 
   // The own-window foreground event should be ignored: no extra show, no hide.
   assert.strictEqual(overlay.shows.length, 1, 'overlay should not be re-shown for own window')
@@ -4477,9 +4483,9 @@ function fakeOverlayElectron(displays) {
   screen.getAllDisplays = () => displays
   screen.getPrimaryDisplay = () => displays[0]
   const ipcMain = new OverlayEmitter()
-  const registered = new Set()
+  const registered = new Map()
   const globalShortcut = {
-    register: (a) => registered.add(a),
+    register: (a, pressed) => !registered.has(a) && !!registered.set(a, pressed),
     unregister: (a) => registered.delete(a),
   }
   return { electron: { BrowserWindow: FakeWin, screen, ipcMain, globalShortcut }, created, registered }
@@ -4496,6 +4502,38 @@ test('overlay stays away once PearGuard is ending', () => {
   assert.ok(f.created.every((w) => w.destroyed))
   o.show({ packageName: 'b' })
   assert.strictEqual(f.created.length, 1)
+})
+
+test('overlay takes the keyboard on Windows with the first key or click', () => {
+  const real = process.platform
+  Object.defineProperty(process, 'platform', { value: 'win32' })
+  try {
+    const f = fakeOverlayElectron([PRIMARY, SECOND])
+    const o = new OverlayManager({ rendererDir: '/r', electron: f.electron })
+    const fixed = BLOCKED_GLOBAL_SHORTCUTS.length
+    o.show({ packageName: 'a' })
+    for (const key of ['A', 'Shift+W', 'Ctrl+C', 'Alt+F', '5', 'num5', 'Space', 'Enter']) assert.ok(f.registered.has(key), key)
+
+    f.created[0].focused = false
+    f.registered.get('A')()
+    assert.ok(f.created[0].focused)
+    assert.strictEqual(f.registered.size, fixed, 'the PIN can be typed')
+
+    o.takeKeyboard()
+    const all = f.registered.size
+    o.takeKeyboard()
+    assert.ok(all > fixed && f.registered.size === all)
+    f.created[1].webContents.emit('before-mouse-event', {}, { type: 'mouseMove' })
+    assert.strictEqual(f.registered.size, all)
+    f.created[1].webContents.emit('before-mouse-event', {}, { type: 'mouseDown' })
+    assert.strictEqual(f.registered.size, fixed)
+
+    o.takeKeyboard()
+    o.hide()
+    assert.strictEqual(f.registered.size, 0)
+  } finally {
+    Object.defineProperty(process, 'platform', { value: real })
+  }
 })
 
 test('overlay opens one window per display, each on its own bounds', () => {

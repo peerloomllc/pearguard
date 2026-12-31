@@ -34,7 +34,7 @@ class EnforcementController extends EventEmitter {
     overridesStore = new OverridesStore(),
     pinLockoutStore = new PinLockoutStore(),
     usageTracker = new UsageTracker(),
-    overlay = null,        // { show({packageName, appName, reason, category}), hide() }
+    overlay = null,        // { show({packageName, appName, reason, category}), hide(), takeKeyboard() }
     sodium = null,         // sodium-native, optional — required only for PIN verification
     isOwnWindow = null,    // (info) => bool — used to ignore our own electron windows
     warningChecker = new WarningChecker(),
@@ -91,7 +91,7 @@ class EnforcementController extends EventEmitter {
     this.monitor.on('foreground-changed', (info) => this._onForegroundChanged(info))
     // Every poll, not just changes: keeps the usage tracker's observation clock
     // fresh so it can tell "still in the foreground" from "we stopped looking".
-    this.monitor.on('tick', () => this._onMonitorTick())
+    this.monitor.on('tick', (info) => this._onMonitorTick(info))
     // The foreground vanished (workstation locked / screen off) — stop accruing.
     this.monitor.on('foreground-lost', () => this.usage.noteObserved({ packageName: null }))
     this.monitor.on('error', (err) => this._logger.warn('[enforcement] active-win error:', err.message))
@@ -337,12 +337,16 @@ class EnforcementController extends EventEmitter {
   // clock, and lets it reopen a session that the stale guard or a screen-lock
   // closed while the same app stayed focused (foreground-changed only fires on
   // a *change*, so nothing else would ever restart accrual).
-  _onMonitorTick() {
+  _onMonitorTick(info) {
     const fg = this._lastForeground
     this.usage.noteObserved({
       packageName: fg ? fg.packageName : null,
       appName: fg ? fg.appName : null,
     })
+    // The program is in front again although it is covered.
+    if (this._overlayVisible && fg && info.pid === fg.pid && info.exePath === fg.exePath) {
+      this._overlay.takeKeyboard()
+    }
   }
 
   // Re-run the evaluator against whatever exe is currently in the foreground,

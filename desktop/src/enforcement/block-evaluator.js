@@ -116,6 +116,7 @@ const SCHEDULE_OVERRIDE_KEY = '*schedule'
 // Returns null (allow) or { reason: string, category: string }.
 // A schedule-rule block also carries deviceWide: true, so the overlay asks for a
 // bedtime extension instead of time for one app.
+// A program the parent blocked carries close: true. Every other reason only covers it.
 //   category ∈ 'lock' | 'override-bypass' | 'screen_time' | 'schedule' | 'status' | 'daily_limit' | 'category_limit'
 function evaluate({
   policy,
@@ -186,7 +187,7 @@ function evaluate({
   if (!appPolicy) return null  // unknown app — allow (Android default)
 
   if (appPolicy.status === 'blocked') {
-    return { reason: 'Not approved by your parent.', category: 'status' }
+    return { reason: 'Not approved by your parent.', category: 'status', close: true }
   }
   if (appPolicy.status === 'pending') {
     return { reason: 'Needs parent approval.', category: 'status' }

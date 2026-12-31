@@ -77,11 +77,14 @@ class OverlayManager extends EventEmitter {
     e.ipcMain.on('overlay:request-time', forward('request-time'))
     e.ipcMain.on('overlay:verify-pin', forward('verify-pin'))
     e.ipcMain.on('overlay:apply-pin-override', forward('apply-pin-override'))
+    e.ipcMain.on('overlay:close', () => this.closeCard())
 
     this._onDisplaysChanged = () => this._syncDisplays()
   }
 
   // payload: { packageName, appName, reason, category }
+  //   closing: PearGuard is closing the program, so there is nothing to ask for
+  //   closable: opened by the user and not over a program, see showCard()
   show(payload) {
     if (this._ended) return
     this._currentPayload = payload
@@ -244,6 +247,16 @@ class OverlayManager extends EventEmitter {
       if (!win.isDestroyed()) win.destroy()
     }
     this._teardown()
+  }
+
+  // Open the card from a notification. Never in place of a cover.
+  showCard(payload) {
+    if (this._currentPayload === null) this.show({ ...payload, closable: true })
+  }
+
+  // Close the card the user opened from a notification. A cover stays.
+  closeCard() {
+    if (this._currentPayload && this._currentPayload.closable) this.hide()
   }
 
   // PearGuard is ending: take the cover away and never open one again. A check that was

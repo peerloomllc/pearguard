@@ -70,6 +70,7 @@ const { EnforcementController } = require('../enforcement')
 const { OverridesStore } = require('../enforcement/overrides-store')
 const { PinLockoutStore, formatLockRemaining } = require('../enforcement/pin-lockout')
 const { UsageTracker } = require('../enforcement/usage-tracker')
+const { RunningProgram } = require('../enforcement/running-program')
 const { enumerateInstalledApps, slugify } = require('../enforcement/apps-enumerator')
 const { computePrune } = require('../enforcement/app-prune')
 const { readFileDescription } = require('../enforcement/exe-metadata')
@@ -141,6 +142,7 @@ let enforcement = null  // lazily constructed in app.whenReady so tests can stub
 let usageFlushTimer = null
 let heartbeatTimer = null
 let tamperDetector = null
+let closedNotification = null  // kept, so a click still arrives
 let gnomeExtensionWatchdog = null
 
 // Install the BareKit shim BEFORE requiring bare.js so its module-top
@@ -784,6 +786,7 @@ app.whenReady().then(() => {
       overlay,
       sodium,
       isOwnWindow,
+      runningProgram: new RunningProgram(),
       // Seed the exe-map with platform-appropriate defaults. On Linux that means
       // firefox/steam/discord-style basenames instead of the Windows .exe set,
       // so a foreground tick against /usr/bin/firefox resolves through the
@@ -864,7 +867,7 @@ app.whenReady().then(() => {
     // "first time we ever see this exe in the foreground" as "newly installed"
     // and relay it to the parent with enough metadata to show a meaningful
     // Activity notification.
-    enforcement.monitor.on('app-first-seen', async ({ exePath, exeBasename, title }) => {
+    enforcement.monitor.on('app-first-seen', async ({ exePath, rulePath, exeBasename, title }) => {
       // Never relay a sighting of PearGuard's own running app, update installer
       // or updater binary (version-stamped, so markSeen can't pre-cover them).
       if (exeBasename && SELF_EXE_RE.test(exeBasename)) {
@@ -883,7 +886,7 @@ app.whenReady().then(() => {
         // duplicate, and decisions made against one identity never applied to
         // the other.
         const identityPrefix = process.platform === 'linux' ? 'linux.' : 'win.'
-        const packageName = enforcement.exeMap.resolve(exePath) || (identityPrefix + slugify(fileDescription || exeBasename))
+        const packageName = enforcement.exeMap.resolve(rulePath) || (identityPrefix + slugify(fileDescription || exeBasename))
         const appName = fileDescription || exeBasename || packageName
         const iconBase64 = iconMap.get(exePath) || null
         console.log('[main] app:installed first-sighting', { exeBasename, packageName, appName, hasIcon: !!iconBase64 })
@@ -905,6 +908,25 @@ app.whenReady().then(() => {
         }
       } catch (e) {
         console.warn('[main] app:installed first-sighting relay failed:', e.message)
+      }
+    })
+
+    // A blocked program was closed, and its cover with it. The notification says so, and a
+    // click on it opens the same card to ask for approval or enter the PIN.
+    enforcement.on('program-closed', ({ packageName, appName }) => {
+      try {
+        if (closedNotification) closedNotification.close()
+        closedNotification = new Notification({
+          title: `${appName} was closed`,
+          body: 'Your parent blocked it. Click here to ask for approval or enter the PIN.',
+          icon: NOTIFICATION_ICON_PATH,
+        })
+        closedNotification.on('click', () => overlay.showCard({
+          packageName, appName, reason: 'Not approved by your parent.', category: 'status',
+        }))
+        closedNotification.show()
+      } catch (e) {
+        console.warn('[main] closed-program notification failed:', e.message)
       }
     })
 
@@ -997,6 +1019,7 @@ app.whenReady().then(() => {
       const result = enforcement.applyPinOverride({ packageName, durationSeconds })
       if (result.ok) {
         overlay.notifyResult('overlay:pin-override-result', { ok: true })
+        overlay.closeCard()
         try {
           await callBare('pin:used', {
             packageName: packageName || null,
@@ -1096,9 +1119,11 @@ app.whenReady().then(() => {
     // 'pending' in the local policy (see bare-dispatch app:installed) and the
     // overlay would block apps the parent has never seen. peer:paired (handled
     // in the bare-out router above) starts enforcement on the first pair.
+    let paired = false
     if (!process.env.PEARGUARD_SMOKE && !process.env.PEARGUARD_UI_SMOKE) {
       try {
         const { hasPeers } = await callBare('peers:hasParent')
+        paired = hasPeers
         if (hasPeers) startEnforcementIfNeeded()
         else console.log('[main] enforcement deferred: no paired parent yet')
       } catch (e) {
@@ -1124,7 +1149,7 @@ app.whenReady().then(() => {
             })
           },
         })
-        tamperDetector.checkOnStartup()
+        tamperDetector.checkOnStartup({ paired })
         tamperDetector.startHeartbeat()
       } catch (e) {
         console.warn('[main] tamper detector init failed:', e.message)

@@ -18,4 +18,5 @@ contextBridge.exposeInMainWorld('overlay', {
   requestTime: (payload) => ipcRenderer.send('overlay:request-time', payload),
   verifyPin: (payload) => ipcRenderer.send('overlay:verify-pin', payload),
   applyPinOverride: (payload) => ipcRenderer.send('overlay:apply-pin-override', payload),
+  close: () => ipcRenderer.send('overlay:close'),
 })

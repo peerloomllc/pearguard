@@ -8,6 +8,7 @@ const { evaluate } = require('./block-evaluator')
 const { verifyPin } = require('./pin-verify')
 const { PinLockoutStore } = require('./pin-lockout')
 const { WarningChecker } = require('./warning-checker')
+const { rulePath, baseName } = require('./system-programs')
 
 const DEFAULT_OVERRIDE_SECONDS = 3600
 // Matches Android's AppBlockerModule PIN picker (15/30/60/120 min). Used
@@ -17,6 +18,8 @@ const DEFAULT_PIN_DURATION_MINUTES = [15, 30, 60, 120]
 // applyPinOverride call. Long enough for a kid to pick a duration button,
 // short enough that a forgotten overlay can't be exploited later.
 const PIN_VERIFY_TTL_MS = 30_000
+// How long a blocked program gets to close by itself, and then to end.
+const CLOSE_WAIT_MS = 5000
 
 // Wires the enforcement primitives together. The controller is intentionally
 // I/O-free: it doesn't open BrowserWindows itself. The host (main/index.js)
@@ -36,6 +39,8 @@ class EnforcementController extends EventEmitter {
     isOwnWindow = null,    // (info) => bool — used to ignore our own electron windows
     warningChecker = new WarningChecker(),
     exeMap = null,         // pre-seeded ExeMap; host picks platform defaults
+    runningProgram = null, // RunningProgram; without it a blocked program is only covered
+    closeWaitMs = CLOSE_WAIT_MS,
     logger = console,
   } = {}) {
     super()
@@ -55,6 +60,12 @@ class EnforcementController extends EventEmitter {
     this._overlay = overlay
     this._isOwnWindow = typeof isOwnWindow === 'function' ? isOwnWindow : () => false
     this._logger = logger
+    this._runningProgram = runningProgram
+    this._closeWaitMs = closeWaitMs
+    this._closing = new Set()    // programKey() of the programs being closed now
+    // Programs that are covered although the parent blocked them: they were open on extra
+    // time from the parent, so there may be unsaved work, or they could not be closed.
+    this._coverOnly = new Set()
     this._getUsageSeconds = (pkg) => this.usage.getDailyUsageSeconds(pkg)
     // Everything used today, so the device-wide screen-time cap can sum real
     // usage instead of walking the parent's app catalog (which silently missed
@@ -245,6 +256,7 @@ class EnforcementController extends EventEmitter {
     if (!this._limitCheckTimer) {
       this._limitCheckTimer = setInterval(() => {
         this._reevaluateCurrent()
+        this._checkCoveredProgram()
         this._checkWarnings()
       }, 5000)
       if (typeof this._limitCheckTimer.unref === 'function') this._limitCheckTimer.unref()
@@ -285,8 +297,9 @@ class EnforcementController extends EventEmitter {
       this._logger.log('[enforcement] skip own window', { exe: info.exePath, pid: info.pid })
       return
     }
-    let exeBasename = info.exePath ? info.exePath.split(/[\\/]/).pop() : ''
-    let packageName = this.exeMap.resolve(info.exePath)
+    const knownPath = rulePath(info.exePath, info.pid)
+    let exeBasename = baseName(knownPath)
+    let packageName = this.exeMap.resolve(knownPath)
 
     // UWP host fallback. ApplicationFrameHost.exe is the foreground owner
     // whenever the kid focuses a UWP app (Calculator, Store, Xbox, etc.) and
@@ -344,10 +357,8 @@ class EnforcementController extends EventEmitter {
     if (this._lastForeground) this._evaluateAndApply()
   }
 
-  _evaluateAndApply() {
-    const fg = this._lastForeground
-    if (!fg) return
-    const decision = evaluate({
+  _evaluate(fg) {
+    return evaluate({
       policy: this.policyCache.getPolicy(),
       packageName: fg.packageName,
       exeBasename: fg.exeBasename,
@@ -356,6 +367,12 @@ class EnforcementController extends EventEmitter {
       bonusSeconds: this._bonusSecondsForToday(),
       getAllUsage: this._getAllUsage,
     })
+  }
+
+  _evaluateAndApply() {
+    const fg = this._lastForeground
+    if (!fg) return
+    const decision = this._evaluate(fg)
 
     // Log transitions, not ticks. _evaluateAndApply runs on the 5s re-evaluate
     // timer (and on every policy change), not just on focus changes, so logging
@@ -368,13 +385,15 @@ class EnforcementController extends EventEmitter {
     const changed = decisionKey !== this._lastDecisionKey
     this._lastDecisionKey = decisionKey
 
+    const closes = this._closes(fg, decision)
     if (decision) {
       if (changed) {
         this._logger.log('[enforcement] BLOCK', {
           exe: fg.exeBasename, pid: fg.pid, packageName: fg.packageName, title: fg.title, ...decision,
         })
       }
-      this._showOverlay(fg, decision)
+      this._showOverlay(fg, decision, closes)
+      if (closes) this._closeProgram(fg)
     } else {
       if (changed) {
         this._logger.log('[enforcement] allow', {
@@ -385,7 +404,72 @@ class EnforcementController extends EventEmitter {
     }
   }
 
-  _showOverlay(fg, decision) {
+  // Is this program to be closed, and not only covered?
+  _closes(fg, decision) {
+    if (!this._runningProgram) return false
+    const extraTime = fg.packageName && this.overrides.asMap().get(fg.packageName)
+    if (extraTime && extraTime > Date.now()) this._coverOnly.add(programKey(fg))
+    return !!decision && !!decision.close && !this._coverOnly.has(programKey(fg))
+  }
+
+  // Close a program behind the cover: ask first, end it when it is still there after a while.
+  async _closeProgram(fg) {
+    const key = programKey(fg)
+    if (this._closing.has(key)) return
+    this._closing.add(key)
+    const main = this.exeMap.mainProgramOf(fg.exePath)
+    const mainName = main && this.exeMap.resolve(main) === fg.packageName ? main : null
+    try {
+      for (const force of [false, true]) {
+        // The parent can have allowed it in the meantime.
+        if (!this._closes(fg, this._evaluate(fg))) return
+        await this._runningProgram.close(fg, { force, mainName })
+        if (await this._waitUntilGone(fg)) {
+          this._logger.log('[enforcement] closed', { exe: fg.exeBasename, pid: fg.pid, force })
+          this._programGone(fg)
+          this.emit('program-closed', { packageName: fg.packageName, appName: this._appLabel(fg) })
+          return
+        }
+      }
+      this._logger.warn('[enforcement] could not close', { exe: fg.exeBasename, pid: fg.pid })
+      this._coverOnly.add(key)
+      this._reevaluateCurrent()
+    } finally {
+      this._closing.delete(key)
+    }
+  }
+
+  async _waitUntilGone(fg) {
+    const until = Date.now() + this._closeWaitMs
+    while (await this._runningProgram.isRunning(fg)) {
+      if (Date.now() >= until) return false
+      await new Promise((resolve) => setTimeout(resolve, 250))
+    }
+    return true
+  }
+
+  // Take the cover away when the program behind it ended by itself.
+  async _checkCoveredProgram() {
+    const fg = this._lastForeground
+    if (!this._runningProgram || !this._overlayVisible || !fg) return
+    if (!await this._runningProgram.isRunning(fg)) this._programGone(fg)
+  }
+
+  _programGone(fg) {
+    this._coverOnly.delete(programKey(fg))
+    if (!this._lastForeground || programKey(this._lastForeground) !== programKey(fg)) return
+    this._lastForeground = null
+    this._hideOverlayIfShown()
+    this.monitor.forget()
+  }
+
+  _appLabel(fg) {
+    const policy = this.policyCache.getPolicy()
+    const appEntry = (policy && policy.apps && policy.apps[fg.packageName]) || {}
+    return appEntry.appName || fg.packageName || fg.exeBasename
+  }
+
+  _showOverlay(fg, decision, closing = false) {
     if (!this._overlay) return
     // Key on the DECISION, not just the app. Keying on app identity alone meant
     // an overlay already up for one reason never refreshed when the reason
@@ -394,17 +478,17 @@ class EnforcementController extends EventEmitter {
     // way out of a lock that should have none. Include reason and category so
     // any change in the verdict re-renders, while a genuinely identical
     // decision on the 5s tick still short-circuits and doesn't churn the window.
-    const key = [fg.packageName || fg.exeBasename || '', decision.category || '', decision.reason || ''].join('|')
+    const key = [fg.packageName || fg.exeBasename || '', decision.category || '', decision.reason || '', closing].join('|')
     if (this._overlayVisible && this._currentOverlayKey === key) return
     const policy = this.policyCache.getPolicy()
-    const appEntry = (policy && policy.apps && policy.apps[fg.packageName]) || {}
     const settings = (policy && policy.settings) || {}
     this._overlay.show({
       packageName: fg.packageName,
-      appName: appEntry.appName || fg.packageName || fg.exeBasename,
+      appName: this._appLabel(fg),
       reason: decision.reason,
       category: decision.category,
       ...(decision.deviceWide && { deviceWide: true }),
+      ...(closing && { closing: true }),
       timeRequestMinutes: Array.isArray(settings.timeRequestMinutes) ? settings.timeRequestMinutes : null,
     })
     this._overlayVisible = true
@@ -417,6 +501,10 @@ class EnforcementController extends EventEmitter {
     this._overlayVisible = false
     this._currentOverlayKey = null
   }
+}
+
+function programKey(fg) {
+  return fg.pid + '|' + fg.exeBasename
 }
 
 function getAllowedPinDurationSeconds(policy) {

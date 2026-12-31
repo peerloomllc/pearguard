@@ -2,11 +2,14 @@
 # PearGuard Linux watchdog. Installed by the .deb as pearguard-watchdog.service
 # and runs as root, so a child without sudo cannot stop it. Once a minute it
 # looks at the active local graphical session on each seat and, for a user who
-# has run PearGuard before (their userData holds runtime-state.json):
+# has run PearGuard before:
 #
 #  - starts PearGuard in that user's session if it is not running
 #  - kills and restarts it if it is running but frozen: the main process
 #    has stopped rewriting lastHeartbeat (every 30s, tamper-detector.js)
+#
+# Who has run PearGuard is kept in $USERS, one user id per line. A user is added
+# when their userData holds runtime-state.json. Removing the package removes it.
 #
 # The relaunch goes through the user's own systemd manager (systemd-run
 # --user --machine), which carries the session's DISPLAY / WAYLAND_DISPLAY,
@@ -20,6 +23,7 @@
 # heartbeat looks but not whether the app keeps rewriting it.
 
 APP=/opt/PearGuard/pearguard
+USERS=/var/lib/pearguard/users
 POLL_SECS=60
 STALE_SECS=180
 # A just-started app writes its first heartbeat only once the worklet is up,
@@ -85,7 +89,10 @@ check_user() {
   local home
   home=$(getent passwd "$user" | cut -d: -f6)
   local state="$home/.config/pearguard-desktop/runtime-state.json"
-  [ -f "$state" ] || return
+  if ! grep -qx "$uid" "$USERS" 2>/dev/null; then
+    [ -f "$state" ] || return
+    echo "$uid" >> "$USERS"
+  fi
 
   local pid
   pid=$(main_pid "$uid")
@@ -96,9 +103,9 @@ check_user() {
     return
   fi
 
-  local hb
-  hb=$(grep -o '"lastHeartbeat":[0-9]*' "$state" 2>/dev/null | cut -d: -f2)
-  if [ "${last_hb[$uid]}" != "$hb" ]; then
+  local hb=none
+  [ -f "$state" ] && hb=$(grep -o '"lastHeartbeat":[0-9]*' "$state" 2>/dev/null | cut -d: -f2)
+  if [ -z "${hb_since[$uid]}" ] || [ "${last_hb[$uid]}" != "$hb" ]; then
     last_hb[$uid]=$hb
     hb_since[$uid]=$SECONDS
     return

@@ -6,6 +6,7 @@ if [ "$1" = 0 ]; then
         systemctl disable pearguard-watchdog.service 2>/dev/null || true
     fi
     rm -f '/lib/systemd/system/pearguard-watchdog.service'
+    rm -rf '/var/lib/pearguard'
     if [ -d /run/systemd/system ]; then
         systemctl daemon-reload || true
     fi

@@ -6,6 +6,7 @@ After=systemd-logind.service
 [Service]
 Type=simple
 ExecStart=/bin/bash /opt/PearGuard/resources/linux-watchdog.sh
+StateDirectory=pearguard
 Restart=always
 RestartSec=10
 # PearGuard itself runs in the user's own systemd manager, not in this

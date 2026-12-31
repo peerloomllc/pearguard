@@ -12,6 +12,9 @@ const { isNewer } = require('./update-verify')
 //                     is less than STALE_MS old. The watchdog restarts it within a minute,
 //                     so a longer gap is a computer that was off.
 //
+// A paired computer has always written the file before, so a start that finds none that can be
+// read is an alert too.
+//
 // No alert either way when this start runs a newer version. Files written before 1.0.35
 // have no version, so they count as older. A run that was not marked is no alert either when
 // the computer or the login session started after its last heartbeat (`sessionStartedAt`).
@@ -39,20 +42,27 @@ class TamperDetector {
   }
 
   _write(ended) {
-    const state = { version: this._version, lastHeartbeat: this._now(), ...(ended ? { ended } : {}) }
+    const state = JSON.stringify({ version: this._version, lastHeartbeat: this._now(), ...(ended ? { ended } : {}) })
     try {
-      fs.writeFileSync(this._path, JSON.stringify(state))
-    } catch (e) {
-      console.warn('[tamper] write failed:', e.message)
+      // Through a second file, so a power cut leaves the old state or the new one.
+      fs.writeFileSync(this._path + '.tmp', state, { flush: true })
+      fs.renameSync(this._path + '.tmp', this._path)
+    } catch (_e) {
+      try {
+        fs.writeFileSync(this._path, state)
+      } catch (e) {
+        console.warn('[tamper] write failed:', e.message)
+      }
     }
   }
 
   // Judge how the previous run ended, then claim this one.
-  checkOnStartup() {
+  checkOnStartup({ paired = false } = {}) {
     const prev = this._read()
     const now = this._now()
     let result = { tampered: false, reason: null, prev }
 
+    if (!prev && paired) result = { tampered: true, reason: 'force_stopped', prev }
     if (prev && !isNewer(this._version, prev.version) && prev.ended !== 'session') {
       const age = now - prev.lastHeartbeat
       const killed = age >= 0 && age <= STALE_MS && this._sessionStartedAt() <= prev.lastHeartbeat

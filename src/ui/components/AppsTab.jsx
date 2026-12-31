@@ -190,11 +190,11 @@ function AppRow({ childPublicKey, packageName, appData, onUpdate, onDecide, over
           </label>
           {inherits && !editingLimit ? (
             <span style={{ fontSize: '13px', color: colors.text.secondary, display: 'flex', alignItems: 'center', gap: '6px' }}>
-              Inherits: {Math.round(categoryLimitSeconds / 60)} min/day
+              Category limit: {Math.round(categoryLimitSeconds / 60)} min/day
               <Button variant="secondary"
                 onClick={() => { window.callBare('haptic:tap'); setEditingLimit(true); }}
               >
-                Override
+                Change
               </Button>
             </span>
           ) : (
@@ -222,9 +222,8 @@ function AppRow({ childPublicKey, packageName, appData, onUpdate, onDecide, over
               {hasOwnLimit && typeof categoryLimitSeconds === 'number' && !limitDirty && (
                 <Button variant="secondary"
                   onClick={() => { window.callBare('haptic:tap'); revertToCategory(); }}
-                  title={`Revert to category limit (${Math.round(categoryLimitSeconds / 60)} min/day)`}
                 >
-                  Revert
+                  Use category limit
                 </Button>
               )}
             </label>
@@ -232,9 +231,9 @@ function AppRow({ childPublicKey, packageName, appData, onUpdate, onDecide, over
           <Button
             variant="secondary"
             onClick={() => { window.callBare('haptic:tap'); setWindowOpen(true); }}
-            aria-label={`Time window for ${appData.appName || packageName}`}
+            aria-label={`App hours for ${appData.appName || packageName}`}
           >
-            {windowSummary || 'Time window'}
+            {windowSummary || 'App hours'}
           </Button>
         </div>
       )}
@@ -384,13 +383,13 @@ function CategoryLimitControls({ categoryName, savedSeconds, onSave, onApplyToAl
             onClick={() => { window.callBare('haptic:tap'); onApplyToAll(); }}
             title="Copy this limit onto every app in the category"
           >
-            Apply to All
+            Use for every app
           </Button>
           <Button variant="secondary" style={{ flex: 1 }}
             onClick={() => { window.callBare('haptic:tap'); onClear(); }}
             title="Remove category limit and clear per-app limits in this category"
           >
-            Clear All
+            Remove limits
           </Button>
         </div>
       )}
@@ -684,9 +683,9 @@ export default function AppsTab({ childPublicKey }) {
     setConfirmDialog({
       kind: 'apply',
       categoryName,
-      title: `Apply ${mins} min/day to ${categoryName}?`,
-      message: `This will overwrite per-app limits on ${affected} app${affected === 1 ? '' : 's'} in the ${categoryName} category.`,
-      confirmLabel: 'Apply',
+      title: `Use ${mins} min/day for every app in ${categoryName}?`,
+      message: `This replaces the limits of ${affected} app${affected === 1 ? '' : 's'}.`,
+      confirmLabel: 'Use',
       action: () => {
         persistPolicy(prev => {
           const seconds = catLimit.dailyLimitSeconds;
@@ -707,11 +706,11 @@ export default function AppsTab({ childPublicKey }) {
     setConfirmDialog({
       kind: 'clear',
       categoryName,
-      title: `Clear ${categoryName} limits?`,
+      title: `Remove the limits in ${categoryName}?`,
       message: affected > 0
-        ? `This removes the category limit and clears limits on ${affected} app${affected === 1 ? '' : 's'}.`
-        : `This removes the ${categoryName} category limit.`,
-      confirmLabel: 'Clear',
+        ? `This removes the category limit and the limits of ${affected} app${affected === 1 ? '' : 's'}.`
+        : 'This removes the category limit.',
+      confirmLabel: 'Remove',
       action: () => {
         persistPolicy(prev => {
           const categories = { ...(prev.categories || {}) };

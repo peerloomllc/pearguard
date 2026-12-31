@@ -22,7 +22,7 @@ export const CHILD_TOUR_SLIDES = [
     navigate: nav('home'),
   },
   {
-    title: 'Quick override with a PIN',
+    title: "Your parent's PIN",
     body: 'Your parent can type their PIN on the block screen to open an app for a short time. Each use is logged.',
     navigate: nav('home'),
     cta: 'Got it',

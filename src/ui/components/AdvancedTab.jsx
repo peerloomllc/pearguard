@@ -58,13 +58,13 @@ export default function AdvancedTab({ child, onUnpair }) {
 
   return (
     <div style={{ padding: `${spacing.base}px`, display: 'flex', flexDirection: 'column', gap: `${spacing.lg}px` }}>
-      <Section title="Rules Transfer" colors={colors} spacing={spacing} typography={typography} radius={radius}>
+      <Section title="Copy rules" colors={colors} spacing={spacing} typography={typography} radius={radius}>
         <p style={{ ...typography.body, color: colors.text.muted, margin: 0, marginBottom: `${spacing.md}px`, textAlign: 'center' }}>
-          Export {child.displayName}'s rules to a JSON file, or import rules from another child.
+          Save {child.displayName}'s rules to a file, or use the rules from a saved file.
         </p>
         <div style={{ display: 'flex', gap: `${spacing.sm}px`, justifyContent: 'center' }}>
-          <Button variant="secondary" icon="Export" onClick={() => openTransfer('export')} style={{ flex: 1 }}>Export</Button>
-          <Button variant="secondary" icon="DownloadSimple" onClick={() => openTransfer('import')} style={{ flex: 1 }}>Import</Button>
+          <Button variant="secondary" icon="Export" onClick={() => openTransfer('export')} style={{ flex: 1 }}>Save to file</Button>
+          <Button variant="secondary" icon="DownloadSimple" onClick={() => openTransfer('import')} style={{ flex: 1 }}>Use a file</Button>
         </div>
       </Section>
 
@@ -82,7 +82,7 @@ export default function AdvancedTab({ child, onUnpair }) {
                 <div style={{ ...typography.body, color: colors.text.primary }}>{a.displayName}</div>
                 <div style={{ ...typography.caption, color: colors.text.muted }}>
                   {a.appCount} app{a.appCount === 1 ? '' : 's'}
-                  {a.scheduleCount > 0 ? `, ${a.scheduleCount} schedule${a.scheduleCount === 1 ? '' : 's'}` : ''}
+                  {a.scheduleCount > 0 ? `, ${a.scheduleCount} blocked time${a.scheduleCount === 1 ? '' : 's'}` : ''}
                   {a.hasScreenTimeLimit ? ', screen time limit' : ''}
                   {a.archivedAt ? ` \u00b7 unpaired ${new Date(a.archivedAt).toLocaleDateString()}` : ''}
                 </div>
@@ -104,7 +104,7 @@ export default function AdvancedTab({ child, onUnpair }) {
         </Section>
       )}
 
-      <Section title="Danger Zone" colors={colors} spacing={spacing} typography={typography} radius={radius}>
+      <Section title="Unpair" colors={colors} spacing={spacing} typography={typography} radius={radius}>
         <p style={{ ...typography.body, color: colors.text.muted, margin: 0, marginBottom: `${spacing.md}px`, textAlign: 'center' }}>
           Removing {child.displayName} unpairs this device. You'll need to re-pair to monitor it again.
           Their rules are kept, so you can put them back if you do.

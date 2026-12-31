@@ -13,6 +13,7 @@ const { sign, verify } = require('./identity')
 const BACKUP_VERSION = 1
 const KIND_BACKUP = 'device-backup'
 const KIND_RULES = 'child-rules'
+const NOT_OURS = 'This file is not from PearGuard, or it was changed.'
 
 // Fields inside a policy that are device-specific and should NOT be overwritten
 // when importing rules from another child.
@@ -97,19 +98,20 @@ function buildRulesExport (policy, childPubKey, identity) {
  */
 function parseAndVerify (jsonString, expectedKind) {
   let envelope
-  try { envelope = JSON.parse(jsonString) } catch { throw new Error('backup: invalid JSON') }
+  try { envelope = JSON.parse(jsonString) } catch { throw new Error(NOT_OURS) }
   const { payload, signature, signerPublicKey } = envelope || {}
-  if (!payload || !signature || !signerPublicKey) throw new Error('backup: missing envelope fields')
-  if (payload.version !== BACKUP_VERSION) throw new Error('backup: unsupported version ' + payload.version)
+  if (!payload || !signature || !signerPublicKey) throw new Error(NOT_OURS)
+  if (payload.version > BACKUP_VERSION) throw new Error('This file is from a newer PearGuard. Update PearGuard and try again.')
+  if (payload.version !== BACKUP_VERSION) throw new Error(NOT_OURS)
   if (expectedKind && payload.kind !== expectedKind) {
-    throw new Error('backup: expected ' + expectedKind + ' got ' + payload.kind)
+    throw new Error(NOT_OURS)
   }
   const canonical = stableStringify(payload)
   const ok = verify(Buffer.from(canonical), hexToBuf(signature), hexToBuf(signerPublicKey))
-  if (!ok) throw new Error('backup: signature verification failed')
+  if (!ok) throw new Error(NOT_OURS)
   // For device-backup, the signer must be the embedded identity.
   if (payload.kind === KIND_BACKUP && payload.identity?.publicKey !== signerPublicKey) {
-    throw new Error('backup: identity/signer mismatch')
+    throw new Error(NOT_OURS)
   }
   return { payload, signerPublicKey }
 }

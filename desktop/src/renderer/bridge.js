@@ -1,6 +1,8 @@
 // The same globals the phone app gives src/ui: requests go out as a JSON string, answers
 // and events come back through __pearResponse and __pearEvent.
 
+window.__pear24h = window.pearguardDesktop.clock24h
+
 window.ReactNativeWebView = {
   postMessage (json) {
     const { id, method, args } = JSON.parse(json)

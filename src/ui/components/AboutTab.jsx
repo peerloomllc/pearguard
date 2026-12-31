@@ -156,7 +156,7 @@ export default function AboutTab() {
       <Collapsible title="How it works" icon="Info" open={howOpen} onToggle={() => setHowOpen(v => !v)} {...collapsibleProps}>
         <p style={bodyStyle}>
           PearGuard connects parent and child devices directly using peer-to-peer
-          technology. Your data never touches a server - policies, usage reports, and
+          technology. Your data never touches a server - rules, usage reports and
           requests stay between your devices. No accounts. No subscriptions. No data
           collection.
         </p>

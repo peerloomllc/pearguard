@@ -1,5 +1,6 @@
 import React from 'react';
 import { useTheme } from '../theme.js';
+import { clock } from '../time.js';
 import Avatar from './Avatar.jsx';
 import Icon from '../icons.js';
 import Badge from './primitives/Badge.jsx';
@@ -63,7 +64,7 @@ export default function ChildCard({ child, onPress, onLockToggle, onGrant, tourI
     statusText = 'Time limits are off';
     statusColor = colors.error;
   } else if (lockEndsAt) {
-    statusText = `Locked until ${new Date(lockEndsAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+    statusText = `Locked until ${clock(lockEndsAt)}`;
     statusColor = colors.error;
   } else if (bypassAlerts > 0) {
     statusText = `${bypassAlerts} new alert${bypassAlerts > 1 ? 's' : ''}`;

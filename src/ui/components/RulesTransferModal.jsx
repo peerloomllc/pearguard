@@ -71,7 +71,9 @@ export default function RulesTransferModal({ visible, mode, child, onClose }) {
   }
 
   const isExport = mode === 'export';
-  const title = isExport ? `Export ${child.displayName}'s rules` : `Import rules into ${child.displayName}`;
+  const title = stage === 'applied'
+    ? (isExport ? 'Rules saved' : 'Rules changed')
+    : (isExport ? `Save ${child.displayName}'s rules?` : `Use a rules file for ${child.displayName}?`);
 
   return (<>
     <Modal
@@ -92,22 +94,22 @@ export default function RulesTransferModal({ visible, mode, child, onClose }) {
     if (isExport) {
       if (stage === 'applied') {
         return (
-          <div style={{ ...typography.body, color: colors.text.primary }}>
-            Rules file saved. Share it to another device and use Import Rules there.
+          <div style={{ textAlign: 'center' }}>
+            To use them for another child, open that child, tap Advanced and then "Use a file".
           </div>
         );
       }
       return (
-        <div style={{ ...typography.body, color: colors.text.primary }}>
-          Save {child.displayName}'s apps and schedules to a signed JSON file. No PIN or lock state is included.
+        <div style={{ textAlign: 'center' }}>
+          The file holds {child.displayName}'s apps, limits and blocked times. Your PIN is not in it.
         </div>
       );
     }
     // Import mode
     if (stage === 'applied') {
       return (
-        <div style={{ ...typography.body, color: colors.text.primary }}>
-          Rules imported. {child.displayName} will receive the update on next sync.
+        <div style={{ textAlign: 'center' }}>
+          {child.displayName}'s device gets them the next time it connects.
         </div>
       );
     }
@@ -118,17 +120,17 @@ export default function RulesTransferModal({ visible, mode, child, onClose }) {
           <Row color={colors.success} label="Apps added" count={preview.appsAdded.length} items={preview.appsAdded} />
           <Row color={colors.error}   label="Apps removed" count={preview.appsRemoved.length} items={preview.appsRemoved} />
           <Row color={colors.primary} label="Apps changed" count={preview.appsChanged.length} items={preview.appsChanged} />
-          <Row color={colors.text.muted} label="Skipped (not installed on target)" count={(preview.appsSkipped || []).length} items={preview.appsSkipped || []} />
-          <div>Schedules: {preview.schedulesChanged ? 'will be replaced' : 'unchanged'}</div>
+          <Row color={colors.text.muted} label="Left out, not on this device" count={(preview.appsSkipped || []).length} items={preview.appsSkipped || []} />
+          <div>Blocked times: {preview.schedulesChanged ? 'replaced' : 'unchanged'}</div>
           <div style={{ color: colors.text.muted, marginTop: `${spacing.sm}px` }}>
-            PIN, lock state, and device-specific settings are preserved.
+            Your PIN and the lock stay as they are.
           </div>
         </div>
       );
     }
     return (
-      <div style={{ ...typography.body, color: colors.text.primary }}>
-        Pick a rules JSON file exported from another device to preview the changes before applying.
+      <div style={{ textAlign: 'center' }}>
+        Choose the file. You see the changes before anything happens.
       </div>
     );
   }
@@ -161,7 +163,7 @@ export default function RulesTransferModal({ visible, mode, child, onClose }) {
     return (
       <>
         <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); onClose(); }} style={{ flex: 1 }}>Cancel</Button>
-        <Button icon="ClipboardText" onClick={handlePickAndPreview} style={{ flex: 1 }}>Import file</Button>
+        <Button icon="ClipboardText" onClick={handlePickAndPreview} style={{ flex: 1 }}>Choose file</Button>
       </>
     );
   }

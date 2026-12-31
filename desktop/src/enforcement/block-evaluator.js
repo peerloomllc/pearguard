@@ -331,14 +331,18 @@ function getAppWindowBlockReason(appPolicy, now) {
   }
 
   if (w.mode === 'block') {
-    return inWindow ? 'Blocked from ' + fmt12(w.start) + ' to ' + fmt12(w.end) + '.' : null
+    return inWindow ? 'Blocked from ' + clock(w.start) + ' to ' + clock(w.end) + '.' : null
   }
-  return inWindow ? null : 'Allowed only ' + fmt12(w.start) + ' to ' + fmt12(w.end) + '.'
+  return inWindow ? null : 'Allowed only ' + clock(w.start) + ' to ' + clock(w.end) + '.'
 }
 
-function fmt12(hhmm) {
+// 4:00 PM or 16:00, like the region set on the computer. main/index.js sets it.
+let clock24h = false
+function setClock24h(on) { clock24h = on }
+
+function clock(hhmm) {
   const m = parseHM(hhmm)
-  if (m == null) return hhmm
+  if (m == null || clock24h) return hhmm
   const h = Math.floor(m / 60)
   const min = m % 60
   const ap = h < 12 ? 'AM' : 'PM'
@@ -387,4 +391,4 @@ function safeUsage(getUsageSeconds, packageName) {
   }
 }
 
-module.exports = { evaluate, isSystemExempt, SCHEDULE_OVERRIDE_KEY, SYSTEM_EXEMPT_BASENAMES, LINUX_SYSTEM_EXEMPT_BASENAMES }
+module.exports = { evaluate, setClock24h, isSystemExempt, SCHEDULE_OVERRIDE_KEY, SYSTEM_EXEMPT_BASENAMES, LINUX_SYSTEM_EXEMPT_BASENAMES }

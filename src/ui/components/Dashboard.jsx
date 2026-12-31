@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, forwardRef, useImperativeHandle, useRef } from 'react';
 import { useTheme } from '../theme.js';
+import { clock } from '../time.js';
 import Icon from '../icons.js';
 import Modal from './primitives/Modal.jsx';
 import { useErrorPopup } from './primitives/ErrorPopup.jsx';
@@ -370,7 +371,7 @@ export default forwardRef(function Dashboard(_props, ref) {
       >
         <div style={{ textAlign: 'center', marginBottom: `${spacing.md}px` }}>
           {lockMinutes
-            ? `This will block all apps on ${lockTarget?.displayName}'s device until ${new Date(Date.now() + lockMinutes * 60000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}, then unlock on its own.`
+            ? `This will block all apps on ${lockTarget?.displayName}'s device until ${clock(Date.now() + lockMinutes * 60000)}, then unlock on its own.`
             : `This will immediately block all apps on ${lockTarget?.displayName}'s device until you unlock it.`}
         </div>
         {/* A lock with no end runs until someone remembers to clear it, which is

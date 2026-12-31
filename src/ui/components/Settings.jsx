@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useTheme } from '../theme.js';
 import Icon from '../icons.js';
 import Button from './primitives/Button.jsx';
+import Modal from './primitives/Modal.jsx';
 import { useErrorPopup } from './primitives/ErrorPopup.jsx';
 import Chip from './primitives/Chip.jsx';
 import Toggle from './primitives/Toggle.jsx';
@@ -27,108 +28,6 @@ function formatMinutes(min) {
   const m = min % 60;
   if (m === 0) return h + (h === 1 ? ' hour' : ' hours');
   return h + 'h ' + m + 'm';
-}
-
-const CATEGORY_LABELS = {
-  data: 'Block data',
-  tree: 'Tree index',
-  bitfield: 'Bitfield',
-  header: 'Header / oplog',
-  other: 'Other',
-};
-
-function Bar({ pct, color, bg }) {
-  return (
-    <div style={{ height: 6, borderRadius: 3, background: bg, overflow: 'hidden', marginTop: 4 }}>
-      <div style={{ height: '100%', width: `${Math.max(1, pct)}%`, background: color }} />
-    </div>
-  );
-}
-
-function StorageModal({ modal, onClose, breakdown, analyze, result, colors, typography, spacing, radius, formatBytes }) {
-  if (!modal) return null;
-
-  const title = modal === 'breakdown' ? 'Storage Breakdown'
-    : modal === 'analyze' ? 'Reclaimable Analysis'
-    : 'Reclaim Complete';
-
-  return (
-    <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: `${spacing.lg}px` }}>
-      <div onClick={(e) => e.stopPropagation()} style={{ backgroundColor: colors.surface.card, borderRadius: `${radius.lg}px`, padding: `${spacing.lg}px`, maxWidth: 480, width: '100%', maxHeight: '80vh', overflowY: 'auto', border: `1px solid ${colors.border}` }}>
-        <h3 style={{ ...typography.subheading, color: colors.text.primary, margin: 0, marginBottom: `${spacing.md}px`, textAlign: 'center' }}>{title}</h3>
-
-        {modal === 'breakdown' && breakdown && (
-          <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: `${spacing.md}px` }}>
-              <span style={{ fontSize: 13, color: colors.text.secondary }}>On disk</span>
-              <span style={{ fontSize: 15, fontWeight: 600, color: colors.text.primary }}>{formatBytes(breakdown.total)}</span>
-            </div>
-            {Object.entries(breakdown.cats).filter(([, v]) => v.count > 0).sort((a, b) => b[1].size - a[1].size).map(([cat, v]) => {
-              const pct = breakdown.total > 0 ? (100 * v.size / breakdown.total) : 0;
-              return (
-                <div key={cat} style={{ marginBottom: `${spacing.sm}px` }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: colors.text.secondary }}>
-                    <span>{CATEGORY_LABELS[cat] || cat} <span style={{ color: colors.text.muted }}>({v.count})</span></span>
-                    <span>{formatBytes(v.size)} ({pct.toFixed(0)}%)</span>
-                  </div>
-                  <Bar pct={pct} color={colors.primary} bg={colors.border} />
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        {modal === 'analyze' && analyze && (
-          <div>
-            <div style={{ padding: `${spacing.md}px`, backgroundColor: colors.surface.base, borderRadius: `${radius.md}px`, marginBottom: `${spacing.md}px`, textAlign: 'center' }}>
-              <div style={{ fontSize: 12, color: colors.text.muted, textTransform: 'uppercase', letterSpacing: 0.5 }}>Reclaimable</div>
-              <div style={{ fontSize: 24, fontWeight: 700, color: analyze.pct > 20 ? colors.error : colors.text.primary, marginTop: 4 }}>
-                ~{formatBytes(analyze.reclaimableBytes)} <span style={{ fontSize: 14, color: colors.text.muted }}>({analyze.pct}%)</span>
-              </div>
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: `${spacing.sm}px`, marginBottom: `${spacing.md}px`, fontSize: 12, textAlign: 'center' }}>
-              <div><div style={{ color: colors.success, fontSize: 18, fontWeight: 600 }}>{analyze.groups.keep || 0}</div><div style={{ color: colors.text.muted }}>keep</div></div>
-              <div><div style={{ color: colors.error, fontSize: 18, fontWeight: 600 }}>{analyze.groups.wipe || 0}</div><div style={{ color: colors.text.muted }}>wipe</div></div>
-              <div><div style={{ color: colors.text.primary, fontSize: 18, fontWeight: 600 }}>{analyze.groups.request || 0}</div><div style={{ color: colors.text.muted }}>requests</div></div>
-            </div>
-            <div style={{ fontSize: 12, color: colors.text.muted, marginBottom: `${spacing.sm}px` }}>By prefix (live data)</div>
-            {Object.entries(analyze.byPrefix).sort((a, b) => b[1].bytes - a[1].bytes).map(([prefix, v]) => {
-              const totalLive = analyze.estLiveBytes || 1;
-              const pct = (100 * v.bytes / totalLive);
-              const barColor = v.cls === 'wipe' ? colors.error : v.cls === 'keep' ? colors.success : colors.text.muted;
-              return (
-                <div key={prefix} style={{ marginBottom: `${spacing.sm}px` }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: colors.text.secondary }}>
-                    <span style={{ fontFamily: 'monospace' }}>{prefix} <span style={{ color: colors.text.muted }}>({v.count})</span></span>
-                    <span>{formatBytes(v.bytes)}</span>
-                  </div>
-                  <Bar pct={pct} color={barColor} bg={colors.border} />
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        {modal === 'result' && result && (
-          <div>
-            <div style={{ padding: `${spacing.md}px`, backgroundColor: colors.surface.base, borderRadius: `${radius.md}px`, textAlign: 'center', marginBottom: `${spacing.md}px` }}>
-              <div style={{ fontSize: 12, color: colors.text.muted, textTransform: 'uppercase', letterSpacing: 0.5 }}>Freed</div>
-              <div style={{ fontSize: 28, fontWeight: 700, color: colors.success, marginTop: 4 }}>{formatBytes(result.freed)}</div>
-              <div style={{ fontSize: 13, color: colors.text.muted, marginTop: 4 }}>{formatBytes(result.before)} to {formatBytes(result.after)}</div>
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: `${spacing.sm}px`, fontSize: 13, color: colors.text.secondary, textAlign: 'center' }}>
-              <div><div style={{ color: colors.success, fontSize: 18, fontWeight: 600 }}>{result.kept}</div><div>keys kept</div></div>
-              <div><div style={{ color: colors.error, fontSize: 18, fontWeight: 600 }}>{result.dropped}</div><div>keys dropped</div></div>
-            </div>
-          </div>
-        )}
-
-        <div style={{ marginTop: `${spacing.lg}px`, display: 'flex', justifyContent: 'center' }}>
-          <Button variant="secondary" onClick={onClose} style={{ minWidth: 140 }}>Close</Button>
-        </div>
-      </div>
-    </div>
-  );
 }
 
 function ChipSelect({ options, selected, onChange, formatter, colors, spacing, radius }) {
@@ -199,15 +98,11 @@ export default function Settings() {
   // title bar and tells you nothing about what is inside it.
   const [connectionOpen, setConnectionOpen] = useState(() => (typeof window !== 'undefined' && window.__pearScreenshotOpenSection === 'connection'));
   const [backupOpen, setBackupOpen] = useState(false);
-  const [backupMode, setBackupMode] = useState(null); // 'export' | 'import' | null
+  const [backupOpened, setBackupOpened] = useState(false);
   const [storageOpen, setStorageOpen] = useState(false);
   const [storageBusy, setStorageBusy] = useState(false);
-  const [storageBreakdown, setStorageBreakdown] = useState(null);
-  const [storageAnalyze, setStorageAnalyze] = useState(null);
-  const [reclaimResult, setReclaimResult] = useState(null);
-  const [reclaimConfirm, setReclaimConfirm] = useState(false);
-  const [storageError, setStorageError] = useState(null);
-  const [storageModal, setStorageModal] = useState(null); // 'breakdown' | 'analyze' | 'result' | null
+  const [toFree, setToFree] = useState(null); // bytes, while the question is open
+  const [freed, setFreed] = useState(null); // bytes, once it is done
 
   const [errorPopup, showError] = useErrorPopup();
 
@@ -307,7 +202,7 @@ export default function Settings() {
     }
   }
 
-  // Auto-hide revealed PIN when Override PIN section collapses.
+  // Auto-hide revealed PIN when the Parent PIN section collapses.
   useEffect(() => {
     if (!pinOpen) setPinRevealed(false);
   }, [pinOpen]);
@@ -465,44 +360,15 @@ export default function Settings() {
     return v.toFixed(v < 10 && u > 0 ? 1 : 0) + ' ' + units[u];
   }
 
-  async function handleStorageBreakdown() {
-    setStorageError(null);
+  // One button: look how much there is to free, ask, then delete.
+  async function runStorage(method, show) {
+    window.callBare('haptic:tap');
     setStorageBusy(true);
     try {
-      const res = await window.callBare('storage:breakdown');
-      setStorageBreakdown(res);
-      setStorageModal('breakdown');
-    } catch (e) {
-      setStorageError(e.message || 'Failed to read storage');
-    }
-    setStorageBusy(false);
-  }
-
-  async function handleStorageAnalyze() {
-    setStorageError(null);
-    setStorageBusy(true);
-    try {
-      const res = await window.callBare('storage:analyze');
-      setStorageAnalyze(res);
-      setStorageModal('analyze');
-    } catch (e) {
-      setStorageError(e.message || 'Failed to analyze storage');
-    }
-    setStorageBusy(false);
-  }
-
-  async function handleStorageReclaim() {
-    setStorageError(null);
-    setStorageBusy(true);
-    setReclaimConfirm(false);
-    try {
-      const res = await window.callBare('storage:rebuild');
-      setReclaimResult(res);
-      try { setStorageBreakdown(await window.callBare('storage:breakdown')); } catch {}
-      try { setStorageAnalyze(await window.callBare('storage:analyze')); } catch {}
-      setStorageModal('result');
-    } catch (e) {
-      setStorageError(e.message || 'Reclaim failed');
+      show(await window.callBare(method));
+    } catch {
+      setToFree(null);
+      showError();
     }
     setStorageBusy(false);
   }
@@ -573,9 +439,9 @@ export default function Settings() {
       <SettingsGroup title="What your children see" colors={colors} spacing={spacing}>
 
       {settingsLoaded && (
-        <Collapsible title="Time Request Options" icon="Clock" open={timeOptsOpen} onToggle={() => setTimeOptsOpen(o => !o)} {...collapsibleProps}>
+        <Collapsible title="Extra time to ask for" icon="Clock" open={timeOptsOpen} onToggle={() => setTimeOptsOpen(o => !o)} {...collapsibleProps}>
           <p style={{ fontSize: '12px', color: colors.text.muted, marginBottom: `${spacing.md}px`, marginTop: 0 }}>
-            Choose which duration options the child sees when requesting more time from the block overlay.
+            Your child can ask for these amounts of extra time when an app is blocked.
           </p>
           <ChipSelect
             options={AVAILABLE_TIME_OPTIONS}
@@ -591,9 +457,9 @@ export default function Settings() {
       )}
 
       {settingsLoaded && (
-        <Collapsible title="Warning Notifications" icon="Bell" open={warningOpen} onToggle={() => setWarningOpen(o => !o)} {...collapsibleProps}>
+        <Collapsible title="Warnings" icon="Bell" open={warningOpen} onToggle={() => setWarningOpen(o => !o)} {...collapsibleProps}>
           <p style={{ fontSize: '12px', color: colors.text.muted, marginBottom: `${spacing.md}px`, marginTop: 0 }}>
-            The child will be notified this many minutes before a schedule block starts or a daily time limit runs out.
+            Your child gets a warning this many minutes before a blocked time starts or a daily limit runs out.
           </p>
           <ChipSelect
             options={AVAILABLE_WARNING_OPTIONS}
@@ -624,9 +490,9 @@ export default function Settings() {
       )}
 
       <div data-tour-id="settings-override-pin">
-      <Collapsible title="Override PIN" icon="LockSimple" open={pinOpen} onToggle={() => setPinOpen(o => !o)} {...collapsibleProps}>
+      <Collapsible title="Parent PIN" icon="LockSimple" open={pinOpen} onToggle={() => setPinOpen(o => !o)} {...collapsibleProps}>
         <p style={{ fontSize: '12px', color: colors.text.muted, marginBottom: `${spacing.md}px`, marginTop: 0 }}>
-          This PIN is for you. Type it on your child's phone to open a blocked app for a short time. Keep it to yourself: it can also remove supervision. The PIN is hashed before leaving this device.
+          This PIN is for you. Type it on your child's phone to open a blocked app for a short time. Keep it to yourself: it can also remove supervision.
         </p>
         {currentPin && (
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: `${spacing.sm}px`, padding: `${spacing.sm}px ${spacing.md}px`, backgroundColor: colors.surface.base, borderRadius: `${radius.md}px`, marginBottom: `${spacing.md}px` }}>
@@ -705,39 +571,37 @@ export default function Settings() {
       {settingsLoaded && relayStatus && (
         <Collapsible title="Connection" icon="ShareNetwork" open={connectionOpen} onToggle={() => setConnectionOpen(o => !o)} {...collapsibleProps}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: `${spacing.md}px` }}>
-            <span style={{ fontSize: '14px', color: colors.text.primary }}>Use the PearGuard relay when a direct connection fails</span>
-            <Toggle checked={relayEnabled} onChange={handleRelayToggle} ariaLabel="Use the relay when a direct connection fails" />
+            <span style={{ fontSize: '14px', color: colors.text.primary }}>Use our relay when the devices cannot connect directly</span>
+            <Toggle checked={relayEnabled} onChange={handleRelayToggle} ariaLabel="Use our relay when the devices cannot connect directly" />
           </div>
           <p style={{ fontSize: '12px', color: colors.text.muted, marginTop: `${spacing.sm}px`, marginBottom: 0 }}>
-            Your devices always try to connect to each other directly first. On some mobile and home networks a
-            direct connection is impossible, and without a helper the parent device simply cannot reach the child.
-            When that happens PearGuard passes the connection through a relay we run.
+            Your devices connect to each other directly. Some networks do not allow that. PearGuard then passes the
+            connection through a relay that we run.
           </p>
           <p style={{ fontSize: '12px', color: colors.text.muted, marginTop: `${spacing.sm}px`, marginBottom: 0 }}>
-            The relay cannot read anything it carries - everything stays encrypted between your two devices. It does
-            see that two devices are talking and how much data they send. Turn this off to stay strictly device-to-device,
-            knowing some networks will then never connect.
+            The relay cannot read anything. It sees that two devices are connected and how much data they send. If you
+            turn it off, your devices cannot connect on some networks.
           </p>
           {relayStatus.relaying && (
             <div style={{ marginTop: `${spacing.md}px`, fontSize: '12px', color: colors.text.secondary }}>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span>Times a direct connection failed and the relay was tried</span>
+                <span>Relay needed</span>
                 <span style={{ color: colors.text.primary }}>{relayStatus.relaying.attempts}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4 }}>
-                <span>Of those, connected through the relay</span>
+                <span>Relay worked</span>
                 <span style={{ color: colors.text.primary }}>{relayStatus.relaying.successes}</span>
               </div>
               {relayStatus.relaying.attempts === 0 && (
                 <p style={{ marginTop: `${spacing.sm}px`, marginBottom: 0, color: colors.text.muted }}>
-                  Zero is the good number here - it means your devices have always managed to connect directly.
+                  Your devices have always connected directly.
                 </p>
               )}
             </div>
           )}
           {relayStatus.randomized && (
             <p style={{ fontSize: '12px', color: colors.text.muted, marginTop: `${spacing.sm}px`, marginBottom: 0 }}>
-              This device is on a network that blocks direct connections entirely, so it uses the relay every time.
+              This network does not allow direct connections, so PearGuard always uses the relay here.
             </p>
           )}
         </Collapsible>
@@ -749,27 +613,23 @@ export default function Settings() {
       <SettingsGroup title="Data" colors={colors} spacing={spacing}>
 
       {settingsLoaded && (
-        <Collapsible title="Device Backup" icon="Export" open={backupOpen} onToggle={() => setBackupOpen(o => !o)} {...collapsibleProps}>
+        <Collapsible title="Backup" icon="Export" open={backupOpen} onToggle={() => setBackupOpen(o => !o)} {...collapsibleProps}>
           <div style={{ fontSize: '13px', color: colors.text.muted, marginBottom: `${spacing.sm}px` }}>
-            Save your full parent state (identity, children, policies) to migrate to a new device. To restore a backup, install the app on a fresh device and choose "Restore parent from backup" on the welcome screen.
+            Save your children, their rules and your settings to a file, for example for a new phone. To restore it, install PearGuard on the new phone and tap "Restore parent from backup" on the first page.
           </div>
           <div style={{ display: 'flex', justifyContent: 'center' }}>
-            <Button variant="secondary" icon="Export" onClick={() => { window.callBare('haptic:tap'); setBackupMode('export'); }}>Export backup</Button>
+            <Button variant="secondary" icon="Export" onClick={() => { window.callBare('haptic:tap'); setBackupOpened(true); }}>Save backup</Button>
           </div>
         </Collapsible>
       )}
 
-      <Collapsible title="Storage" icon="Trash" open={storageOpen} onToggle={() => setStorageOpen(o => !o)} {...collapsibleProps}>
+      <Collapsible title="Free up space" icon="Trash" open={storageOpen} onToggle={() => setStorageOpen(o => !o)} {...collapsibleProps}>
         <p style={{ fontSize: '12px', color: colors.text.muted, marginBottom: `${spacing.md}px`, marginTop: 0 }}>
-          The local database grows over time as telemetry (usage reports, alerts, sessions) accumulates. Check the current footprint and reclaim disk when it gets large.
+          PearGuard keeps old usage reports and alerts on this phone. You can delete them to free up space.
         </p>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: `${spacing.sm}px`, alignItems: 'center' }}>
-          <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); handleStorageBreakdown(); }} disabled={storageBusy} style={{ minWidth: '200px' }}>Storage Breakdown</Button>
-          <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); handleStorageAnalyze(); }} disabled={storageBusy} style={{ minWidth: '200px' }}>Analyze Reclaimable</Button>
-          <Button onClick={() => { window.callBare('haptic:tap'); setReclaimConfirm(true); }} disabled={storageBusy || !storageAnalyze} style={{ minWidth: '200px' }}>Reclaim Storage</Button>
+        <div style={{ display: 'flex', justifyContent: 'center' }}>
+          <Button variant="secondary" onClick={() => runStorage('storage:analyze', (res) => setToFree(res.reclaimableBytes))} disabled={storageBusy}>Free up space</Button>
         </div>
-        {storageBusy && <p style={{ fontSize: '13px', color: colors.text.muted, margin: `${spacing.md}px 0 0`, textAlign: 'center' }}>Working...</p>}
-        {storageError && <p style={{ fontSize: '13px', color: colors.error, margin: `${spacing.md}px 0 0`, textAlign: 'center' }}>{storageError}</p>}
       </Collapsible>
 
       </SettingsGroup>
@@ -777,38 +637,31 @@ export default function Settings() {
       {/* Modals live outside the groups: they render nothing until opened. */}
       {errorPopup}
       <DeviceBackupModal
-        visible={backupMode !== null}
-        mode={backupMode || 'export'}
-        onClose={() => setBackupMode(null)}
+        visible={backupOpened}
+        onClose={() => setBackupOpened(false)}
       />
 
-      <StorageModal
-        modal={storageModal}
-        onClose={() => setStorageModal(null)}
-        breakdown={storageBreakdown}
-        analyze={storageAnalyze}
-        result={reclaimResult}
-        colors={colors}
-        typography={typography}
-        spacing={spacing}
-        radius={radius}
-        formatBytes={formatBytes}
-      />
-
-      {reclaimConfirm && (
-        <div onClick={() => setReclaimConfirm(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: `${spacing.lg}px` }}>
-          <div onClick={(e) => e.stopPropagation()} style={{ backgroundColor: colors.surface.card, borderRadius: `${radius.lg}px`, padding: `${spacing.lg}px`, maxWidth: 420, width: '100%', border: `1px solid ${colors.border}` }}>
-            <h3 style={{ ...typography.subheading, color: colors.text.primary, margin: 0, marginBottom: `${spacing.md}px`, textAlign: 'center' }}>Reclaim Storage?</h3>
-            <p style={{ fontSize: '13px', color: colors.text.secondary, margin: 0, marginBottom: `${spacing.lg}px`, lineHeight: 1.5, textAlign: 'center' }}>
-              This permanently deletes historical usage reports, alerts, override grants, bypass events and session logs. Identity, children, policies and pending requests are preserved.
-            </p>
-            <div style={{ display: 'flex', gap: `${spacing.sm}px`, justifyContent: 'center' }}>
-              <Button variant="secondary" onClick={() => setReclaimConfirm(false)} style={{ flex: 1, maxWidth: 160 }}>Cancel</Button>
-              <Button onClick={() => { window.callBare('haptic:tap'); handleStorageReclaim(); }} style={{ flex: 1, maxWidth: 160 }}>Reclaim now</Button>
-            </div>
-          </div>
+      <Modal
+        visible={toFree !== null}
+        onClose={() => setToFree(null)}
+        title={`Free up about ${formatBytes(toFree || 0)}?`}
+        footer={<>
+          <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); setToFree(null); }} style={{ flex: 1 }}>Cancel</Button>
+          <Button variant="danger" disabled={storageBusy} onClick={() => runStorage('storage:rebuild', (res) => { setToFree(null); setFreed(res.freed); })} style={{ flex: 1 }}>Delete</Button>
+        </>}
+      >
+        <div style={{ textAlign: 'center' }}>
+          This deletes all usage reports, alerts and answered requests on this phone for good. Your children, their rules, your PIN and open requests stay.
         </div>
-      )}
+      </Modal>
+      <Modal
+        visible={freed !== null}
+        onClose={() => setFreed(null)}
+        title={`${formatBytes(freed || 0)} freed`}
+        footer={<Button onClick={() => { window.callBare('haptic:tap'); setFreed(null); }} style={{ flex: 1 }}>OK</Button>}
+      >
+        <div style={{ textAlign: 'center' }}>Your children and their rules are still here.</div>
+      </Modal>
 
       {/* No global save button: every section on this page persists on change. */}
       <div style={{ height: `${spacing.xxl}px` }} />

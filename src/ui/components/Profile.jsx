@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { useTheme } from '../theme.js'
+import { dayAndClock } from '../time.js'
 import Icon from '../icons.js'
 import Avatar from './Avatar.jsx'
 import AvatarPicker from './AvatarPicker.jsx'
@@ -435,7 +436,7 @@ export default function Profile({ mode }) {
               <div>
                 <p style={{ fontSize: '13px', color: colors.text.secondary, marginTop: 0 }}>
                   This device will stop being supervised on{' '}
-                  {new Date(leaveState.effectiveAt).toLocaleString([], { weekday: 'long', hour: 'numeric', minute: '2-digit' })}.
+                  {dayAndClock(leaveState.effectiveAt)}.
                   Your parent has been told and can stop it.
                 </p>
                 <input

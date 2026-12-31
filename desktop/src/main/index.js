@@ -76,7 +76,7 @@ const { computePrune } = require('../enforcement/app-prune')
 const { readFileDescription } = require('../enforcement/exe-metadata')
 const { extractWin32Icons } = require('../enforcement/icon-extractor')
 const { ExeMap, DEFAULT_MAP, ALIAS_MAP, LINUX_DEFAULT_MAP, LINUX_ALIAS_MAP } = require('../enforcement/exe-map')
-const { SYSTEM_EXEMPT_BASENAMES, LINUX_SYSTEM_EXEMPT_BASENAMES } = require('../enforcement/block-evaluator')
+const { SYSTEM_EXEMPT_BASENAMES, LINUX_SYSTEM_EXEMPT_BASENAMES, setClock24h } = require('../enforcement/block-evaluator')
 
 // Pick the right exe map and shell-exemption set for the running platform.
 // Kept here so EnforcementController stays platform-agnostic: the host knows
@@ -466,6 +466,19 @@ function markSessionEnd(event) {
   if (tamperDetector) tamperDetector.markSessionEnding()
 }
 
+// 9:00 PM or 21:00, like the region set on the computer. On Linux the region for
+// times can differ from the language, so ask for that one first (de_DE.UTF-8).
+function regionClock24h() {
+  const { LC_ALL, LC_TIME } = process.env
+  const linuxTimes = process.platform === 'linux' && (LC_ALL || LC_TIME || '').split(/[.@]/)[0].replace('_', '-')
+  for (const region of [linuxTimes, app.getSystemLocale()]) {
+    try {
+      if (region) return /^h2/.test(new Intl.DateTimeFormat(region, { hour: 'numeric' }).resolvedOptions().hourCycle)
+    } catch { /* not a region, for example "C" */ }
+  }
+  return false
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 420,
@@ -475,6 +488,7 @@ function createWindow() {
     title: 'PearGuard',
     webPreferences: {
       preload: path.join(__dirname, '..', 'renderer', 'preload.js'),
+      additionalArguments: regionClock24h() ? ['--clock24h'] : [],
       contextIsolation: true,
       nodeIntegration: false,
       devTools: !app.isPackaged,
@@ -574,6 +588,7 @@ function createWindow() {
 Menu.setApplicationMenu(null)
 
 app.whenReady().then(() => {
+  setClock24h(regionClock24h())
   powerMonitor.on('shutdown', () => markSessionEnd('shutdown'))
   // Migrate the userData root if we're running on top of an old install that
   // used the legacy package name (`pearguard-windows`). Must happen BEFORE
@@ -1044,7 +1059,7 @@ app.whenReady().then(() => {
       } else {
         const reason = result.reason === 'pin-not-verified' ? 'PIN verification expired. Try again.'
           : result.reason === 'invalid-duration' ? 'Unsupported duration.'
-          : 'Could not apply override.'
+          : 'That did not work. Please try again.'
         overlay.notifyResult('overlay:pin-override-result', { ok: false, error: reason })
       }
     })

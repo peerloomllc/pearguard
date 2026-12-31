@@ -222,7 +222,7 @@ window.overlay.onPinOverrideResult((result) => {
     els.pinDurationStatus.textContent = 'Unlocked.'
     els.pinDurationStatus.className = 'status ok'
   } else {
-    els.pinDurationStatus.textContent = result.error || 'Could not apply override.'
+    els.pinDurationStatus.textContent = result.error || 'That did not work. Please try again.'
     els.pinDurationStatus.className = 'status error'
     for (const b of els.pinDurationGrid.querySelectorAll('button')) b.disabled = false
   }

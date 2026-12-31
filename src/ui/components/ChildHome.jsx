@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import ChildRequests from './ChildRequests.jsx'
 import { useTheme } from '../theme.js'
+import { clock } from '../time.js'
 import Icon from '../icons.js'
 import Modal from './primitives/Modal.jsx'
 import { useErrorPopup } from './primitives/ErrorPopup.jsx'
@@ -76,10 +77,6 @@ function AppList({ items, emptyText, colors, typography, spacing, radius }) {
 
 const ASK_OPTIONS_MINUTES = [15, 30, 60]
 
-function formatClock(ms) {
-  return new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-}
-
 // "in 2h 15m" / "in 20m" / "in under a minute"
 function formatCountdown(ms) {
   const mins = Math.round((ms - Date.now()) / 60000)
@@ -133,8 +130,8 @@ function BedtimeSection({ nextSchedule, colors, typography, spacing, radius }) {
           <Icon name="Clock" size={18} color={nextSchedule.active ? colors.error : colors.text.secondary} />
           <div style={{ ...typography.caption, color: colors.text.primary }}>
             {nextSchedule.active
-              ? <>{nextSchedule.label} until <strong>{formatClock(nextSchedule.at)}</strong></>
-              : <>{nextSchedule.label} at <strong>{formatClock(nextSchedule.at)}</strong>{' '}
+              ? <>{nextSchedule.label} until <strong>{clock(nextSchedule.at)}</strong></>
+              : <>{nextSchedule.label} at <strong>{clock(nextSchedule.at)}</strong>{' '}
                   <span style={{ color: colors.text.secondary }}>({formatCountdown(nextSchedule.at)})</span></>}
           </div>
         </div>
@@ -369,7 +366,7 @@ export default function ChildHome({ openDetail, openRequestsSeq = 0 }) {
             </div>
             {homeData.lockUntil > Date.now() ? (
               <div style={{ ...typography.caption, color: colors.text.secondary, marginTop: `${spacing.xs}px` }}>
-                Unlocks at {new Date(homeData.lockUntil).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+                Unlocks at {clock(homeData.lockUntil)}
               </div>
             ) : null}
             {homeData.lockMessage ? (
@@ -436,7 +433,7 @@ export default function ChildHome({ openDetail, openRequestsSeq = 0 }) {
       {/* Active overrides — conditional, unlike the sections above: it's a
           transient state, not a rule that can be "unset". */}
       {homeData.activeOverrides.length > 0 && (
-        <Section title="Active overrides" colors={colors} typography={typography} spacing={spacing}>
+        <Section title="Extra time" colors={colors} typography={typography} spacing={spacing}>
           {homeData.activeOverrides.map((o, i) => (
             <div key={i} style={{
               display: 'flex',
@@ -451,7 +448,7 @@ export default function ChildHome({ openDetail, openRequestsSeq = 0 }) {
               <div>
                 <div style={{ fontWeight: '600', fontSize: '14px', color: colors.text.primary }}>{o.appName}</div>
                 <div style={{ fontSize: '12px', color: colors.text.muted, marginTop: '2px' }}>
-                  {o.source === 'parent-approved' ? 'Granted by parent' : 'PIN override'}
+                  {o.source === 'parent-approved' ? 'From your parent' : 'Opened with the parent PIN'}
                 </div>
               </div>
               <div style={{ fontSize: '13px', fontWeight: '600', color: colors.primary }}>{timeRemaining(o.expiresAt)} left</div>

@@ -19,9 +19,10 @@ import * as DocumentPicker from 'expo-document-picker'
 import * as Sharing from 'expo-sharing'
 import { useRouter } from 'expo-router'
 import * as Linking from 'expo-linking'
-import { getBareCaller, setBareCaller } from './setup'
+import { getBareCaller, setBareCaller, setEngineStopper } from './setup'
 import ScannerModal from './QrScannerModal'
 import Constants from 'expo-constants'
+import { getCalendars } from 'expo-localization'
 // Shared with the worklet so parent-facing bypass wording stays truthful:
 // some reasons are tampering, others are PearGuard's own limitation.
 import { describeBypassReason } from '../src/bypass-reasons'
@@ -125,6 +126,18 @@ function settlePending (id: number, msg: any) {
   _pending.delete(id)
   entry.cb(msg)
 }
+// After a restore on a parent's new phone: the next page starts the engine again,
+// with the restored data. On a child's phone the engine keeps running.
+setEngineStopper(() => {
+  if (_mode === 'child') return
+  const stopping = _worklet
+  _worklet = null
+  _workletStarted = false
+  _dbReady = false
+  rejectAllPending('restart')
+  stopping?.terminate()
+})
+
 // Settle every in-flight call with an error at once — used when the worklet
 // terminates, so pending promises reject immediately rather than each waiting out
 // its own timeout.
@@ -393,6 +406,18 @@ export default function Root () {
   useEffect(() => {
     if (!isAndroid && webViewReady) webViewRef.current?.injectJavaScript(`document.body.style.webkitTextSizeAdjust='${textSize}%';true;`)
   }, [textSize, webViewReady])
+
+  // 9:00 PM or 21:00, like the phone's own setting.
+  const [clock24h, setClock24h] = useState(() => getCalendars()[0]?.uses24hourClock)
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') setClock24h(getCalendars()[0]?.uses24hourClock)
+    })
+    return () => sub.remove()
+  }, [])
+  useEffect(() => {
+    webViewRef.current?.injectJavaScript(`window.__pear24h=${clock24h ?? undefined};window.__pearRedraw?.();true;`)
+  }, [clock24h])
 
   // Keep module-level inject pointer in sync with current WebView ref on every render
   _injectToWebView = (js: string) => webViewRef.current?.injectJavaScript(js)
@@ -1100,7 +1125,7 @@ export default function Root () {
                 if (isAndroid) {
                   NativeModules.UsageStatsModule?.showPinOverrideNotification?.(childName, appLabel, childPublicKey || '')
                 } else {
-                  showNotification('PIN Override', childName + ' used PIN to open ' + appLabel, childPublicKey, 'activity')
+                  showNotification('Parent PIN used', childName + ' opened ' + appLabel + ' with the PIN', childPublicKey, 'activity')
                 }
               }
               // Notify the parent when a child hits a PIN lockout from repeated wrong guesses
@@ -1146,7 +1171,7 @@ export default function Root () {
                     // and has to go looking for the decision we just told them to make.
                     showNotification(
                       'New App Installed',
-                      childDisplayName + ' installed ' + appLabel + ' — approve or deny?',
+                      childDisplayName + ' installed ' + appLabel + '. Approve or deny?',
                       childPublicKey,
                       'activity',
                     )
@@ -1452,7 +1477,7 @@ export default function Root () {
         source={{ html }}
         style={styles.webview}
         onMessage={onWebViewMessage}
-        injectedJavaScriptBeforeContentLoaded={`window.__pearPlatform=${JSON.stringify(Platform.OS)};window.__pearVersion=${JSON.stringify(Constants.expoConfig?.version ?? '')};${_pendingAlertsNav ? `window.__pendingAlertsNav=${JSON.stringify(_pendingAlertsNav)};` : ''}${(() => {
+        injectedJavaScriptBeforeContentLoaded={`window.__pearPlatform=${JSON.stringify(Platform.OS)};window.__pearVersion=${JSON.stringify(Constants.expoConfig?.version ?? '')};window.__pear24h=${clock24h ?? undefined};${_pendingAlertsNav ? `window.__pendingAlertsNav=${JSON.stringify(_pendingAlertsNav)};` : ''}${(() => {
           const mod = (NativeModules as any).PearGuardScreenshot
           const scene = mod?.scene ?? 0
           const dark = mod?.dark ?? -1

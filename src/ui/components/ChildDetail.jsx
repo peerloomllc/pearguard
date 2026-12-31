@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useTheme } from '../theme.js';
+import { dayAndClock } from '../time.js';
 import Icon from '../icons.js';
 import Button from './primitives/Button.jsx';
 import IconButton from './primitives/IconButton.jsx';
@@ -162,7 +163,7 @@ export default function ChildDetail({ child, initialTab, onBack }) {
               {child.displayName} asked to remove supervision
             </div>
             <div style={{ ...typography.caption, color: colors.text.secondary }}>
-              Happens {new Date(leaveAt).toLocaleString([], { weekday: 'long', hour: 'numeric', minute: '2-digit' })} unless you stop it
+              Happens {dayAndClock(leaveAt)} unless you stop it
             </div>
           </div>
           <Button

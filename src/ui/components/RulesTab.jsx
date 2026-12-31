@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useTheme } from '../theme.js';
+import { clockOf } from '../time.js';
 import Button from './primitives/Button.jsx';
 import IconButton from './primitives/IconButton.jsx';
 import Chip from './primitives/Chip.jsx';
@@ -83,7 +84,6 @@ function ExemptCategoryGroup({ categoryName, apps, exemptSet, onToggle, onSelect
                 type="checkbox"
                 checked={exemptSet.has(packageName)}
                 onChange={() => onToggle(packageName)}
-                aria-label={`Exempt ${appName}`}
               />
               {appName}
             </label>
@@ -104,19 +104,19 @@ function RuleRow({ rule, onEdit, onDelete, colors, typography, spacing, radius }
     }}>
       <div style={{ flex: 1 }}>
         <span style={{ ...typography.body, fontWeight: '600', display: 'block', color: colors.text.primary }}>
-          {rule.label || '(no label)'}
+          {rule.label || '(no name)'}
         </span>
         <span style={{ ...typography.caption, color: colors.text.secondary }}>
-          {activeDays || 'No days'} &bull; {rule.start}&ndash;{rule.end}
+          {activeDays || 'No days'} &bull; {clockOf(rule.start)}&ndash;{clockOf(rule.end)}
         </span>
         {exemptCount > 0 && (
           <span style={{ ...typography.caption, color: colors.primary, display: 'block', marginTop: '2px' }}>
-            {exemptCount} exempt app{exemptCount === 1 ? '' : 's'}
+            {exemptCount} app{exemptCount === 1 ? '' : 's'} still open{exemptCount === 1 ? 's' : ''}
           </span>
         )}
       </div>
-      <Button variant="secondary" onClick={onEdit} aria-label={`Edit rule ${rule.label}`}>Edit</Button>
-      <Button variant="danger" onClick={onDelete} aria-label={`Delete rule ${rule.label}`}>Delete</Button>
+      <Button variant="secondary" onClick={onEdit} aria-label={`Edit ${rule.label}`}>Edit</Button>
+      <Button variant="danger" onClick={onDelete} aria-label={`Delete ${rule.label}`}>Delete</Button>
     </div>
   );
 }
@@ -215,7 +215,7 @@ function ScreenTimeSection({ policy, savePolicy, childPublicKey, colors, typogra
       </div>
       {showInfo && (
         <p style={{ ...typography.caption, color: colors.text.secondary, marginBottom: `${spacing.base}px`, lineHeight: '1.4', padding: `${spacing.sm}px`, background: colors.surface.elevated, borderRadius: `${radius.md}px` }}>
-          A <strong>device-wide cap</strong> on total daily app use. When the child's combined screen time reaches this limit, all apps lock for the rest of the day. Phone, messaging and PearGuard stay available. Leave blank to disable.
+          The most time your child can spend in all apps together each day. When it is used up, all apps are blocked until the next day. Phone, messages and PearGuard still open. Leave it empty for no limit.
         </p>
       )}
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: `${spacing.xs}px` }}>
@@ -249,7 +249,7 @@ function ScreenTimeSection({ policy, savePolicy, childPublicKey, colors, typogra
             onClick={() => { window.callBare('haptic:tap'); setShowExempt((v) => !v); }}
             disabled={disabled}
             aria-expanded={expanded}
-            aria-label={disabled ? `Exempt apps, unavailable: ${hint}` : 'Exempt apps'}
+            aria-label={disabled ? `Apps that always open, unavailable: ${hint}` : 'Apps that always open'}
             style={{
               width: '100%',
               display: 'flex',
@@ -269,17 +269,17 @@ function ScreenTimeSection({ policy, savePolicy, childPublicKey, colors, typogra
             }}
           >
             <span style={{ flex: 1, ...typography.body, fontWeight: '600', color: disabled ? colors.text.muted : colors.text.primary }}>
-              Exempt apps
+              Apps that always open
             </span>
             <span style={{ ...typography.caption, color: !disabled && exemptApps.length > 0 ? colors.primary : colors.text.muted, fontWeight: !disabled && exemptApps.length > 0 ? '600' : '400' }}>
-              {disabled ? hint : (exemptApps.length > 0 ? `${exemptApps.length} exempt` : 'None')}
+              {disabled ? hint : (exemptApps.length > 0 ? `${exemptApps.length} ${exemptApps.length === 1 ? 'app' : 'apps'}` : 'None')}
             </span>
             <span style={{ fontSize: '18px', color: disabled ? colors.text.muted : colors.text.secondary, lineHeight: 1 }}>{expanded ? '⌄' : '›'}</span>
           </button>
           {expanded && (
             <div style={{ marginTop: `${spacing.sm}px` }}>
               <p style={{ ...typography.caption, color: colors.text.secondary, marginBottom: `${spacing.sm}px`, lineHeight: '1.4' }}>
-                Exempt apps don't count toward the daily total and stay usable once it runs out. Any per-app limit you've set still applies to them.
+                These apps do not use up the daily time and still open when it is gone. Their own limits still apply.
               </p>
               {Object.keys(appsByCategory).sort().map((cat) => (
                 <ExemptCategoryGroup
@@ -353,7 +353,7 @@ function ScheduleSection({ policy, savePolicy, childPublicKey, footerEl, colors,
   }
 
   function handleSaveRule() {
-    if (!newRule.label.trim()) { showError('Label is required'); return; }
+    if (!newRule.label.trim()) { showError('Give it a name'); return; }
     if (newRule.days.length === 0) { showError('Select at least one day'); return; }
     let schedules;
     if (editingIndex !== null) {
@@ -414,28 +414,29 @@ function ScheduleSection({ policy, savePolicy, childPublicKey, footerEl, colors,
     color: colors.text.primary,
     width: '100%',
     boxSizing: 'border-box',
+    WebkitAppearance: 'none', // on iPhone, time fields keep their own width without this
   };
 
   return (
     <div>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: `${spacing.xs}px`, marginBottom: `${spacing.sm}px` }}>
         <h3 style={{ ...typography.subheading, fontWeight: '600', color: colors.text.primary, margin: 0 }}>
-          Active Rules
+          Blocked times
         </h3>
         <IconButton
           name="Info"
-          label="About schedule rules"
+          label="About blocked times"
           color={colors.text.secondary}
           onClick={() => { window.callBare('haptic:tap'); setShowInfo((v) => !v); }}
         />
       </div>
       {showInfo && (
         <p style={{ ...typography.caption, color: colors.text.secondary, marginBottom: `${spacing.base}px`, lineHeight: '1.4', padding: `${spacing.sm}px`, background: colors.surface.elevated, borderRadius: `${radius.md}px` }}>
-          Schedule rules define <strong>blackout windows</strong> - times when apps are blocked. Apps are allowed outside these windows.
+          Apps are blocked during these times, for example at night or during school.
         </p>
       )}
       {schedules.length === 0 && (
-        <p style={{ ...typography.body, color: colors.text.muted, textAlign: 'center' }}>No blackout rules yet.</p>
+        <p style={{ ...typography.body, color: colors.text.muted, textAlign: 'center' }}>No blocked times yet.</p>
       )}
       {schedules.map((rule, i) => (
         <RuleRow
@@ -452,26 +453,25 @@ function ScheduleSection({ policy, savePolicy, childPublicKey, footerEl, colors,
 
       {!showForm && (
         <div style={{ display: 'flex', justifyContent: 'center', marginTop: `${spacing.xl}px` }}>
-          <Button icon="Plus" onClick={() => { window.callBare('haptic:tap'); setShowForm(true); }} aria-label="Add schedule rule">
-            Add Rule
+          <Button icon="Plus" onClick={() => { window.callBare('haptic:tap'); setShowForm(true); }}>
+            Add blocked time
           </Button>
         </div>
       )}
 
       {showForm && (<>
       <h3 style={{ ...typography.subheading, fontWeight: '600', color: colors.text.primary, marginTop: `${spacing.xl}px`, marginBottom: `${spacing.sm}px` }}>
-        {editingIndex !== null ? 'Edit Rule' : 'Add Rule'}
+        {editingIndex !== null ? 'Edit blocked time' : 'Add blocked time'}
       </h3>
       <div style={{ display: 'flex', flexDirection: 'column', gap: `${spacing.md}px` }}>
         <label style={{ display: 'flex', flexDirection: 'column', gap: `${spacing.xs}px`, ...typography.caption, color: colors.text.secondary }}>
-          Label
+          Name
           <input
             type="text"
             value={newRule.label}
             onChange={(e) => setNewRule({ ...newRule, label: e.target.value })}
             placeholder="e.g. Bedtime"
             style={inputStyle}
-            aria-label="Rule label"
           />
         </label>
 
@@ -511,9 +511,9 @@ function ScheduleSection({ policy, savePolicy, childPublicKey, footerEl, colors,
 
         {totalAppCount > 0 && (
           <div>
-            <div style={{ ...typography.caption, color: colors.text.secondary, marginBottom: `${spacing.xs}px` }}>Exempt apps</div>
+            <div style={{ ...typography.caption, color: colors.text.secondary, marginBottom: `${spacing.xs}px` }}>Apps that still open</div>
             <p style={{ ...typography.caption, color: colors.text.muted, margin: `2px 0 ${spacing.sm}px` }}>
-              These apps will not be blocked during this window.
+              These apps still open during this time.
             </p>
             <div style={{
               display: 'flex', flexDirection: 'column',
@@ -555,8 +555,8 @@ function ScheduleSection({ policy, savePolicy, childPublicKey, footerEl, colors,
           background: colors.surface.base,
           borderTop: `1px solid ${colors.divider}`,
         }}>
-          <Button onClick={handleSaveRule} aria-label={editingIndex !== null ? 'Save schedule rule' : 'Add schedule rule'} style={{ flex: 1 }}>
-            {editingIndex !== null ? 'Save Changes' : 'Add Rule'}
+          <Button onClick={handleSaveRule} style={{ flex: 1 }}>
+            {editingIndex !== null ? 'Save Changes' : 'Add blocked time'}
           </Button>
           <Button variant="secondary" onClick={handleCancelEdit} style={{ flex: 1 }}>
             Cancel

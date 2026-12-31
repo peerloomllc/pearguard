@@ -1,4 +1,5 @@
 import React from 'react'
+import { clock } from '../../time.js'
 import { render, screen, waitFor, act } from '@testing-library/react'
 import ChildRequests from '../ChildRequests.jsx'
 
@@ -240,9 +241,7 @@ test('displays package names and formatted timestamps', async () => {
   await waitFor(() => {
     expect(screen.getByText('com.example.myapp')).toBeInTheDocument()
   })
-  // Verify timestamp is formatted
-  const timestamp = new Date(now).toLocaleTimeString()
-  expect(screen.getByText(timestamp)).toBeInTheDocument()
+  expect(screen.getByText(clock(now))).toBeInTheDocument()
 })
 
 test("a denied request shows the parent's note under it, newest first", async () => {

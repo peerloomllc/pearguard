@@ -505,7 +505,7 @@ const styles = StyleSheet.create({
   description:      { color: colors.text.secondary, fontSize: 13, fontFamily: fontFamily.regular, textAlign: 'center', lineHeight: 19, marginBottom: spacing.base },
   button:           { backgroundColor: colors.surface.tintedGreen, borderWidth: 1, borderColor: colors.primary, borderRadius: radius.lg, paddingVertical: 14, paddingHorizontal: spacing.lg, width: '100%', alignItems: 'center', marginBottom: spacing.base },
   buttonText:       { color: colors.primary, fontSize: 15, fontFamily: fontFamily.semibold },
-  skipButton:       { backgroundColor: 'transparent', borderRadius: radius.lg, paddingVertical: 12, paddingHorizontal: spacing.lg, width: '100%', alignItems: 'center', marginBottom: spacing.base },
+  skipButton:       { backgroundColor: 'transparent', borderRadius: radius.lg, minHeight: 44, paddingVertical: 12, paddingHorizontal: spacing.lg, width: '100%', alignItems: 'center', marginBottom: spacing.base },
   skipButtonText:   { color: colors.text.muted, fontSize: 14, fontFamily: fontFamily.regular },
   buttonPair:       { backgroundColor: colors.surface.tintedBlue, borderWidth: 1, borderColor: colors.accent, borderRadius: radius.lg, paddingVertical: 14, paddingHorizontal: spacing.lg, width: '100%', alignItems: 'center', marginBottom: spacing.base },
   buttonPairText:   { color: colors.accent, fontSize: 15, fontFamily: fontFamily.semibold },

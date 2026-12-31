@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useTheme } from '../theme.js';
 import Icon from '../icons.js';
 import Button from './primitives/Button.jsx';
+import IconButton from './primitives/IconButton.jsx';
 import Avatar from './Avatar.jsx';
 import UsageTab from './UsageTab.jsx';
 import AppsTab from './AppsTab.jsx';
@@ -11,7 +12,9 @@ import AdvancedTab from './AdvancedTab.jsx';
 import UsageReports from './UsageReports.jsx';
 import Modal from './primitives/Modal.jsx';
 import Input from './primitives/Input.jsx';
+import StatusDot from './primitives/StatusDot.jsx';
 import GrantTimeModal from './GrantTimeModal.jsx';
+import UnlockModal from './UnlockModal.jsx';
 import PauseModal from './PauseModal.jsx';
 
 const TABS = [
@@ -40,6 +43,7 @@ export default function ChildDetail({ child, initialTab, onBack }) {
   }, []);
   const [showReports, setShowReports] = useState(() => !!window.__pearScreenshotShowReports);
   const [confirmLock, setConfirmLock] = useState(false);
+  const [confirmUnlock, setConfirmUnlock] = useState(false);
   const [locked, setLocked] = useState(child.locked || false);
   const [lockMessage, setLockMessage] = useState('');
   // Proactive "grant bonus time" — hand out screen time with no child request.
@@ -52,11 +56,8 @@ export default function ChildDetail({ child, initialTab, onBack }) {
 
   function onLockButtonClick() {
     window.callBare('haptic:tap');
-    if (locked) {
-      applyLock(false);
-    } else {
-      setConfirmLock(true);
-    }
+    if (locked) setConfirmUnlock(true);
+    else setConfirmLock(true);
   }
 
   async function applyLock(newLocked, message) {
@@ -65,7 +66,8 @@ export default function ChildDetail({ child, initialTab, onBack }) {
     if (newLocked) setPauseUntil(0);
   }
 
-  async function handleConfirmLock() {
+  async function handleConfirmLock(e) {
+    if (e.detail > 1) return;
     window.callBare('haptic:tap');
     setConfirmLock(false);
     await applyLock(true, lockMessage);
@@ -106,48 +108,32 @@ export default function ChildDetail({ child, initialTab, onBack }) {
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', backgroundColor: colors.surface.base }}>
       {/* Top bar */}
       <div style={{
-        display: 'flex', alignItems: 'center', gap: `${spacing.md}px`,
-        padding: `${spacing.md}px ${spacing.base}px`,
+        display: 'flex', alignItems: 'center', gap: `${spacing.sm}px`,
+        padding: `${spacing.xs}px`,
         borderBottom: `1px solid ${colors.border}`,
         backgroundColor: colors.surface.card,
       }}>
-        <button onClick={onBack} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: `${spacing.xs}px` }}>
-          <Icon name="CaretLeft" size={20} color={colors.primary} />
-        </button>
+        <IconButton name="CaretLeft" label="Back" color={colors.primary} onClick={onBack} style={{ marginRight: `-${spacing.sm}px` }} />
         <Avatar avatar={child.avatarThumb} name={child.displayName} size={32} />
-        <span style={{
-          width: '10px', height: '10px', borderRadius: '50%',
-          backgroundColor: child.isOnline ? colors.success : colors.text.muted,
-          flexShrink: 0,
-        }} />
-        <span style={{ ...typography.subheading, color: colors.text.primary, fontWeight: '600', flex: 1 }}>
+        <StatusDot online={child.isOnline} />
+        <span style={{ ...typography.subheading, color: colors.text.primary, fontWeight: '600', flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
           {child.displayName}
         </span>
 
-        <button
+        <IconButton
+          name="SunDim"
+          label={isPaused ? 'Free time active' : 'Pause protection'}
+          color={isPaused ? colors.secondary : colors.text.secondary}
+          weight={isPaused ? 'fill' : 'regular'}
           onClick={openPause}
-          style={{ background: 'none', border: 'none', cursor: 'pointer', padding: `${spacing.xs}px` }}
-          aria-label={isPaused ? 'Free time active' : 'Pause protection'}
-        >
-          <Icon name="SunDim" size={20} color={isPaused ? colors.secondary : colors.text.muted} weight={isPaused ? 'fill' : 'regular'} />
-        </button>
-
-        <button
-          onClick={openGrant}
-          style={{ background: 'none', border: 'none', cursor: 'pointer', padding: `${spacing.xs}px` }}
-          aria-label="Grant bonus time"
-        >
-          <Icon name="Clock" size={20} color={colors.text.muted} />
-        </button>
-
-        <button
+        />
+        <IconButton name="Clock" label="Bonus time" color={colors.text.secondary} onClick={openGrant} />
+        <IconButton
+          name={locked ? 'LockSimple' : 'LockSimpleOpen'}
+          label={locked ? 'Unlock device' : 'Lock device'}
+          color={locked ? colors.error : colors.text.secondary}
           onClick={onLockButtonClick}
-          style={{ background: 'none', border: 'none', cursor: 'pointer', padding: `${spacing.xs}px` }}
-          aria-label={locked ? 'Unlock device' : 'Lock device'}
-        >
-          <Icon name={locked ? 'LockSimple' : 'LockSimpleOpen'} size={20} color={locked ? colors.error : colors.text.muted} />
-        </button>
-
+        />
       </div>
 
       {/* The child asked to remove supervision. This is the one place the parent
@@ -161,7 +147,7 @@ export default function ChildDetail({ child, initialTab, onBack }) {
         }}>
           <Icon name="Warning" size={20} color={colors.error} />
           <div style={{ flex: 1 }}>
-            <div style={{ ...typography.body, fontWeight: '600', color: colors.error }}>
+            <div style={{ ...typography.body, fontWeight: '600', color: colors.text.primary }}>
               {child.displayName} asked to remove supervision
             </div>
             <div style={{ ...typography.caption, color: colors.text.secondary }}>
@@ -170,6 +156,7 @@ export default function ChildDetail({ child, initialTab, onBack }) {
           </div>
           <Button
             variant="secondary"
+            style={{ backgroundColor: colors.surface.card }}
             onClick={async () => {
               window.callBare('haptic:tap');
               await window.callBare('child:cancelLeave', { childPublicKey: child.publicKey }).catch(() => {});
@@ -183,7 +170,7 @@ export default function ChildDetail({ child, initialTab, onBack }) {
 
       {/* Sub-tabs */}
       <div style={{
-        display: 'flex', overflowX: 'auto', justifyContent: 'center',
+        display: 'flex', overflowX: 'auto',
         borderBottom: `1px solid ${colors.border}`,
         backgroundColor: colors.surface.card,
       }}>
@@ -195,8 +182,8 @@ export default function ChildDetail({ child, initialTab, onBack }) {
               data-tour-id={`child-tab-${t.key}`}
               onClick={() => { window.callBare('haptic:tap'); setTab(t.key); }}
               style={{
-                flex: '0 0 auto', display: 'flex', alignItems: 'center', gap: `${spacing.xs}px`,
-                padding: `${spacing.sm + 2}px ${spacing.md + 2}px`,
+                flex: '1 0 auto', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: `${spacing.xs}px`,
+                padding: `${spacing.sm}px ${spacing.xs}px`, minWidth: '44px', minHeight: '44px',
                 border: 'none', background: 'none', cursor: 'pointer',
                 borderBottom: `2px solid ${active ? colors.primary : 'transparent'}`,
                 ...typography.caption,
@@ -205,7 +192,7 @@ export default function ChildDetail({ child, initialTab, onBack }) {
                 whiteSpace: 'nowrap',
               }}
             >
-              <Icon name={t.icon} size={16} color={active ? colors.primary : colors.text.muted} weight={active ? 'fill' : 'regular'} />
+              <Icon name={t.icon} size={18} color={active ? colors.primary : colors.text.muted} weight={active ? 'fill' : 'regular'} />
               {t.label}
             </button>
           );
@@ -243,6 +230,13 @@ export default function ChildDetail({ child, initialTab, onBack }) {
           maxLength={280}
         />
       </Modal>
+
+      <UnlockModal
+        child={child}
+        visible={confirmUnlock}
+        onClose={() => setConfirmUnlock(false)}
+        onUnlock={() => { setConfirmUnlock(false); applyLock(false); }}
+      />
 
       <GrantTimeModal child={child} visible={grantOpen} onClose={() => setGrantOpen(false)} />
 

@@ -2,6 +2,7 @@ import React, { useEffect, useState, useRef } from 'react';
 import { useTheme } from '../theme.js';
 import Icon from '../icons.js';
 import Button from './primitives/Button.jsx';
+import IconButton from './primitives/IconButton.jsx';
 import QRCode from 'qrcode';
 import { useInviteEnded } from './useInviteEnded.js';
 
@@ -135,25 +136,22 @@ export default function InviteCard({ onConnected, onDismiss }) {
 
   const inputStyle = {
     padding: '10px',
-    border: `1px solid ${colors.border}`,
+    border: `1px solid ${colors.edge}`,
     borderRadius: `${radius.md}px`,
-    fontSize: '15px',
+    fontSize: '16px',
+    minHeight: '44px',
     backgroundColor: colors.surface.input,
     color: colors.text.primary,
   };
 
   const dismissButton = (
-    <button
+    <IconButton
+      name="X"
+      label="Dismiss invite"
+      color={colors.text.muted}
       onClick={onDismiss}
-      style={{
-        position: 'absolute', top: `${spacing.base}px`, right: `${spacing.base}px`,
-        background: 'none', border: 'none', cursor: 'pointer', padding: `${spacing.xs}px`,
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-      }}
-      aria-label="Dismiss invite"
-    >
-      <Icon name="X" size={20} color={colors.text.muted} />
-    </button>
+      style={{ position: 'absolute', top: `${spacing.xs}px`, right: `${spacing.xs}px` }}
+    />
   );
 
   if (error) {
@@ -210,7 +208,7 @@ export default function InviteCard({ onConnected, onDismiss }) {
         <div style={{ display: 'flex', justifyContent: 'center', marginTop: `${spacing.base}px` }}>
           <button
             onClick={() => { setScanState('idle'); setScanError(null); setUiMode('methodPicker'); }}
-            style={{ background: 'none', border: 'none', color: colors.text.secondary, fontSize: '13px', cursor: 'pointer', padding: 0 }}
+            style={{ minWidth: '44px', minHeight: '44px', background: 'none', border: 'none', color: colors.text.secondary, fontSize: '13px', cursor: 'pointer', padding: 0 }}
           >
             Back
           </button>
@@ -302,7 +300,7 @@ export default function InviteCard({ onConnected, onDismiss }) {
         <div style={{ display: 'flex', justifyContent: 'center', marginTop: `${spacing.base}px` }}>
           <button
             onClick={() => setUiMode('methodPicker')}
-            style={{ background: 'none', border: 'none', color: colors.text.secondary, fontSize: '13px', cursor: 'pointer', padding: 0 }}
+            style={{ minWidth: '44px', minHeight: '44px', background: 'none', border: 'none', color: colors.text.secondary, fontSize: '13px', cursor: 'pointer', padding: 0 }}
           >
             Back
           </button>
@@ -332,21 +330,21 @@ export default function InviteCard({ onConnected, onDismiss }) {
           <button
             onClick={handleShare}
             disabled={sharing}
-            style={{ background: 'none', border: 'none', color: colors.primary, fontSize: '13px', cursor: sharing ? 'wait' : 'pointer', padding: 0, opacity: sharing ? 0.6 : 1 }}
+            style={{ minWidth: '44px', minHeight: '44px', background: 'none', border: 'none', color: colors.primary, fontSize: '13px', cursor: sharing ? 'wait' : 'pointer', padding: 0, opacity: sharing ? 0.6 : 1 }}
           >
             {sharing ? 'Generating...' : 'Share Link'}
           </button>
           <span style={{ color: colors.text.muted, fontSize: '13px' }}>·</span>
           <button
             onClick={() => { window.callBare('haptic:tap'); setUiMode('paste'); setScanState('idle'); }}
-            style={{ background: 'none', border: 'none', color: colors.primary, fontSize: '13px', cursor: 'pointer', padding: 0 }}
+            style={{ minWidth: '44px', minHeight: '44px', background: 'none', border: 'none', color: colors.primary, fontSize: '13px', cursor: 'pointer', padding: 0 }}
           >
             Paste Link
           </button>
         </div>
         <button
           onClick={onDismiss}
-          style={{ background: 'none', border: 'none', color: colors.text.secondary, fontSize: '13px', cursor: 'pointer', padding: 0, alignSelf: 'center' }}
+          style={{ minWidth: '44px', minHeight: '44px', background: 'none', border: 'none', color: colors.text.secondary, fontSize: '13px', cursor: 'pointer', padding: 0, alignSelf: 'center' }}
         >
           Cancel
         </button>

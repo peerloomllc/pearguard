@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react'
 import { useTheme } from '../theme.js'
+import Button from './primitives/Button.jsx'
 
 function statusBadge(status, colors) {
   switch (status) {
@@ -80,21 +81,9 @@ export default function ChildRequests({ embedded = false } = {}) {
       }}>
         {!embedded && <h2 style={{ ...typography.display, color: colors.text.primary, margin: 0 }}>My Requests</h2>}
         {hasResolved && (
-          <button
-            onClick={() => { window.callBare('haptic:tap'); handleClearResolved(); }}
-            disabled={clearing}
-            style={{
-              ...typography.caption,
-              padding: `${spacing.xs}px ${spacing.md}px`,
-              border: `1px solid ${colors.border}`,
-              borderRadius: `${radius.md}px`,
-              background: colors.surface.card,
-              color: colors.text.secondary,
-              cursor: clearing ? 'not-allowed' : 'pointer',
-            }}
-          >
+          <Button variant="secondary" disabled={clearing} onClick={() => { window.callBare('haptic:tap'); handleClearResolved(); }}>
             {clearing ? 'Clearing...' : 'Clear resolved'}
-          </button>
+          </Button>
         )}
       </div>
 

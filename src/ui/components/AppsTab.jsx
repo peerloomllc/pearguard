@@ -24,7 +24,8 @@ const ANIMATION_STYLES = `
 }
 `;
 
-const ICON_COLORS = ['#4285f4','#ea4335','#fbbc05','#34a853','#ff6d00','#46bdc6','#7b1fa2','#c62828'];
+// White initials reach a contrast of 4.5 on each of these.
+const ICON_COLORS = ['#1967d2','#c5221f','#8a6100','#137333','#b04a00','#0b7285','#7b1fa2','#ad1457'];
 
 function getInitials(name) {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
@@ -141,12 +142,12 @@ function AppRow({ childPublicKey, packageName, appData, onUpdate, onDecide, over
         )}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', flex: 1 }}>
           <span style={{ fontSize: '14px', color: colors.text.primary, fontWeight: '500' }}>{appData.appName || packageName}</span>
-          {appData.appName && <span style={{ fontSize: '11px', fontFamily: 'monospace', color: colors.text.muted }}>{packageName}</span>}
-          {addedDate && <span style={{ fontSize: '11px', color: colors.text.muted, marginTop: '1px' }}>Added {addedDate}</span>}
+          {appData.appName && <span style={{ fontSize: '12px', overflowWrap: 'anywhere', fontFamily: 'monospace', color: colors.text.muted }}>{packageName}</span>}
+          {addedDate && <span style={{ fontSize: '12px', color: colors.text.muted, marginTop: '1px' }}>Added {addedDate}</span>}
         </div>
         {override && (
           <span style={{
-            fontSize: '11px',
+            fontSize: '12px',
             fontWeight: '600',
             // An approved grant the phone has not picked up yet is not running
             // time, so it must not look like one. The child starts the clock when
@@ -164,24 +165,22 @@ function AppRow({ childPublicKey, packageName, appData, onUpdate, onDecide, over
       </div>
       {isPending ? (
         <div style={{ display: 'flex', gap: `${spacing.sm}px` }}>
-          <button
-            style={{ padding: '6px 14px', border: 'none', borderRadius: `${radius.md}px`, backgroundColor: colors.success, color: '#FFFFFF', cursor: 'pointer', fontSize: '13px' }}
+          <Button
             onClick={handleApprove}
             aria-label={`Approve ${appData.appName || packageName}`}
           >
             Approve
-          </button>
-          <button
-            style={{ padding: '6px 14px', border: 'none', borderRadius: `${radius.md}px`, backgroundColor: colors.error, color: '#FFFFFF', cursor: 'pointer', fontSize: '13px' }}
+          </Button>
+          <Button variant="danger"
             onClick={handleDeny}
             aria-label={`Deny ${appData.appName || packageName}`}
           >
             Deny
-          </button>
+          </Button>
         </div>
       ) : (
         <div style={{ display: 'flex', alignItems: 'center', gap: `${spacing.base}px`, flexWrap: 'wrap' }}>
-          <label style={{ display: 'flex', alignItems: 'center', fontSize: '13px', cursor: 'pointer', color: colors.text.primary }}>
+          <label style={{ display: 'flex', alignItems: 'center', minHeight: '44px', fontSize: '13px', cursor: 'pointer', color: colors.text.primary }}>
             <input
               type="checkbox"
               checked={appData.status === 'allowed'}
@@ -193,12 +192,11 @@ function AppRow({ childPublicKey, packageName, appData, onUpdate, onDecide, over
           {inherits && !editingLimit ? (
             <span style={{ fontSize: '13px', color: colors.text.secondary, display: 'flex', alignItems: 'center', gap: '6px' }}>
               Inherits: {Math.round(categoryLimitSeconds / 60)} min/day
-              <button
-                style={{ padding: '3px 8px', border: `1px solid ${colors.border}`, borderRadius: `${radius.sm}px`, background: 'none', color: colors.primary, cursor: 'pointer', fontSize: '12px' }}
+              <Button variant="secondary"
                 onClick={() => { window.callBare('haptic:tap'); setEditingLimit(true); }}
               >
                 Override
-              </button>
+              </Button>
             </span>
           ) : (
             <label style={{ fontSize: '13px', color: colors.text.secondary, display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -209,42 +207,36 @@ function AppRow({ childPublicKey, packageName, appData, onUpdate, onDecide, over
                 value={limitInput}
                 onChange={(e) => setLimitInput(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter') saveLimit(); }}
-                style={{ width: '60px', padding: '4px', border: `1px solid ${colors.border}`, borderRadius: `${radius.sm}px`, fontSize: '13px', backgroundColor: colors.surface.input, color: colors.text.primary }}
+                style={{ width: '72px', minHeight: '44px', padding: '4px 8px', border: `1px solid ${colors.edge}`, borderRadius: `${radius.md}px`, fontSize: '16px', backgroundColor: colors.surface.input, color: colors.text.primary }}
                 aria-label={`Daily limit for ${appData.appName || packageName} in minutes`}
                 placeholder="&#8734;"
                 autoFocus={editingLimit && !hasOwnLimit}
               />
               min/day
               {limitDirty && (
-                <button
-                  style={{ padding: '3px 10px', border: 'none', borderRadius: `${radius.sm}px`, backgroundColor: colors.primary, color: '#FFFFFF', cursor: 'pointer', fontSize: '12px', fontWeight: '600' }}
+                <Button
                   onClick={() => { window.callBare('haptic:tap'); saveLimit(); }}
                 >
                   Save
-                </button>
+                </Button>
               )}
               {hasOwnLimit && typeof categoryLimitSeconds === 'number' && !limitDirty && (
-                <button
-                  style={{ padding: '3px 8px', border: `1px solid ${colors.border}`, borderRadius: `${radius.sm}px`, background: 'none', color: colors.text.muted, cursor: 'pointer', fontSize: '12px' }}
+                <Button variant="secondary"
                   onClick={() => { window.callBare('haptic:tap'); revertToCategory(); }}
                   title={`Revert to category limit (${Math.round(categoryLimitSeconds / 60)} min/day)`}
                 >
                   Revert
-                </button>
+                </Button>
               )}
             </label>
           )}
-          <button
+          <Button
+            variant="secondary"
             onClick={() => { window.callBare('haptic:tap'); setWindowOpen(true); }}
-            style={{
-              padding: '3px 10px', border: `1px solid ${windowSummary ? colors.primary : colors.border}`,
-              borderRadius: `${radius.sm}px`, background: 'none',
-              color: windowSummary ? colors.primary : colors.text.muted, cursor: 'pointer', fontSize: '12px',
-            }}
             aria-label={`Time window for ${appData.appName || packageName}`}
           >
             {windowSummary || 'Time window'}
-          </button>
+          </Button>
         </div>
       )}
       <AppWindowModal
@@ -259,9 +251,9 @@ function AppRow({ childPublicKey, packageName, appData, onUpdate, onDecide, over
 }
 
 const STATUS_CATEGORIES = [
-  { key: 'pending', label: 'Pending Approval', color: '#f59e0b' },
-  { key: 'allowed', label: 'Allowed',          color: '#34a853' },
-  { key: 'blocked', label: 'Blocked',           color: '#ea4335' },
+  { key: 'pending', label: 'Pending Approval', color: 'secondary' },
+  { key: 'allowed', label: 'Allowed',          color: 'success' },
+  { key: 'blocked', label: 'Blocked',           color: 'error' },
 ];
 
 function StatusSection({ category, entries, childPublicKey, onUpdate, onDecide, onBatchDecide, categories, overrideMap, collapsed, onToggle, animatingItems, batchAnimationStyle }) {
@@ -287,10 +279,11 @@ function StatusSection({ category, entries, childPublicKey, onUpdate, onDecide, 
           display: 'flex',
           alignItems: 'center',
           gap: `${spacing.sm}px`,
+          minHeight: '44px',
           padding: `10px ${spacing.md}px`,
           background: colors.surface.elevated,
           border: `1px solid ${colors.border}`,
-          borderLeft: `4px solid ${category.color}`,
+          borderLeft: `4px solid ${colors[category.color]}`,
           borderRadius: `${radius.md}px`,
           cursor: 'pointer',
           textAlign: 'left',
@@ -300,35 +293,32 @@ function StatusSection({ category, entries, childPublicKey, onUpdate, onDecide, 
         aria-expanded={!collapsed}
       >
         <span style={{ flex: 1, fontSize: '13px', fontWeight: '600', color: colors.text.primary }}>{category.label}</span>
-        <span style={{ fontSize: '11px', color: '#FFFFFF', borderRadius: '10px', padding: '1px 7px', fontWeight: '700', backgroundColor: category.color }}>{entries.length}</span>
+        <span style={{ fontSize: '11px', color: colors.text.onColor, borderRadius: '10px', padding: '1px 7px', fontWeight: '700', backgroundColor: colors[category.color] }}>{entries.length}</span>
         <span style={{ fontSize: '16px', color: colors.text.muted, lineHeight: 1 }}>{collapsed ? '›' : '⌄'}</span>
       </button>
       {!collapsed && (
         <div style={batchAnimationStyle}>
           {batchAction && (
             <div style={{ display: 'flex', gap: `${spacing.sm}px`, padding: `${spacing.sm}px 0`, borderBottom: `1px solid ${colors.divider}` }}>
-              <button
-                style={{ flex: 1, padding: `${spacing.sm}px ${spacing.md}px`, border: 'none', borderRadius: `${radius.md}px`, backgroundColor: batchAction === 'approve' ? colors.success : colors.error, color: '#FFFFFF', cursor: 'pointer', fontSize: '13px', fontWeight: '600' }}
+              <Button variant={batchAction === 'approve' ? 'primary' : 'danger'} style={{ flex: 1 }}
                 onClick={() => { window.callBare('haptic:tap'); handleBatchAll(); }}
               >
                 {batchAction === 'approve' ? 'Approve All' : 'Deny All'}
-              </button>
+              </Button>
             </div>
           )}
           {isPending && entries.length > 0 && (
             <div style={{ display: 'flex', gap: `${spacing.sm}px`, padding: `${spacing.sm}px 0`, borderBottom: `1px solid ${colors.divider}` }}>
-              <button
-                style={{ flex: 1, padding: `${spacing.sm}px ${spacing.md}px`, border: 'none', borderRadius: `${radius.md}px`, backgroundColor: colors.success, color: '#FFFFFF', cursor: 'pointer', fontSize: '13px', fontWeight: '600' }}
+              <Button style={{ flex: 1 }}
                 onClick={() => { window.callBare('haptic:tap'); handleBatchPending('approve'); }}
               >
                 Approve All
-              </button>
-              <button
-                style={{ flex: 1, padding: `${spacing.sm}px ${spacing.md}px`, border: 'none', borderRadius: `${radius.md}px`, backgroundColor: colors.error, color: '#FFFFFF', cursor: 'pointer', fontSize: '13px', fontWeight: '600' }}
+              </Button>
+              <Button variant="danger" style={{ flex: 1 }}
                 onClick={() => { window.callBare('haptic:tap'); handleBatchPending('deny'); }}
               >
                 Deny All
-              </button>
+              </Button>
             </div>
           )}
           {entries.map(([pkg, data]) => (
@@ -375,37 +365,34 @@ function CategoryLimitControls({ categoryName, savedSeconds, onSave, onApplyToAl
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') commit(); }}
-            style={{ width: '60px', padding: '4px', border: `1px solid ${colors.border}`, borderRadius: `${radius.sm}px`, fontSize: '13px', backgroundColor: colors.surface.input, color: colors.text.primary }}
+            style={{ width: '72px', minHeight: '44px', padding: '4px 8px', border: `1px solid ${colors.edge}`, borderRadius: `${radius.md}px`, fontSize: '16px', backgroundColor: colors.surface.input, color: colors.text.primary }}
             placeholder="&#8734;"
             aria-label={`Daily limit for ${categoryName} category in minutes`}
           />
           min/day
         </label>
         {dirty && (
-          <button
-            style={{ padding: '4px 12px', border: 'none', borderRadius: `${radius.sm}px`, backgroundColor: colors.primary, color: '#FFFFFF', cursor: 'pointer', fontSize: '12px', fontWeight: '600' }}
+          <Button
             onClick={() => { window.callBare('haptic:tap'); commit(); }}
           >
             Save
-          </button>
+          </Button>
         )}
       </div>
       {typeof savedSeconds === 'number' && (
         <div style={{ display: 'flex', justifyContent: 'center', gap: '6px' }}>
-          <button
-            style={{ flex: 1, maxWidth: '140px', padding: '4px 10px', border: `1px solid ${colors.border}`, borderRadius: `${radius.sm}px`, background: colors.surface.elevated, color: colors.text.secondary, cursor: 'pointer', fontSize: '12px' }}
+          <Button variant="secondary" style={{ flex: 1 }}
             onClick={() => { window.callBare('haptic:tap'); onApplyToAll(); }}
             title="Copy this limit onto every app in the category"
           >
             Apply to All
-          </button>
-          <button
-            style={{ flex: 1, maxWidth: '140px', padding: '4px 10px', border: `1px solid ${colors.border}`, borderRadius: `${radius.sm}px`, background: colors.surface.elevated, color: colors.text.secondary, cursor: 'pointer', fontSize: '12px' }}
+          </Button>
+          <Button variant="secondary" style={{ flex: 1 }}
             onClick={() => { window.callBare('haptic:tap'); onClear(); }}
             title="Remove category limit and clear per-app limits in this category"
           >
             Clear All
-          </button>
+          </Button>
         </div>
       )}
     </div>
@@ -437,6 +424,7 @@ function CategorySection({ categoryName, entries, childPublicKey, onUpdate, onDe
           display: 'flex',
           alignItems: 'center',
           gap: `${spacing.sm}px`,
+          minHeight: '44px',
           padding: `10px ${spacing.md}px`,
           background: colors.surface.elevated,
           border: `1px solid ${colors.border}`,
@@ -452,7 +440,7 @@ function CategorySection({ categoryName, entries, childPublicKey, onUpdate, onDe
         <span style={{ flex: 1, fontSize: '13px', fontWeight: '600', color: colors.text.primary }}>{categoryName}</span>
         <span style={{ fontSize: '12px', color: colors.text.muted }}>{entries.length}</span>
         {pendingCount > 0 && (
-          <span style={{ fontSize: '11px', color: '#FFFFFF', borderRadius: '10px', padding: '1px 7px', fontWeight: '700', backgroundColor: '#f59e0b' }}>{pendingCount}</span>
+          <span style={{ fontSize: '11px', color: colors.text.onColor, borderRadius: '10px', padding: '1px 7px', fontWeight: '700', backgroundColor: colors.secondary }}>{pendingCount}</span>
         )}
         <span style={{ fontSize: '16px', color: colors.text.muted, lineHeight: 1 }}>{collapsed ? '›' : '⌄'}</span>
       </button>
@@ -460,18 +448,16 @@ function CategorySection({ categoryName, entries, childPublicKey, onUpdate, onDe
         <div style={batchAnimationStyle}>
           {pendingCount > 0 && (
             <div style={{ display: 'flex', gap: `${spacing.sm}px`, padding: `${spacing.sm}px 0`, borderBottom: `1px solid ${colors.divider}` }}>
-              <button
-                style={{ flex: 1, padding: `${spacing.sm}px ${spacing.md}px`, border: 'none', borderRadius: `${radius.md}px`, backgroundColor: colors.success, color: '#FFFFFF', cursor: 'pointer', fontSize: '13px', fontWeight: '600' }}
+              <Button style={{ flex: 1 }}
                 onClick={() => { window.callBare('haptic:tap'); handleApprovePending(); }}
               >
                 Approve all {pendingCount} pending
-              </button>
-              <button
-                style={{ flex: 1, padding: `${spacing.sm}px ${spacing.md}px`, border: 'none', borderRadius: `${radius.md}px`, backgroundColor: colors.error, color: '#FFFFFF', cursor: 'pointer', fontSize: '13px', fontWeight: '600' }}
+              </Button>
+              <Button variant="danger" style={{ flex: 1 }}
                 onClick={() => { window.callBare('haptic:tap'); handleDenyPending(); }}
               >
                 Deny all {pendingCount} pending
-              </button>
+              </Button>
             </div>
           )}
           <CategoryLimitControls
@@ -788,9 +774,10 @@ export default function AppsTab({ childPublicKey }) {
           placeholder="Search apps..."
           style={{
             width: '100%',
+            minHeight: '44px',
             padding: '7px 10px',
-            fontSize: '13px',
-            border: `1px solid ${colors.border}`,
+            fontSize: '16px',
+            border: `1px solid ${colors.edge}`,
             borderRadius: `${radius.md}px`,
             outline: 'none',
             color: colors.text.primary,
@@ -805,9 +792,10 @@ export default function AppsTab({ childPublicKey }) {
             <button
               style={{
                 width: '100px',
+                minHeight: '44px',
                 padding: '6px 10px',
                 fontSize: '12px',
-                border: `1px solid ${colors.border}`,
+                border: `1px solid ${colors.edge}`,
                 borderRadius: `${radius.full}px`,
                 background: colors.surface.elevated,
                 cursor: 'pointer',
@@ -826,9 +814,10 @@ export default function AppsTab({ childPublicKey }) {
             <button
               style={{
                 width: '100px',
+                minHeight: '44px',
                 padding: '6px 10px',
                 fontSize: '12px',
-                border: `1px solid ${colors.border}`,
+                border: `1px solid ${colors.edge}`,
                 borderRadius: `${radius.full}px`,
                 background: colors.surface.elevated,
                 cursor: 'pointer',
@@ -856,12 +845,11 @@ export default function AppsTab({ childPublicKey }) {
           {q ? `${visibleCount} of ${totalCount}` : totalCount} app{totalCount !== 1 ? 's' : ''}
         </span>
         {q && (
-          <button
-            style={{ fontSize: '12px', padding: '2px 8px', border: `1px solid ${colors.border}`, borderRadius: '10px', background: 'none', cursor: 'pointer', color: colors.text.secondary }}
+          <Button variant="secondary"
             onClick={() => { window.callBare('haptic:tap'); setSearch(''); }}
           >
             Clear
-          </button>
+          </Button>
         )}
       </div>
       {viewMode === 'status' ? (

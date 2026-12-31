@@ -3,10 +3,7 @@ import { useTheme } from '../theme.js';
 import Avatar from './Avatar.jsx';
 import Icon from '../icons.js';
 import Badge from './primitives/Badge.jsx';
-
-// Shared by the lock icon and the alert badges stacked beneath it, so the two
-// can't drift apart and start overlapping again.
-const LOCK_ICON_SIZE = 20;
+import StatusDot from './primitives/StatusDot.jsx';
 
 function formatSeconds(seconds) {
   const h = Math.floor(seconds / 3600);
@@ -95,83 +92,46 @@ export default function ChildCard({ child, onPress, onLockToggle, onGrant, tourI
     statusColor = colors.text.secondary;
   }
 
+  // Two buttons that act on the child's phone at once, so they are wide, named and
+  // apart from each other.
+  const actionStyle = {
+    flex: 1, minWidth: 0, minHeight: '44px',
+    display: 'flex', alignItems: 'center', justifyContent: 'center', gap: `${spacing.sm}px`,
+    padding: `${spacing.xs}px ${spacing.sm}px`,
+    border: `1px solid ${colors.edge}`,
+    borderRadius: `${radius.md}px`,
+    background: 'none',
+    cursor: 'pointer',
+    ...typography.body, fontWeight: '600', color: colors.text.primary,
+  };
+
   return (
-    <button
+    <div
       style={{
-        display: 'block', width: '100%', textAlign: 'left',
         backgroundColor: colors.surface.card,
         border: `1px solid ${colors.border}`,
         borderRadius: `${radius.lg}px`,
-        padding: `${spacing.base}px`,
         marginBottom: `${spacing.md}px`,
-        cursor: 'pointer',
         boxShadow: shadow,
-        position: 'relative',
       }}
-      onClick={onPress}
-      aria-label={`Open ${displayName}`}
       data-tour-id={tourId}
     >
-      <div style={{
-        position: 'absolute', top: `${spacing.sm}px`, right: `${spacing.sm}px`,
-        display: 'flex', alignItems: 'center', gap: `${spacing.sm}px`,
-      }}>
-        {onGrant && (
-          <div
-            role="button"
-            aria-label={`Grant bonus time to ${displayName}`}
-            onClick={(e) => { e.stopPropagation(); onGrant(); }}
-          >
-            <Icon name="Clock" size={LOCK_ICON_SIZE} color={colors.text.muted} />
-          </div>
-        )}
-        <div
-          aria-label={locked ? `Unlock ${displayName}` : `Lock ${displayName}`}
-          onClick={(e) => { e.stopPropagation(); onLockToggle(); }}
-        >
-          <Icon
-            name={locked ? 'LockSimple' : 'LockSimpleOpen'}
-            size={LOCK_ICON_SIZE}
-            color={locked ? colors.error : colors.text.muted}
-          />
-        </div>
-      </div>
-
-      {/* Alert badges used to sit at the end of the name row, which put them in the
-          same band as the absolutely-positioned lock icon above — the padlock
-          overlapped them. Stack them directly BELOW the lock instead, sharing its
-          right edge so the two read as one column. */}
-      {hasAlerts && (
-        <div style={{
-          position: 'absolute',
-          top: `${spacing.sm + LOCK_ICON_SIZE + spacing.xs}px`,
-          right: `${spacing.sm}px`,
-          display: 'flex',
-          gap: `${spacing.xs}px`,
-        }}>
-          {bypassAlerts > 0 && <Badge color={colors.error}>{bypassAlerts}</Badge>}
-          {pendingApprovals > 0 && <Badge color={colors.secondary}>{pendingApprovals}</Badge>}
-          {pendingTimeRequests > 0 && <Badge color={colors.primary}>{pendingTimeRequests}</Badge>}
-        </div>
-      )}
-
-      {/* paddingRight reserves the top-right icon column (grant clock + lock) so a
-          long child name can't slide underneath it now that the badges no longer
-          hold that space open. */}
-      <div style={{
-        display: 'flex', alignItems: 'center', gap: `${spacing.md}px`,
-        marginBottom: `${spacing.sm}px`,
-        paddingRight: `${2 * LOCK_ICON_SIZE + spacing.sm * 2}px`,
-      }}>
+      <button
+        style={{
+          display: 'block', width: '100%', textAlign: 'left',
+          background: 'none', border: 'none',
+          padding: `${spacing.base}px ${spacing.base}px ${spacing.md}px`,
+          cursor: 'pointer',
+        }}
+        onClick={onPress}
+        aria-label={`Open ${displayName}`}
+      >
+      <div style={{ display: 'flex', alignItems: 'center', gap: `${spacing.md}px`, marginBottom: `${spacing.sm}px` }}>
         <Avatar avatar={child.avatarThumb} name={displayName} size={32} />
-        <span style={{
-          width: '10px', height: '10px', borderRadius: '50%',
-          backgroundColor: isOnline ? colors.success : colors.text.muted,
-          flexShrink: 0,
-        }} />
+        <StatusDot online={isOnline} />
         <span style={{
           ...typography.subheading, color: colors.text.primary, fontWeight: '600', flex: 1,
-          overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+          minWidth: 0, overflowWrap: 'anywhere',
         }}>
           {displayName}
         </span>
@@ -182,11 +142,17 @@ export default function ChildCard({ child, onPress, onLockToggle, onGrant, tourI
         ) : null}
       </div>
       <div style={{
+        display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: `${spacing.sm}px`,
         ...typography.caption, color: statusColor, marginBottom: `${spacing.xs}px`,
-        // The badges now live in this band, right-aligned; keep the status text clear.
-        paddingRight: hasAlerts ? `${spacing.xl * 2}px` : 0,
       }}>
-        {statusText}
+        <span>{statusText}</span>
+        {hasAlerts && (
+          <span style={{ display: 'flex', gap: `${spacing.xs}px`, flexShrink: 0 }}>
+            {bypassAlerts > 0 && <Badge color={colors.error}>{bypassAlerts}</Badge>}
+            {pendingApprovals > 0 && <Badge color={colors.secondary}>{pendingApprovals}</Badge>}
+            {pendingTimeRequests > 0 && <Badge color={colors.primary}>{pendingTimeRequests}</Badge>}
+          </span>
+        )}
       </div>
       <div style={{ display: 'flex', justifyContent: 'space-between', ...typography.caption, color: colors.text.secondary }}>
         <span style={{ display: 'flex', alignItems: 'center', gap: `${spacing.xs}px` }}>
@@ -208,6 +174,23 @@ export default function ChildCard({ child, onPress, onLockToggle, onGrant, tourI
           </span>
         </div>
       )}
-    </button>
+      </button>
+      <div style={{ display: 'flex', gap: `${spacing.base}px`, padding: `0 ${spacing.base}px ${spacing.base}px` }}>
+        {onGrant && (
+          <button style={actionStyle} onClick={onGrant} aria-label={`Give ${displayName} bonus time`}>
+            <Icon name="Clock" size={18} color={colors.text.secondary} />
+            Bonus time
+          </button>
+        )}
+        <button style={actionStyle} onClick={onLockToggle} aria-label={locked ? `Unlock ${displayName}` : `Lock ${displayName}`}>
+          <Icon
+            name={locked ? 'LockSimple' : 'LockSimpleOpen'}
+            size={18}
+            color={locked ? colors.error : colors.text.secondary}
+          />
+          {locked ? 'Unlock' : 'Lock'}
+        </button>
+      </div>
+    </div>
   );
 }

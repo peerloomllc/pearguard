@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { useTheme } from '../theme.js';
-import Icon from '../icons.js';
 import Button from './primitives/Button.jsx';
+import IconButton from './primitives/IconButton.jsx';
 import QRCode from 'qrcode';
 import { useInviteEnded } from './useInviteEnded.js';
 
@@ -63,17 +63,13 @@ export default function ChildInviteCard({ invite, onRenew, onConnected, onDismis
       <h3 style={{ ...typography.subheading, color: colors.text.primary, fontWeight: '600', margin: 0, marginBottom: `${spacing.sm}px`, textAlign: 'center' }}>
         Pair with Parent
       </h3>
-      <button
+      <IconButton
+        name="X"
+        label="Dismiss invite"
+        color={colors.text.muted}
         onClick={onDismiss}
-        style={{
-          position: 'absolute', top: `${spacing.base}px`, right: `${spacing.base}px`,
-          background: 'none', border: 'none', cursor: 'pointer', padding: `${spacing.xs}px`,
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-        }}
-        aria-label="Dismiss invite"
-      >
-        <Icon name="X" size={20} color={colors.text.muted} />
-      </button>
+        style={{ position: 'absolute', top: `${spacing.xs}px`, right: `${spacing.xs}px` }}
+      />
 
       <p style={{ ...typography.caption, color: colors.text.secondary, margin: 0, marginBottom: `${spacing.base}px`, textAlign: 'center' }}>
         Scan this QR code on the parent's device.

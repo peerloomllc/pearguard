@@ -1,7 +1,7 @@
 import { useTheme } from '../../theme.js';
 
 export default function Badge({ children, color, style }) {
-  const { typography, spacing, radius } = useTheme();
+  const { colors, typography, spacing, radius } = useTheme();
 
   if (!children) return null;
 
@@ -10,7 +10,7 @@ export default function Badge({ children, color, style }) {
       style={{
         display: 'inline-block',
         ...typography.micro,
-        color: '#FFFFFF',
+        color: colors.text.onColor,
         backgroundColor: color,
         borderRadius: `${radius.full}px`,
         padding: `2px ${spacing.sm - 1}px`,

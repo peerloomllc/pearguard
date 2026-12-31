@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useTheme } from '../theme.js';
-import Icon from '../icons.js';
+import Button from './primitives/Button.jsx';
+import IconButton from './primitives/IconButton.jsx';
+import Chip from './primitives/Chip.jsx';
 import { APP_CATEGORIES, CATEGORY_COLORS } from './appCategories.js';
 import PresetModal from './PresetModal.jsx';
 
@@ -45,6 +47,7 @@ function ExemptCategoryGroup({ categoryName, apps, exemptSet, onToggle, onSelect
           display: 'flex',
           alignItems: 'center',
           gap: `${spacing.sm}px`,
+          minHeight: '44px',
           padding: `8px ${spacing.sm}px`,
           background: colors.surface.elevated,
           border: `1px solid ${colors.border}`,
@@ -66,41 +69,15 @@ function ExemptCategoryGroup({ categoryName, apps, exemptSet, onToggle, onSelect
           padding: `${spacing.sm}px`,
         }}>
           <div style={{ display: 'flex', gap: `${spacing.xs}px` }}>
-            <button
-              type="button"
-              onClick={() => { window.callBare('haptic:tap'); onSelectAll(); }}
-              disabled={allSelected}
-              style={{
-                ...typography.caption,
-                padding: `2px ${spacing.sm}px`,
-                border: `1px solid ${colors.border}`,
-                borderRadius: `${radius.sm}px`,
-                background: 'transparent',
-                color: allSelected ? colors.text.muted : colors.primary,
-                cursor: allSelected ? 'default' : 'pointer',
-              }}
-            >
+            <Button variant="secondary" disabled={allSelected} onClick={() => { window.callBare('haptic:tap'); onSelectAll(); }}>
               Select all
-            </button>
-            <button
-              type="button"
-              onClick={() => { window.callBare('haptic:tap'); onClear(); }}
-              disabled={selectedCount === 0}
-              style={{
-                ...typography.caption,
-                padding: `2px ${spacing.sm}px`,
-                border: `1px solid ${colors.border}`,
-                borderRadius: `${radius.sm}px`,
-                background: 'transparent',
-                color: selectedCount === 0 ? colors.text.muted : colors.text.secondary,
-                cursor: selectedCount === 0 ? 'default' : 'pointer',
-              }}
-            >
+            </Button>
+            <Button variant="secondary" disabled={selectedCount === 0} onClick={() => { window.callBare('haptic:tap'); onClear(); }}>
               Clear
-            </button>
+            </Button>
           </div>
           {apps.map(({ packageName, appName }) => (
-            <label key={packageName} style={{ display: 'flex', alignItems: 'center', gap: `${spacing.sm}px`, ...typography.caption, color: colors.text.primary, cursor: 'pointer' }}>
+            <label key={packageName} style={{ display: 'flex', alignItems: 'center', minHeight: '44px', gap: `${spacing.sm}px`, ...typography.body, color: colors.text.primary, cursor: 'pointer' }}>
               <input
                 type="checkbox"
                 checked={exemptSet.has(packageName)}
@@ -137,36 +114,8 @@ function RuleRow({ rule, onEdit, onDelete, colors, typography, spacing, radius }
           </span>
         )}
       </div>
-      <button
-        onClick={onEdit}
-        aria-label={`Edit rule ${rule.label}`}
-        style={{
-          padding: `${spacing.xs}px ${spacing.sm}px`,
-          border: `1px solid ${colors.primary}`,
-          borderRadius: `${radius.md}px`,
-          color: colors.primary,
-          background: 'transparent',
-          cursor: 'pointer',
-          ...typography.caption,
-        }}
-      >
-        Edit
-      </button>
-      <button
-        onClick={onDelete}
-        aria-label={`Delete rule ${rule.label}`}
-        style={{
-          padding: `${spacing.xs}px ${spacing.sm}px`,
-          border: `1px solid ${colors.error}`,
-          borderRadius: `${radius.md}px`,
-          color: colors.error,
-          background: 'transparent',
-          cursor: 'pointer',
-          ...typography.caption,
-        }}
-      >
-        Delete
-      </button>
+      <Button variant="secondary" onClick={onEdit} aria-label={`Edit rule ${rule.label}`}>Edit</Button>
+      <Button variant="danger" onClick={onDelete} aria-label={`Delete rule ${rule.label}`}>Delete</Button>
     </div>
   );
 }
@@ -242,9 +191,10 @@ function ScreenTimeSection({ policy, setPolicy, childPublicKey, colors, typograp
   // padding) so the two centered controls line up.
   const inputStyle = {
     padding: `${spacing.sm}px ${spacing.base}px`,
-    border: `1px solid ${colors.border}`,
+    border: `1px solid ${colors.edge}`,
     borderRadius: `${radius.md}px`,
-    fontSize: '14px',
+    fontSize: '16px',
+    minHeight: '44px',
     background: colors.surface.input,
     color: colors.text.primary,
     width: '130px',
@@ -258,13 +208,12 @@ function ScreenTimeSection({ policy, setPolicy, childPublicKey, colors, typograp
         <h3 style={{ ...typography.subheading, fontWeight: '600', color: colors.text.primary, margin: 0 }}>
           Daily Screen Time Limit
         </h3>
-        <button
+        <IconButton
+          name="Info"
+          label="About screen time limit"
+          color={colors.text.secondary}
           onClick={() => { window.callBare('haptic:tap'); setShowInfo((v) => !v); }}
-          aria-label="About screen time limit"
-          style={{ background: 'none', border: 'none', cursor: 'pointer', padding: `${spacing.xs}px`, display: 'flex', alignItems: 'center' }}
-        >
-          <Icon name="Info" size={16} color={colors.text.muted} />
-        </button>
+        />
       </div>
       {showInfo && (
         <p style={{ ...typography.caption, color: colors.text.secondary, marginBottom: `${spacing.base}px`, lineHeight: '1.4', padding: `${spacing.sm}px`, background: colors.surface.elevated, borderRadius: `${radius.md}px` }}>
@@ -308,6 +257,7 @@ function ScreenTimeSection({ policy, setPolicy, childPublicKey, colors, typograp
               display: 'flex',
               alignItems: 'center',
               gap: `${spacing.sm}px`,
+              minHeight: '44px',
               padding: `${spacing.sm}px ${spacing.base}px`,
               background: colors.surface.elevated,
               border: `1px solid ${colors.border}`,
@@ -462,9 +412,10 @@ function ScheduleSection({ policy, setPolicy, childPublicKey, footerEl, colors, 
   const schedules = (policy && policy.schedules) || [];
   const inputStyle = {
     padding: `${spacing.sm}px`,
-    border: `1px solid ${colors.border}`,
+    border: `1px solid ${colors.edge}`,
     borderRadius: `${radius.md}px`,
-    fontSize: '14px',
+    fontSize: '16px',
+    minHeight: '44px',
     marginTop: `${spacing.xs}px`,
     background: colors.surface.input,
     color: colors.text.primary,
@@ -478,13 +429,12 @@ function ScheduleSection({ policy, setPolicy, childPublicKey, footerEl, colors, 
         <h3 style={{ ...typography.subheading, fontWeight: '600', color: colors.text.primary, margin: 0 }}>
           Active Rules
         </h3>
-        <button
+        <IconButton
+          name="Info"
+          label="About schedule rules"
+          color={colors.text.secondary}
           onClick={() => { window.callBare('haptic:tap'); setShowInfo((v) => !v); }}
-          aria-label="About schedule rules"
-          style={{ background: 'none', border: 'none', cursor: 'pointer', padding: `${spacing.xs}px`, display: 'flex', alignItems: 'center' }}
-        >
-          <Icon name="Info" size={16} color={colors.text.muted} />
-        </button>
+        />
       </div>
       {showInfo && (
         <p style={{ ...typography.caption, color: colors.text.secondary, marginBottom: `${spacing.base}px`, lineHeight: '1.4', padding: `${spacing.sm}px`, background: colors.surface.elevated, borderRadius: `${radius.md}px` }}>
@@ -509,23 +459,9 @@ function ScheduleSection({ policy, setPolicy, childPublicKey, footerEl, colors, 
 
       {!showForm && (
         <div style={{ display: 'flex', justifyContent: 'center', marginTop: `${spacing.xl}px` }}>
-          <button
-            onClick={() => { window.callBare('haptic:tap'); setShowForm(true); }}
-            aria-label="Add schedule rule"
-            style={{
-              display: 'flex', alignItems: 'center', gap: `${spacing.xs}px`,
-              padding: `${spacing.sm}px ${spacing.base}px`,
-              border: 'none',
-              borderRadius: `${radius.md}px`,
-              backgroundColor: colors.primary,
-              color: '#FFFFFF',
-              cursor: 'pointer',
-              ...typography.body,
-            }}
-          >
-            <Icon name="Plus" size={16} color="#FFFFFF" />
+          <Button icon="Plus" onClick={() => { window.callBare('haptic:tap'); setShowForm(true); }} aria-label="Add schedule rule">
             Add Rule
-          </button>
+          </Button>
         </div>
       )}
 
@@ -553,22 +489,9 @@ function ScheduleSection({ policy, setPolicy, childPublicKey, footerEl, colors, 
           <div style={{ ...typography.caption, color: colors.text.secondary, marginBottom: `${spacing.xs}px` }}>Days</div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: `${spacing.xs}px` }}>
             {DAY_LABELS.map((day, i) => (
-              <button
-                key={i}
-                onClick={() => toggleDay(i)}
-                aria-label={day}
-                style={{
-                  padding: `${spacing.xs}px ${spacing.sm}px`,
-                  borderRadius: `${radius.full}px`,
-                  border: `1px solid ${newRule.days.includes(i) ? colors.primary : colors.border}`,
-                  backgroundColor: newRule.days.includes(i) ? colors.primary : 'transparent',
-                  color: newRule.days.includes(i) ? '#FFFFFF' : colors.text.secondary,
-                  ...typography.caption,
-                  cursor: 'pointer',
-                }}
-              >
+              <Chip key={i} active={newRule.days.includes(i)} onClick={() => toggleDay(i)} aria-label={day}>
                 {day}
-              </button>
+              </Chip>
             ))}
           </div>
           {submitAttempted && newRule.days.length === 0 && (
@@ -647,40 +570,12 @@ function ScheduleSection({ policy, setPolicy, childPublicKey, footerEl, colors, 
           background: colors.surface.base,
           borderTop: `1px solid ${colors.divider}`,
         }}>
-          <button
-            onClick={handleSaveRule}
-            aria-label={editingIndex !== null ? 'Save schedule rule' : 'Add schedule rule'}
-            style={{
-              flex: 1,
-              padding: `${spacing.sm}px ${spacing.base}px`,
-              border: 'none',
-              borderRadius: `${radius.md}px`,
-              backgroundColor: colors.primary,
-              color: '#FFFFFF',
-              cursor: 'pointer',
-              ...typography.body,
-              textAlign: 'center',
-            }}
-          >
+          <Button onClick={handleSaveRule} aria-label={editingIndex !== null ? 'Save schedule rule' : 'Add schedule rule'} style={{ flex: 1 }}>
             {editingIndex !== null ? 'Save Changes' : 'Add Rule'}
-          </button>
-          <button
-            onClick={handleCancelEdit}
-            aria-label="Cancel"
-            style={{
-              flex: 1,
-              padding: `${spacing.sm}px ${spacing.base}px`,
-              border: `1px solid ${colors.border}`,
-              borderRadius: `${radius.md}px`,
-              background: 'transparent',
-              cursor: 'pointer',
-              ...typography.body,
-              color: colors.text.secondary,
-              textAlign: 'center',
-            }}
-          >
+          </Button>
+          <Button variant="secondary" onClick={handleCancelEdit} style={{ flex: 1 }}>
             Cancel
-          </button>
+          </Button>
         </div>,
         footerEl
       )}
@@ -725,23 +620,9 @@ function ContactsSection({ policy, setPolicy, childPublicKey, colors, typography
         <h3 style={{ ...typography.subheading, fontWeight: '600', color: colors.text.primary, margin: 0 }}>
           Allowed Contacts
         </h3>
-        <button
-          onClick={handleAddContact}
-          disabled={picking}
-          aria-label="Add contact"
-          style={{
-            padding: `${spacing.xs}px ${spacing.sm}px`,
-            border: 'none',
-            borderRadius: `${radius.md}px`,
-            backgroundColor: colors.primary,
-            color: '#FFFFFF',
-            cursor: picking ? 'default' : 'pointer',
-            opacity: picking ? 0.6 : 1,
-            ...typography.caption,
-          }}
-        >
+        <Button onClick={handleAddContact} disabled={picking} aria-label="Add contact">
           {picking ? 'Picking...' : '+ Add Contact'}
-        </button>
+        </Button>
       </div>
       <p style={{ ...typography.caption, color: colors.text.muted, marginBottom: `${spacing.base}px` }}>
         These contacts can call and message the child even when the phone app is blocked.
@@ -758,21 +639,7 @@ function ContactsSection({ policy, setPolicy, childPublicKey, colors, typography
             <span style={{ ...typography.body, fontWeight: '500', color: colors.text.primary }}>{contact.name}</span>
             <span style={{ ...typography.caption, color: colors.text.secondary }}>{contact.phone}</span>
           </div>
-          <button
-            onClick={() => handleRemove(i)}
-            aria-label={`Remove ${contact.name}`}
-            style={{
-              padding: `${spacing.xs}px ${spacing.sm}px`,
-              border: `1px solid ${colors.error}`,
-              borderRadius: `${radius.md}px`,
-              color: colors.error,
-              background: 'transparent',
-              cursor: 'pointer',
-              ...typography.caption,
-            }}
-          >
-            Remove
-          </button>
+          <Button variant="danger" onClick={() => handleRemove(i)} aria-label={`Remove ${contact.name}`}>Remove</Button>
         </div>
       ))}
     </div>
@@ -832,20 +699,14 @@ export default function RulesTab({ childPublicKey }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       <div style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', padding: `${spacing.base}px` }}>
-        <button
+        <Button
+          variant="secondary"
+          icon="Lightning"
           onClick={() => { window.callBare('haptic:tap'); setPresetOpen(true); }}
-          style={{
-            display: 'flex', alignItems: 'center', justifyContent: 'center', gap: `${spacing.xs}px`,
-            width: '100%', marginBottom: `${spacing.base}px`,
-            padding: `${spacing.sm}px`, cursor: 'pointer',
-            background: colors.surface.card, border: `1px dashed ${colors.border}`,
-            borderRadius: `${radius.md}px`,
-            ...typography.caption, color: colors.primary, fontWeight: '600',
-          }}
+          style={{ width: '100%', marginBottom: `${spacing.base}px` }}
         >
-          <Icon name="Lightning" size={16} color={colors.primary} />
           Quick setup by age
-        </button>
+        </Button>
         <ScreenTimeSection {...sectionProps} />
         <ScheduleSection {...sectionProps} />
       </div>

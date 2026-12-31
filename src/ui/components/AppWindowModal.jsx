@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useTheme } from '../theme.js';
 import Modal from './primitives/Modal.jsx';
 import Button from './primitives/Button.jsx';
+import Chip from './primitives/Chip.jsx';
 
 // Per-app time-of-day window editor. Composes appData.window =
 // { mode:'allow'|'block', days:[0-6], start:'HH:MM', end:'HH:MM' }, enforced by
@@ -58,24 +59,14 @@ export default function AppWindowModal({ appName, window: win, visible, onClose,
   function clear() { onSave(null); onClose(); }
 
   const modeBtn = (m, label) => (
-    <button
-      onClick={() => { window.callBare('haptic:tap'); setMode(m); }}
-      style={{
-        flex: 1, padding: `${spacing.sm}px`, cursor: 'pointer',
-        border: `1px solid ${mode === m ? colors.primary : colors.border}`,
-        borderRadius: `${radius.md}px`,
-        background: mode === m ? colors.primary : colors.surface.card,
-        color: mode === m ? '#FFFFFF' : colors.text.primary,
-        ...typography.caption, fontWeight: '600',
-      }}
-    >
+    <Chip active={mode === m} onClick={() => { window.callBare('haptic:tap'); setMode(m); }} style={{ flex: 1 }}>
       {label}
-    </button>
+    </Chip>
   );
 
   const inputStyle = {
-    padding: `${spacing.sm}px`, border: `1px solid ${colors.border}`, borderRadius: `${radius.md}px`,
-    background: colors.surface.input, color: colors.text.primary, ...typography.body,
+    padding: `${spacing.sm}px`, minHeight: '44px', border: `1px solid ${colors.edge}`, borderRadius: `${radius.md}px`,
+    background: colors.surface.input, color: colors.text.primary, ...typography.body, fontSize: '16px',
   };
 
   return (
@@ -98,24 +89,16 @@ export default function AppWindowModal({ appName, window: win, visible, onClose,
           : `${appName} is blocked during this window.`}
       </div>
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '4px', marginBottom: `${spacing.md}px` }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: `${spacing.xs}px`, marginBottom: `${spacing.md}px` }}>
         {DAY_LABELS.map((label, d) => (
-          <button
+          <Chip
             key={d}
             aria-label={label}
-            aria-pressed={days.includes(d)}
+            active={days.includes(d)}
             onClick={() => { window.callBare('haptic:tap'); toggleDay(d); }}
-            style={{
-              flex: 1, padding: `${spacing.sm}px 0`, cursor: 'pointer',
-              border: `1px solid ${days.includes(d) ? colors.primary : colors.border}`,
-              borderRadius: `${radius.md}px`,
-              background: days.includes(d) ? colors.primary : colors.surface.card,
-              color: days.includes(d) ? '#FFFFFF' : colors.text.muted,
-              ...typography.micro, fontWeight: '600',
-            }}
           >
             {label[0]}
-          </button>
+          </Chip>
         ))}
       </div>
 

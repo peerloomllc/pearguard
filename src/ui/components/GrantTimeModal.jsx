@@ -2,41 +2,39 @@ import React, { useState } from 'react';
 import { useTheme } from '../theme.js';
 import Modal from './primitives/Modal.jsx';
 import Button from './primitives/Button.jsx';
+import Chip from './primitives/Chip.jsx';
 
 // Bonus-time durations offered when a parent hands out screen time.
 const GRANT_OPTIONS = [
-  { label: '15m', seconds: 15 * 60 },
-  { label: '30m', seconds: 30 * 60 },
-  { label: '1h', seconds: 60 * 60 },
-  { label: '2h', seconds: 120 * 60 },
+  { label: '15 min', seconds: 15 * 60 },
+  { label: '30 min', seconds: 30 * 60 },
+  { label: '1 hour', seconds: 60 * 60 },
+  { label: '2 hours', seconds: 120 * 60 },
 ];
-
-function grantLabel(seconds) {
-  const m = seconds / 60;
-  return m >= 60 ? `${m / 60}h` : `${m}m`;
-}
 
 // Proactive "grant bonus time" sheet, shared by the dashboard cards and the
 // child-detail header. Grants a device-wide screen-time top-up for today with no
 // pending request (bare's time:grantGeneral synthesizes an id for child-side
 // idempotency). Schedules, per-app limits and blocked apps are unaffected.
 export default function GrantTimeModal({ child, visible, onClose }) {
-  const { colors, typography, spacing } = useTheme();
+  const { spacing } = useTheme();
   const [granting, setGranting] = useState(false);
-  const [grantedSeconds, setGrantedSeconds] = useState(null);
+  const [picked, setPicked] = useState(null);
+  const [done, setDone] = useState(false);
 
   function close() {
     setGranting(false);
-    setGrantedSeconds(null);
+    setPicked(null);
+    setDone(false);
     onClose();
   }
 
-  async function handleGrant(seconds) {
+  async function handleGrant() {
     window.callBare('haptic:tap');
     setGranting(true);
     try {
-      await window.callBare('time:grantGeneral', { childPublicKey: child.publicKey, extraSeconds: seconds });
-      setGrantedSeconds(seconds);
+      await window.callBare('time:grantGeneral', { childPublicKey: child.publicKey, extraSeconds: picked.seconds });
+      setDone(true);
     } catch (e) {
       console.error('grant bonus time failed:', e);
     } finally {
@@ -48,31 +46,28 @@ export default function GrantTimeModal({ child, visible, onClose }) {
     <Modal
       visible={visible}
       onClose={close}
-      title={grantedSeconds ? 'Bonus time granted' : `Grant bonus time to ${child?.displayName}?`}
-      footer={grantedSeconds
+      title={done ? 'Bonus time given' : `Give ${child?.displayName} bonus time?`}
+      footer={done
         ? <Button onClick={() => { window.callBare('haptic:tap'); close(); }} style={{ flex: 1 }}>Done</Button>
-        : <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); close(); }} style={{ flex: 1 }}>Cancel</Button>}
+        : <>
+          <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); close(); }} style={{ flex: 1 }}>Cancel</Button>
+          {picked && <Button disabled={granting} onClick={handleGrant} style={{ flex: 1 }}>Give {picked.label}</Button>}
+        </>}
     >
-      {grantedSeconds ? (
-        <div style={{ textAlign: 'center', ...typography.body, color: colors.text.primary }}>
-          Added <strong>{grantLabel(grantedSeconds)}</strong> to {child?.displayName}'s screen time for today.
+      {done ? (
+        <div style={{ textAlign: 'center' }}>
+          {child?.displayName} has <strong>{picked.label}</strong> more screen time today.
         </div>
       ) : (
         <>
-          <div style={{ textAlign: 'center', marginBottom: `${spacing.md}px`, ...typography.caption, color: colors.text.secondary }}>
-            Tops up today's screen-time budget. Schedules, per-app limits and blocked apps still apply.
+          <div style={{ textAlign: 'center', marginBottom: `${spacing.md}px` }}>
+            Adds to today's screen time. Blocked times, app limits and blocked apps stay as they are.
           </div>
-          <div style={{ display: 'flex', gap: `${spacing.sm}px` }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: `${spacing.sm}px` }}>
             {GRANT_OPTIONS.map((opt) => (
-              <Button
-                key={opt.seconds}
-                variant="secondary"
-                disabled={granting}
-                onClick={() => handleGrant(opt.seconds)}
-                style={{ flex: 1 }}
-              >
+              <Chip key={opt.seconds} active={picked === opt} disabled={granting} onClick={() => { window.callBare('haptic:tap'); setPicked(opt); }}>
                 {opt.label}
-              </Button>
+              </Chip>
             ))}
           </div>
         </>

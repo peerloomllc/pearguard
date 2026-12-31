@@ -4,15 +4,17 @@ import Icon from '../icons.js';
 import Modal from './primitives/Modal.jsx';
 import Button from './primitives/Button.jsx';
 import Input from './primitives/Input.jsx';
+import Chip from './primitives/Chip.jsx';
 import ChildCard from './ChildCard.jsx';
 import ChildDetail from './ChildDetail.jsx';
 import PauseModal from './PauseModal.jsx';
 import GrantTimeModal from './GrantTimeModal.jsx';
+import UnlockModal from './UnlockModal.jsx';
 import InviteCard from './InviteCard.jsx';
 import { useLocalDate } from '../useLocalDate.js';
 
 export default forwardRef(function Dashboard(_props, ref) {
-  const { colors, typography, spacing, radius } = useTheme();
+  const { colors, typography, spacing } = useTheme();
   const [children, setChildren] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedChild, setSelectedChild] = useState(null);
@@ -24,6 +26,7 @@ export default forwardRef(function Dashboard(_props, ref) {
   // stays the default. A number is minutes.
   const [lockMinutes, setLockMinutes] = useState(null);
   const [grantTarget, setGrantTarget] = useState(null);
+  const [unlockTarget, setUnlockTarget] = useState(null);
   const childrenRef = useRef(children);
   childrenRef.current = children;
   const localDate = useLocalDate();
@@ -189,23 +192,23 @@ export default forwardRef(function Dashboard(_props, ref) {
   const allPaused = children.length > 0 && children.every((c) => c.pauseUntil && Date.now() < c.pauseUntil);
   const [pauseAllOpen, setPauseAllOpen] = useState(false);
 
-  async function handleLockAll() {
+  function handleLockAll() {
     window.callBare('haptic:tap');
-    if (allLocked) {
-      await Promise.all(children.map((c) => window.callBare('policy:setLock', { childPublicKey: c.publicKey, locked: false })));
-      setChildren((prev) => prev.map((c) => ({ ...c, locked: false })));
-    } else {
-      setLockTarget(ALL);
-    }
+    if (allLocked) setUnlockTarget(ALL);
+    else setLockTarget(ALL);
   }
 
-  async function handleLockToggle(child) {
-    if (child.locked) {
-      await window.callBare('policy:setLock', { childPublicKey: child.publicKey, locked: false });
-      setChildren((prev) => prev.map((c) => c.publicKey === child.publicKey ? { ...c, locked: false } : c));
-    } else {
-      setLockTarget(child);
-    }
+  function handleLockToggle(child) {
+    window.callBare('haptic:tap');
+    if (child.locked) setUnlockTarget(child);
+    else setLockTarget(child);
+  }
+
+  async function confirmUnlock() {
+    const keys = unlockTarget.all ? children.map((c) => c.publicKey) : [unlockTarget.publicKey];
+    await Promise.all(keys.map((k) => window.callBare('policy:setLock', { childPublicKey: k, locked: false })));
+    setChildren((prev) => prev.map((c) => keys.includes(c.publicKey) ? { ...c, locked: false } : c));
+    setUnlockTarget(null);
   }
 
   async function confirmLock() {
@@ -262,6 +265,7 @@ export default forwardRef(function Dashboard(_props, ref) {
               background: 'none', border: 'none', cursor: 'pointer',
               ...typography.body, color: colors.primary, fontWeight: '600',
               display: 'flex', alignItems: 'center', gap: `${spacing.xs}px`,
+              minHeight: '44px', padding: `0 ${spacing.xs}px`,
             }}
           >
             <Icon name="Plus" size={16} color={colors.primary} />
@@ -331,13 +335,20 @@ export default forwardRef(function Dashboard(_props, ref) {
         onClose={() => setGrantTarget(null)}
       />
 
+      <UnlockModal
+        child={unlockTarget}
+        visible={!!unlockTarget}
+        onClose={() => setUnlockTarget(null)}
+        onUnlock={confirmUnlock}
+      />
+
       <Modal
         visible={!!lockTarget}
         onClose={() => { setLockTarget(null); setLockMessage(''); setLockMinutes(null); }}
         title={`Lock ${lockTarget?.displayName}'s device?`}
         footer={<>
           <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); setLockTarget(null); setLockMessage(''); setLockMinutes(null); }} style={{ flex: 1 }}>Cancel</Button>
-          <Button variant="danger" icon="LockSimple" onClick={() => { window.callBare('haptic:tap'); confirmLock(); }} style={{ flex: 1 }}>Lock</Button>
+          <Button variant="danger" icon="LockSimple" onClick={(e) => { if (e.detail > 1) return; window.callBare('haptic:tap'); confirmLock(); }} style={{ flex: 1 }}>Lock</Button>
         </>}
       >
         <div style={{ textAlign: 'center', marginBottom: `${spacing.md}px` }}>
@@ -347,25 +358,11 @@ export default forwardRef(function Dashboard(_props, ref) {
         </div>
         {/* A lock with no end runs until someone remembers to clear it, which is
             easy to forget on a school night. */}
-        <div style={{ display: 'flex', gap: `${spacing.xs}px`, flexWrap: 'wrap', marginBottom: `${spacing.md}px`, justifyContent: 'center' }}>
+        <div style={{ display: 'flex', gap: `${spacing.sm}px`, flexWrap: 'wrap', marginBottom: `${spacing.md}px`, justifyContent: 'center' }}>
           {[{ label: 'Until I unlock', value: null }, { label: '30 min', value: 30 }, { label: '1 hour', value: 60 }, { label: '2 hours', value: 120 }].map((opt) => (
-            <button
-              key={opt.label}
-              type="button"
-              aria-pressed={lockMinutes === opt.value}
-              onClick={() => { window.callBare('haptic:tap'); setLockMinutes(opt.value); }}
-              style={{
-                padding: '6px 12px',
-                borderRadius: `${radius.full}px`,
-                cursor: 'pointer',
-                fontSize: '13px',
-                border: `1px solid ${lockMinutes === opt.value ? colors.primary : colors.border}`,
-                backgroundColor: lockMinutes === opt.value ? `${colors.primary}22` : 'transparent',
-                color: lockMinutes === opt.value ? colors.primary : colors.text.secondary,
-              }}
-            >
+            <Chip key={opt.label} active={lockMinutes === opt.value} onClick={() => { window.callBare('haptic:tap'); setLockMinutes(opt.value); }}>
               {opt.label}
-            </button>
+            </Chip>
           ))}
         </div>
         <Input

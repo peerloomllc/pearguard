@@ -385,6 +385,612 @@ function showNotification(title: string, body: string, childPublicKey?: string, 
   PearGuardNotifications?.postNow?.({ title, body, childPublicKey: childPublicKey ?? '', tab: tab ?? '' }).catch?.(() => {})
 }
 
+// ── Engine start ──────────────────────────────────────────────────────────────
+// The engine starts with the page or, after a restart of the phone, without one
+// (index.js), because Android does not let PearGuard open itself.
+
+let _engineStart: Promise<void> | null = null
+let _listening = false
+let _dataDir = ''
+// The latest page, set on each render like _injectToWebView. Empty until there is one.
+let _setDbReady: ((ready: boolean) => void) | null = null
+let _router: ReturnType<typeof useRouter> | null = null
+
+// One start at a time, the data must never be opened twice.
+function startEngine (): Promise<void> {
+  _engineStart ??= launchEngine().finally(() => { _engineStart = null })
+  return _engineStart
+}
+
+export async function startInBackground () {
+  await startEngine()
+  // Timers only run until this is done, and the watchdog below needs them.
+  if (!_dbReady) await new Promise<void>((resolve) => onEvent('ready', () => resolve()))
+}
+
+function sendInit () {
+  sendToWorklet({ method: 'init', dataDir: _dataDir, debug: __DEV__ })
+}
+
+async function launchEngine () {
+  if (_workletStarted && _worklet) return
+  let decodeLines = createLineDecoder()
+
+  // Ensure data directory exists
+  const docDir = FileSystem.documentDirectory!
+  const dataUri = docDir + 'pearguard'
+  await FileSystem.makeDirectoryAsync(dataUri, { intermediates: true }).catch(() => {})
+  _dataDir = dataUri.replace(/^file:\/\//, '')
+  // Keep it out of iCloud Backup. Android: res/xml/data_extraction_rules.xml.
+  await excludeFromBackup(_dataDir)
+
+  // Helper to call Bare methods and wait for response
+  function callBare (method: string, args: any[]): Promise<any> {
+    return new Promise((resolve, reject) => {
+      const id = _nextId++
+      addPending(id, (msg) => {
+        if (msg.error) reject(new Error(msg.error))
+        else resolve(msg.result)
+      })
+      sendToWorklet({ method, args, id })
+    })
+  }
+  setBareCaller(callBare)
+
+  // Once for the life of the JS bundle, with or without a page.
+  if (!_listening) {
+    _listening = true
+    listenToAndroid()
+    listenToEngine()
+  }
+
+  // Load and start the Bare worklet
+  const bareModule = isAndroid
+    ? require('../assets/bare-universal.bundle')
+    : (Constants.isDevice
+        ? require('../assets/bare-ios.bundle')
+        : require('../assets/bare-ios-sim.bundle'))
+  const bundleAsset = Asset.fromModule(bareModule)
+  await bundleAsset.downloadAsync()
+  const source = await fetch(bundleAsset.localUri!).then(r => r.text())
+  // Handler for messages from Bare. Defined once and re-attached on every
+  // (re)spawn of the worklet.
+  const onWorkletData = (chunk: Uint8Array) => {
+    for (const line of decodeLines(chunk)) {
+      if (!line.trim()) continue
+      try {
+        const msg = JSON.parse(line)
+        if (msg.type === 'event') {
+          // Handle apps:syncRequested locally — do NOT forward to WebView
+          if (msg.event === 'apps:syncRequested') {
+            // `apps` (launcher set) drives adds; `installedAll` (every installed
+            // package) lets bare prune policy entries for apps uninstalled while the
+            // bridge was down. The real-time PackageMonitor receiver never fires on
+            // Android 8+ (manifest receivers are banned from PACKAGE_ADDED/REMOVED),
+            // so this full-scan reconciliation on each sync is the reliable path.
+            // The scan runs on every reconnect, so it skips icons unless bare
+            // asks for them (withIcons): it does when a parent needs the
+            // catalogue relayed, which is only when the app set changed or a
+            // parent has never had it.
+            const withIcons = !!(msg.data && msg.data.withIcons)
+            const usm = NativeModules.UsageStatsModule
+            const lite = !withIcons && !!usm?.getInstalledPackagesNoIcons
+            const scan = lite ? usm.getInstalledPackagesNoIcons() : usm?.getInstalledPackages?.()
+            Promise.all([scan, usm?.getAllInstalledPackageNames?.()])
+              .then(([apps, installedAll]: [{ packageName: string; appName: string }[], string[]]) => {
+                // Send all apps in one batch to avoid race-condition on parent side
+                // (individual messages all read same policy DB key concurrently, last-writer-wins)
+                sendToWorklet({ method: 'apps:sync', args: { apps, installedAll, iconsOmitted: lite } })
+              })
+              .catch((e: any) => console.warn('[RN] getInstalledPackages failed:', e))
+            return
+          }
+          // Handle usageFlushRequested locally — gather usage stats and flush immediately
+          if (msg.event === 'usageFlushRequested') {
+            Promise.all([
+              NativeModules.UsageStatsModule?.getDailyUsageAllEvents?.(),
+              NativeModules.UsageStatsModule?.getWeeklyUsageAll?.(),
+              NativeModules.UsageStatsModule?.getLastForegroundPackage?.(),
+              NativeModules.UsageStatsModule?.getSessionsSinceLastFlush?.(),
+              NativeModules.UsageStatsModule?.getDailyAggregatesRange?.(30) ?? Promise.resolve([]),
+            ])
+              .then(([usageList, weeklyList, foregroundPkg, sessionsList, dailyTotals]: [{ packageName: string; appName: string; secondsToday: number }[], { packageName: string; appName: string; secondsThisWeek: number }[], string | null, any[], { date: string; apps: { packageName: string; displayName: string; secondsToday: number }[] }[]]) => {
+                sendToWorklet({ method: 'usage:flush', args: { usage: usageList, weekly: weeklyList, foregroundPackage: foregroundPkg, sessions: sessionsList, dailyTotals } })
+              })
+              .catch((e: any) => console.warn('[RN] usageFlushRequested getDailyUsageAll failed:', e))
+            return
+          }
+          // Track child heartbeat timestamps so ParentConnectionService can detect force-stop
+          if (msg.event === 'heartbeat:received') {
+            const { childPublicKey, childDisplayName } = msg.data ?? {}
+            if (childPublicKey) {
+              // Always use parent's clock — child's timestamp may have clock skew
+              // which would make the heartbeat appear stale to ParentConnectionService.
+              NativeModules.UsageStatsModule?.updateChildHeartbeat?.(
+                childPublicKey,
+                childDisplayName || 'Child',
+                Date.now()
+              )
+            }
+          }
+          // Parent unpaired a child — clear heartbeat tracking so stale
+          // "device has not checked in" notifications don't keep firing (#146).
+          if (msg.event === 'child:unpaired') {
+            const { childPublicKey } = msg.data ?? {}
+            if (childPublicKey && isAndroid) {
+              NativeModules.UsageStatsModule?.clearChildHeartbeat?.(childPublicKey)
+            }
+          }
+          // Show a notification on the parent device when a child sends a time request
+          if (msg.event === 'time:request:received') {
+            const { id: requestId, childDisplayName, appName, packageName, childPublicKey } = msg.data ?? {}
+            const childLabel = childDisplayName || 'Your child'
+            const appLabel = appName || packageName || 'an app'
+            if (isAndroid) {
+              NativeModules.UsageStatsModule?.showTimeRequestNotification?.(childLabel, appLabel, childPublicKey || '')
+            } else {
+              showNotification(childLabel + ' wants more time', appLabel, childPublicKey, 'activity')
+            }
+            // Mark notified so reconnect backfill doesn't re-fire this notification
+            if (requestId) sendToWorklet({ method: 'request:markNotified', args: { requestId } })
+          }
+          // Show a notification on the child device when parent approves/denies a request.
+          // Guard on _mode === 'child': the parent also emits request:updated (e.g. from
+          // time:grant) and must not show the child-targeted notification on itself (#67).
+          if (msg.event === 'request:updated' && _mode === 'child') {
+            const { appName, packageName, status, note, notified } = msg.data ?? {}
+            if ((status === 'approved' || status === 'denied') && !notified) {
+              const label = appName || packageName || 'an app'
+              NativeModules.UsageStatsModule?.showDecisionNotification?.(label, status, note || null)
+            }
+          }
+          // Tell the parent enforcement is off on a child's device. The text is
+          // derived from the reason: some reasons are real tampering, but others
+          // (e.g. an unsupported Wayland compositor) are PearGuard's own
+          // limitation, and blaming the child for those would be a false
+          // accusation. See src/bypass-reasons.js. The child's own device gets this
+          // event too, but there Android has already said what to turn on.
+          if (msg.event === 'alert:bypass' && _mode !== 'child') {
+            const { childPublicKey, childDisplayName, reason } = msg.data ?? {}
+            const childName = childDisplayName || 'Your child'
+            const { title, body } = describeBypassReason(reason, childName)
+            if (isAndroid) {
+              NativeModules.UsageStatsModule?.showBypassAlertNotification?.(title, body, childPublicKey || '')
+            } else {
+              showNotification(title, body, childPublicKey, 'activity')
+            }
+          }
+          // A grant the child's phone never picked up was cancelled; say so
+          // rather than let it vanish from the Apps tab.
+          if (msg.event === 'alert:grant_undelivered') {
+            const { childPublicKey, appDisplayName, body } = msg.data ?? {}
+            const title = appDisplayName || 'Time not delivered'
+            if (isAndroid) {
+              NativeModules.UsageStatsModule?.showBypassAlertNotification?.(title, body || '', childPublicKey || '')
+            } else {
+              showNotification(title, body || '', childPublicKey, 'activity')
+            }
+          }
+          // Another parent was added on the child's device
+          if (msg.event === 'alert:parent_added') {
+            const { childPublicKey, appDisplayName, body } = msg.data ?? {}
+            if (isAndroid) {
+              NativeModules.UsageStatsModule?.showBypassAlertNotification?.(appDisplayName, body, childPublicKey || '')
+            } else {
+              showNotification(appDisplayName, body, childPublicKey, 'activity')
+            }
+          }
+          // Show a notification on the parent device when a child uses the PIN override
+          if (msg.event === 'alert:pin_override') {
+            const { childPublicKey, childDisplayName, appDisplayName } = msg.data ?? {}
+            const childName = childDisplayName || 'Your child'
+            const appLabel = appDisplayName || 'an app'
+            if (isAndroid) {
+              NativeModules.UsageStatsModule?.showPinOverrideNotification?.(childName, appLabel, childPublicKey || '')
+            } else {
+              showNotification('Parent PIN used', childName + ' opened ' + appLabel + ' with the PIN', childPublicKey, 'activity')
+            }
+          }
+          // Notify the parent when a child hits a PIN lockout from repeated wrong guesses
+          if (msg.event === 'alert:pin_failure') {
+            const { childPublicKey, childDisplayName, appDisplayName, failCount, lockoutMs } = msg.data ?? {}
+            const childName = childDisplayName || 'Your child'
+            const attempts = failCount ? failCount + ' wrong attempts' : 'Repeated wrong attempts'
+            const onApp = appDisplayName ? ' on ' + appDisplayName : ''
+            const lockMin = lockoutMs ? Math.max(1, Math.round(lockoutMs / 60000)) : 0
+            const lockedFor = lockMin ? ' Locked ' + lockMin + ' min.' : ''
+            const detail = attempts + onApp + '.' + lockedFor
+            if (isAndroid) {
+              NativeModules.UsageStatsModule?.showPinFailureNotification?.(childName, detail, childPublicKey || '')
+            } else {
+              showNotification(childName + ' is guessing the PIN', detail, childPublicKey, 'activity')
+            }
+          }
+          // Notify about app installs — behaviour differs by mode:
+          // Parent: show "X installed a new app" notification (childDisplayName present = came via P2P)
+          // Child: show "You installed a new app" notification (no childDisplayName = local event)
+          if (msg.event === 'app:installed') {
+            const { childPublicKey, childDisplayName, appName, packageName, autoApproved, keptStatus } = msg.data ?? {}
+            const appLabel = appName || packageName || 'an app'
+            // Set when there is nothing to decide.
+            const settled = keptStatus && keptStatus !== 'pending'
+              ? 'its old rules are back'
+              : autoApproved ? 'allowed automatically' : null
+            if (childDisplayName) {
+              // Parent device — message arrived from child over P2P
+              if (isAndroid) {
+                NativeModules.UsageStatsModule?.showAppInstalledNotification?.(childDisplayName, appLabel, childPublicKey || '', settled && appLabel + ': ' + settled)
+              } else if (settled) {
+                // Land on the Apps tab, where the rules can still be changed.
+                showNotification(
+                  'New App Installed',
+                  childDisplayName + ' installed ' + appLabel + ' - ' + settled,
+                  childPublicKey,
+                  'apps',
+                )
+              } else {
+                // Route the tap to Activity, where the Approve/Deny card for this
+                // install now is. Without the tab the parent lands on the dashboard
+                // and has to go looking for the decision we just told them to make.
+                showNotification(
+                  'New App Installed',
+                  childDisplayName + ' installed ' + appLabel + '. Approve or deny?',
+                  childPublicKey,
+                  'activity',
+                )
+              }
+            } else if (_mode === 'child' && isAndroid) {
+              // Child device — local install event, notify the child themselves
+              NativeModules.UsageStatsModule?.showAppInstalledNotification?.('You', appLabel, '', null)
+            }
+          }
+          // Notify about app uninstalls — same mode-split pattern
+          if (msg.event === 'app:uninstalled') {
+            const { childPublicKey, childDisplayName, appName, packageName } = msg.data ?? {}
+            const appLabel = appName || packageName || 'an app'
+            if (childDisplayName) {
+              // Parent device — message arrived from child over P2P
+              if (isAndroid) {
+                NativeModules.UsageStatsModule?.showAppUninstalledNotification?.(childDisplayName, appLabel, childPublicKey || '')
+              } else {
+                showNotification('App Removed', childDisplayName + ' uninstalled ' + appLabel, childPublicKey)
+              }
+            } else if (_mode === 'child' && isAndroid) {
+              // Child device — local uninstall event
+              NativeModules.UsageStatsModule?.showAppUninstalledNotification?.('You', appLabel, '')
+            }
+          }
+          // Child was remotely unpaired by parent — wipe local state and return to setup.
+          // Clear the native policy first so AppBlockerModule stops blocking and any
+          // active overlay is dismissed before navigating away.
+          if (msg.event === 'child:reset') {
+            stopHeartbeatTimer()
+            _mode = null
+            NativeModules.UsageStatsModule?.clearChildState?.()
+            NativeModules.UsageStatsModule?.dismissAllOverlays?.()
+            _router?.replace('/setup')
+            return
+          }
+
+          // Forward all other Bare events to WebView. Every event is recorded in a
+          // bounded seq-keyed replay buffer (retained across WebView reloads, which
+          // reset the page but not this RN JS context) so a freshly (re)loaded WebView
+          // catches up on anything it missed. Inject live only once the WebView is up;
+          // pre-load events ride out via the same buffer, replayed in onLoad below.
+          const rec = _webViewReplay.record(msg.event, msg.data)
+          if (_webViewLoaded) {
+            _injectToWebView?.('window.__pearEvent(' + JSON.stringify(rec.event) + ',' + JSON.stringify(rec.data) + ',' + rec.seq + ');true;')
+          }
+          // iOS: complete background sync task on successful P2P activity
+          if (!isAndroid && (msg.event === 'peer:connected' || msg.event === 'child:connected' || msg.event === 'usage:received' || msg.event === 'policy:synced')) {
+            if (_bgSyncWake.running()) _bgSyncWake.finish(true)
+            else PearGuardBGSync?.completeBGSync?.(true)
+          }
+          ;(_eventHandlers.get(msg.event) ?? []).forEach(fn => fn(msg.data))
+        } else if (msg.method === 'native:setPolicy') {
+          // Write policy to SharedPreferences so native enforcement modules can read it
+          NativeModules.UsageStatsModule?.setPolicy(msg.args.json)
+          // Auto-dismiss overlay if the currently-blocked app is now allowed in the new policy.
+          // Parse the JSON policy to find which packages are now allowed/overridden.
+          try {
+            const policy = JSON.parse(msg.args.json)
+            const apps: Record<string, { status: string }> = policy?.apps ?? {}
+            for (const [pkg, appData] of Object.entries(apps)) {
+              if (appData.status === 'allowed') {
+                NativeModules.UsageStatsModule?.dismissOverlayForPackage?.(pkg)
+              }
+            }
+          } catch (_) {}
+        } else if (msg.method === 'native:grantOverride') {
+          // Write P2P-granted override expiry to SharedPreferences so AppBlockerModule can read it.
+          // scope 'device' is a bedtime extension: lift schedule rules for every app.
+          if (msg.args.scope === 'device') {
+            NativeModules.UsageStatsModule?.grantScheduleOverride?.(msg.args.expiresAt)
+          } else {
+            NativeModules.UsageStatsModule?.grantOverride(
+              msg.args.packageName,
+              msg.args.expiresAt
+            )
+          }
+          // Auto-dismiss the overlay for this package — the parent just granted access
+          NativeModules.UsageStatsModule?.dismissOverlayForPackage?.(msg.args.packageName)
+        } else if (msg.method === 'native:setScreenTimeBonus') {
+          // Parent granted extra general screen time — raise today's budget.
+          // Stored separately from the policy, which the parent overwrites wholesale.
+          NativeModules.UsageStatsModule?.setScreenTimeBonus?.(
+            msg.args.date,
+            msg.args.seconds
+          )
+          // Refresh the cached budget now rather than waiting for the next
+          // heartbeat tick, so the child sees the new time left immediately.
+          pushHeartbeatDataOnce()
+        } else if (msg.method === 'native:showDecisionNotification') {
+          // Parent denied an extra-time request — show a notification to the child
+          NativeModules.UsageStatsModule?.showDecisionNotification?.(
+            msg.args.appName,
+            msg.args.decision,
+            msg.args.note || null
+          )
+        } else if (msg.type === 'response') {
+          settlePending(msg.id, msg)
+        }
+      } catch (e) { console.error('[RN] IPC parse error:', e) }
+    }
+  }
+
+  // (Re)create the Bare worklet, wire its data + termination handlers, and start
+  // it. The worklet emits 'terminate' if the native Bare thread dies; without a
+  // handler the app looked alive but did nothing and every pending call hung.
+  const spawnWorklet = () => {
+    decodeLines = createLineDecoder()
+    _dbReady = false
+    _workletStarted = true
+    const w = new Worklet()
+    _worklet = w
+    w.on('terminate', () => onWorkletTerminate(w))
+    w.IPC.on('data', onWorkletData)
+    // A fresh worklet re-emits 'bareReady', which re-triggers init (registered
+    // once below), so the DB reopens and the swarm rejoins on restart.
+    // react-native-bare-kit's start() may return undefined rather than a
+    // promise — guard so `.catch` doesn't throw a TypeError (which previously
+    // aborted the rest of start()). A start that fails silently is caught by
+    // the handshake watchdog below, not by this handler.
+    const started = w.start('bare.bundle', source)
+    if (started && typeof started.catch === 'function') {
+      started.catch((e: unknown) => console.error('[RN] worklet start error:', e))
+    }
+    armHandshakeWatchdog()
+  }
+
+  // Re-arm the startup-handshake watchdog. If dbReady is still false after
+  // HANDSHAKE_TIMEOUT_MS, first re-send init (cheap and idempotent — bare's
+  // _initialized guard just re-emits 'ready' — which recovers a lost
+  // bareReady/init/ready event). If it's STILL false one more interval later,
+  // respawn the worklet from scratch (recovers a Worklet.start() that never
+  // brought the Bare thread up). Bounded by MAX_HANDSHAKE_RESPAWNS.
+  const armHandshakeWatchdog = () => {
+    clearHandshakeWatchdog()
+    _handshakeTimer = setTimeout(() => {
+      if (_dbReady) return
+      console.warn('[RN] handshake watchdog: no ready after', HANDSHAKE_TIMEOUT_MS, 'ms — re-sending init')
+      sendInit()
+      _handshakeTimer = setTimeout(() => {
+        if (_dbReady) return
+        if (_handshakeRespawns >= MAX_HANDSHAKE_RESPAWNS) {
+          console.error('[RN] handshake watchdog: no ready after', MAX_HANDSHAKE_RESPAWNS, 'respawns — giving up')
+          return
+        }
+        _handshakeRespawns++
+        console.warn('[RN] handshake watchdog: re-init did not take — respawning worklet (attempt', _handshakeRespawns, 'of', MAX_HANDSHAKE_RESPAWNS + ')')
+        rejectAllPending('worklet handshake timeout')
+        const old = _worklet
+        _worklet = null
+        _workletStarted = false
+        try { old?.terminate?.() } catch {}
+        spawnWorklet()  // re-arms the watchdog for the fresh worklet
+      }, HANDSHAKE_TIMEOUT_MS)
+    }, HANDSHAKE_TIMEOUT_MS)
+  }
+
+  function onWorkletTerminate (terminated: Worklet) {
+    if (_worklet !== terminated) return
+    console.error('[RN] Bare worklet terminated — rejecting pending calls and restarting')
+    rejectAllPending('worklet terminated')
+    _worklet = null
+    _workletStarted = false
+    _dbReady = false
+    _setDbReady?.(false)
+    // Short backoff so a crash-on-start can't spin hot.
+    setTimeout(() => { if (!_workletStarted) spawnWorklet() }, 1500)
+  }
+
+  spawnWorklet()
+}
+
+function listenToAndroid () {
+  if (!isAndroid) return
+  // New app installed — forward to bare worklet as app:installed
+  DeviceEventEmitter.addListener('onAppInstalled', (e: { packageName: string; appName?: string; iconBase64?: string; category?: string }) => {
+    sendToWorklet({ method: 'app:installed', args: { packageName: e.packageName, appName: e.appName, iconBase64: e.iconBase64, category: e.category } })
+  })
+
+  // App uninstalled — forward to bare worklet so parent's Apps list stays current
+  DeviceEventEmitter.addListener('onAppUninstalled', (e: { packageName: string }) => {
+    sendToWorklet({ method: 'app:uninstalled', args: { packageName: e.packageName } })
+  })
+
+  // Protection was changed on this device - forward as bypass:detected
+  DeviceEventEmitter.addListener('onBypassDetected', relayBypassAlerts)
+
+  // Child tapped "Send Request" on block overlay — forward as time:request.
+  // Pass all fields through so requestType ('approval' | 'extra_time') and
+  // extraSeconds (for extra-time requests) reach the worklet.
+  DeviceEventEmitter.addListener('onTimeRequest', (e: { packageName: string; appName: string; requestType?: string; extraSeconds?: number; scope?: string }) => {
+    sendToWorklet({ method: 'time:request', args: { ...e } })
+  })
+
+  // UsageFlushWorker fired with queued time requests (kid tapped a
+  // duration on the block overlay while the RN bridge was detached).
+  // Drain the on-disk queue and replay each entry as a time:request.
+  DeviceEventEmitter.addListener('onTimeRequestDrain', async () => {
+    try {
+      const json = await NativeModules.UsageStatsModule.getQueuedTimeRequests()
+      const entries = JSON.parse(json) as Array<{ packageName: string; appName?: string; requestType?: string; extraSeconds?: number; scope?: string }>
+      if (!Array.isArray(entries) || entries.length === 0) return
+      for (const e of entries) {
+        if (!e || !e.packageName) continue
+        sendToWorklet({ method: 'time:request', args: {
+          packageName: e.packageName,
+          appName: e.appName,
+          requestType: e.requestType,
+          extraSeconds: e.extraSeconds,
+          scope: e.scope,
+        } })
+      }
+      await NativeModules.UsageStatsModule.clearQueuedTimeRequests()
+    } catch (err) {
+      console.warn('[PearGuard] Time-request drain failed:', err)
+    }
+  })
+
+  // PIN entered successfully — log the override event
+  DeviceEventEmitter.addListener('onPinSuccess', (e: { packageName: string; timestamp: number; durationSeconds: number }) => {
+    sendToWorklet({ method: 'pin:used', args: e })
+  })
+
+  // Child hit a PIN lockout from repeated wrong guesses — relay to parent
+  DeviceEventEmitter.addListener('onPinFailure', (e: { packageName: string; timestamp: number; failCount: number; lockoutMs: number }) => {
+    sendToWorklet({ method: 'pin:failed', args: e })
+  })
+
+  // Usage flush timer fired — gather usage and send report. Only today and
+  // yesterday's daily totals: older days cannot change, and the parent
+  // upserts per day, so resending 30 days 288 times a day was waste. The
+  // reconnect path (usageFlushRequested) still sends all 30 to fill gaps.
+  DeviceEventEmitter.addListener('onUsageFlush', async (_e: { timestamp: number }) => {
+    // The heartbeat timer sleeps while the app is in the background, this does not.
+    pushHeartbeatDataOnce()
+    try {
+      const [usageList, weeklyList, foregroundPkg, sessionsList, dailyTotals] = await Promise.all([
+        NativeModules.UsageStatsModule.getDailyUsageAllEvents(),
+        NativeModules.UsageStatsModule.getWeeklyUsageAll(),
+        NativeModules.UsageStatsModule.getLastForegroundPackage(),
+        NativeModules.UsageStatsModule.getSessionsSinceLastFlush(),
+        NativeModules.UsageStatsModule.getDailyAggregatesRange?.(2) ?? Promise.resolve([]),
+      ])
+      sendToWorklet({ method: 'usage:flush', args: { usage: usageList, weekly: weeklyList, foregroundPackage: foregroundPkg, sessions: sessionsList, dailyTotals } })
+    } catch (err) {
+      console.warn('[PearGuard] Usage flush failed:', err)
+    }
+  })
+
+  // ParentConnectionService heartbeat — trigger swarm:reconnect to restore
+  // any connections that dropped while the app was backgrounded
+  DeviceEventEmitter.addListener('onParentReconnectNeeded', (reason?: string) => {
+    sendToWorklet({ method: 'swarm:reconnect', args: { periodic: reason === 'periodic' } })
+  })
+
+  // EnforcementService: child-side reconnect (30s loop + network-change callback)
+  DeviceEventEmitter.addListener('onChildReconnectNeeded', (reason?: string) => {
+    sendToWorklet({ method: 'swarm:reconnect', args: { periodic: reason === 'periodic' } })
+  })
+}
+
+function listenToEngine () {
+  // When bare.js loads, it emits 'bareReady' — then we call init
+  onEvent('bareReady', sendInit)
+
+  // When init completes, bare emits 'ready' — dispatch is now initialized.
+  // Handshake done: cancel the watchdog and reset its respawn budget so a
+  // future terminate/respawn cycle gets a fresh set of attempts.
+  onEvent('ready', (data) => {
+    clearHandshakeWatchdog()
+    _handshakeRespawns = 0
+    _mode = data.mode
+    _dbReady = true
+    _setDbReady?.(true)
+    // An invite link that arrived before the worklet was ready
+    deliverPendingInvite()
+    if (!data.mode) {
+      const ssScene = ((NativeModules as any).PearGuardScreenshot?.scene ?? 0)
+      if (ssScene <= 0) {
+        setTimeout(() => _router?.replace('/setup'), 500)
+      }
+    }
+    // Start the parent background service so Hyperswarm stays connected
+    // while the app is backgrounded (keeps process alive, prevents TCP drop)
+    if (data.mode === 'parent') {
+      if (isAndroid) {
+        NativeModules.UsageStatsModule?.startParentService?.()
+        // Prune heartbeat entries for children that are no longer paired (#146).
+        NativeModules.UsageStatsModule?.pruneStaleHeartbeats?.(
+          Array.isArray(data.pairedKeys) ? data.pairedKeys : []
+        )
+      } else {
+        // Background sync scheduling happens in AppDelegate on launch.
+        // Check if a pending background task woke us - if so, trigger reconnect.
+        PearGuardBGSync?.checkPendingBGSync?.().then((pending: boolean) => {
+          if (pending) sendToWorklet({ method: 'swarm:reconnect' })
+        }).catch?.(() => {})
+      }
+    }
+
+    // Push fresh currentApp and screen-time into bare's heartbeat cache
+    // every 60s while RN's JS thread is alive. bare.js owns the actual
+    // heartbeat send on its native-thread setInterval; this just keeps
+    // the cache fresh whenever RN is awake. Gated on Android + child mode.
+    if (data.mode === 'child' && isAndroid) {
+      startHeartbeatTimer()
+    } else {
+      stopHeartbeatTimer()
+    }
+
+
+    // Force-stop and background-bypass detection (child only).
+    if (data.mode === 'child') {
+      NativeModules.UsageStatsModule?.checkChildPermissions?.()
+        .then((p: { accessibility: boolean; enforcementHeartbeatMs: number }) => {
+          const now = Date.now()
+
+          // Force-stop detection: heartbeat is recent but accessibility is now off.
+          const heartbeatAge = now - (p.enforcementHeartbeatMs || 0)
+          if (!p.accessibility && p.enforcementHeartbeatMs > 0 && heartbeatAge < 5 * 60 * 1000) {
+            sendToWorklet({ method: 'bypass:detected', args: { reason: 'force_stopped' } })
+            NativeModules.UsageStatsModule?.clearEnforcementHeartbeat?.()
+          }
+        })
+        .catch(() => {})
+      // Alerts raised while the app was asleep or not running.
+      relayBypassAlerts()
+      // On a fresh start there is no change to 'active' to do this on.
+      if (isAndroid && AppState.currentState === 'active') setTimeout(() => _router && openMissingSetupStep(_router), 500)
+
+      // Flush any usage reports queued while the RN bridge was dead
+      NativeModules.UsageStatsModule?.getQueuedReports?.()
+        .then((json: string) => {
+          const reports = JSON.parse(json || '[]')
+          if (reports.length === 0) return
+          // Drop queued reports captured before today's local midnight.
+          // Their todaySeconds values reflect a prior day and would otherwise
+          // overwrite today's "latest" report with stale numbers.
+          const startOfToday = new Date()
+          startOfToday.setHours(0, 0, 0, 0)
+          const todayMs = startOfToday.getTime()
+          const fresh = reports.filter((r: { timestamp?: number }) => (r.timestamp || 0) >= todayMs)
+          const staleCount = reports.length - fresh.length
+          if (staleCount > 0) console.log('[PearGuard] Dropping', staleCount, 'stale queued usage reports (pre-midnight)')
+          console.log('[PearGuard] Flushing', fresh.length, 'queued usage reports')
+          for (const report of fresh) {
+            sendToWorklet({ method: 'usage:flush', args: { usage: report.usage, queued: true } })
+          }
+          NativeModules.UsageStatsModule?.clearQueuedReports?.()
+        })
+        .catch((e: unknown) => console.warn('[PearGuard] Queue flush failed:', e))
+    }
+  })
+
+}
+
 // ── Root component ────────────────────────────────────────────────────────────
 
 export default function Root () {
@@ -422,6 +1028,8 @@ export default function Root () {
 
   // Keep module-level inject pointer in sync with current WebView ref on every render
   _injectToWebView = (js: string) => webViewRef.current?.injectJavaScript(js)
+  _setDbReady = setDbReady
+  _router = router
 
   // Handle messages from the WebView
   const onWebViewMessage = useCallback((e: any) => {
@@ -722,7 +1330,6 @@ export default function Root () {
 
   useEffect(() => {
     let cancelled = false
-    let decodeLines = createLineDecoder()
     const nativeSubs: ReturnType<typeof DeviceEventEmitter.addListener>[] = []
 
     // Terminate the WebView's render process on a resume from a long background
@@ -785,37 +1392,13 @@ export default function Root () {
         PermissionsAndroid.request('android.permission.POST_NOTIFICATIONS').catch(() => {})
       }
 
-      // Ensure data directory exists
-      const docDir = FileSystem.documentDirectory!
-      const dataUri = docDir + 'pearguard'
-      await FileSystem.makeDirectoryAsync(dataUri, { intermediates: true }).catch(() => {})
-      const dataDir = dataUri.replace(/^file:\/\//, '')
-      // Keep it out of iCloud Backup. Android: res/xml/data_extraction_rules.xml.
-      await excludeFromBackup(dataDir)
-
       // Always load the UI bundle (needed on every mount, including after setup navigates back)
       const jsAsset = Asset.fromModule(require('../assets/app-ui.bundle'))
       await jsAsset.downloadAsync()
       const appBundleJs = await fetch(jsAsset.localUri!).then(r => r.text())
       setHtml(buildHtml(appBundleJs))
 
-      // Helper to call Bare methods and wait for response
-      function callBare (method: string, args: any[]): Promise<any> {
-        return new Promise((resolve, reject) => {
-          const id = _nextId++
-          addPending(id, (msg) => {
-            if (msg.error) reject(new Error(msg.error))
-            else resolve(msg.result)
-          })
-          sendToWorklet({ method, args, id })
-        })
-      }
-      setBareCaller(callBare)
-
-      // Always register native event listeners — these must survive remounts
-      // (e.g. returning from setup screen). If registered only after the early
-      // return check below, they would be cleaned up on unmount and never re-added.
-      // Cross-platform listeners
+      // What only a page can do. The rest is in listenToAndroid and listenToEngine.
       nativeSubs.push(
         AppState.addEventListener('change', (state) => {
           if (state !== 'active') return
@@ -843,63 +1426,8 @@ export default function Root () {
         }),
       )
 
-      // Android-only native event listeners
       if (isAndroid) {
         nativeSubs.push(
-          // New app installed — forward to bare worklet as app:installed
-          DeviceEventEmitter.addListener('onAppInstalled', (e: { packageName: string; appName?: string; iconBase64?: string; category?: string }) => {
-            sendToWorklet({ method: 'app:installed', args: { packageName: e.packageName, appName: e.appName, iconBase64: e.iconBase64, category: e.category } })
-          }),
-
-          // App uninstalled — forward to bare worklet so parent's Apps list stays current
-          DeviceEventEmitter.addListener('onAppUninstalled', (e: { packageName: string }) => {
-            sendToWorklet({ method: 'app:uninstalled', args: { packageName: e.packageName } })
-          }),
-
-          // Protection was changed on this device - forward as bypass:detected
-          DeviceEventEmitter.addListener('onBypassDetected', relayBypassAlerts),
-
-          // Child tapped "Send Request" on block overlay — forward as time:request.
-          // Pass all fields through so requestType ('approval' | 'extra_time') and
-          // extraSeconds (for extra-time requests) reach the worklet.
-          DeviceEventEmitter.addListener('onTimeRequest', (e: { packageName: string; appName: string; requestType?: string; extraSeconds?: number; scope?: string }) => {
-            sendToWorklet({ method: 'time:request', args: { ...e } })
-          }),
-
-          // UsageFlushWorker fired with queued time requests (kid tapped a
-          // duration on the block overlay while the RN bridge was detached).
-          // Drain the on-disk queue and replay each entry as a time:request.
-          DeviceEventEmitter.addListener('onTimeRequestDrain', async () => {
-            try {
-              const json = await NativeModules.UsageStatsModule.getQueuedTimeRequests()
-              const entries = JSON.parse(json) as Array<{ packageName: string; appName?: string; requestType?: string; extraSeconds?: number; scope?: string }>
-              if (!Array.isArray(entries) || entries.length === 0) return
-              for (const e of entries) {
-                if (!e || !e.packageName) continue
-                sendToWorklet({ method: 'time:request', args: {
-                  packageName: e.packageName,
-                  appName: e.appName,
-                  requestType: e.requestType,
-                  extraSeconds: e.extraSeconds,
-                  scope: e.scope,
-                } })
-              }
-              await NativeModules.UsageStatsModule.clearQueuedTimeRequests()
-            } catch (err) {
-              console.warn('[PearGuard] Time-request drain failed:', err)
-            }
-          }),
-
-          // PIN entered successfully — log the override event
-          DeviceEventEmitter.addListener('onPinSuccess', (e: { packageName: string; timestamp: number; durationSeconds: number }) => {
-            sendToWorklet({ method: 'pin:used', args: e })
-          }),
-
-          // Child hit a PIN lockout from repeated wrong guesses — relay to parent
-          DeviceEventEmitter.addListener('onPinFailure', (e: { packageName: string; timestamp: number; failCount: number; lockoutMs: number }) => {
-            sendToWorklet({ method: 'pin:failed', args: e })
-          }),
-
           // Notification tapped while app is in foreground — onNewIntent fires but
           // AppState doesn't change, so we need this dedicated listener.
           DeviceEventEmitter.addListener('pearguard_pendingNav', () => {
@@ -911,38 +1439,6 @@ export default function Root () {
             webViewRef.current?.injectJavaScript(
               'window.__pearEvent("block:occurred",' + JSON.stringify({ packageName: e.packageName }) + ');true;'
             )
-          }),
-
-          // Usage flush timer fired — gather usage and send report. Only today and
-          // yesterday's daily totals: older days cannot change, and the parent
-          // upserts per day, so resending 30 days 288 times a day was waste. The
-          // reconnect path (usageFlushRequested) still sends all 30 to fill gaps.
-          DeviceEventEmitter.addListener('onUsageFlush', async (_e: { timestamp: number }) => {
-            // The heartbeat timer sleeps while the app is in the background, this does not.
-            pushHeartbeatDataOnce()
-            try {
-              const [usageList, weeklyList, foregroundPkg, sessionsList, dailyTotals] = await Promise.all([
-                NativeModules.UsageStatsModule.getDailyUsageAllEvents(),
-                NativeModules.UsageStatsModule.getWeeklyUsageAll(),
-                NativeModules.UsageStatsModule.getLastForegroundPackage(),
-                NativeModules.UsageStatsModule.getSessionsSinceLastFlush(),
-                NativeModules.UsageStatsModule.getDailyAggregatesRange?.(2) ?? Promise.resolve([]),
-              ])
-              sendToWorklet({ method: 'usage:flush', args: { usage: usageList, weekly: weeklyList, foregroundPackage: foregroundPkg, sessions: sessionsList, dailyTotals } })
-            } catch (err) {
-              console.warn('[PearGuard] Usage flush failed:', err)
-            }
-          }),
-
-          // ParentConnectionService heartbeat — trigger swarm:reconnect to restore
-          // any connections that dropped while the app was backgrounded
-          DeviceEventEmitter.addListener('onParentReconnectNeeded', (reason?: string) => {
-            sendToWorklet({ method: 'swarm:reconnect', args: { periodic: reason === 'periodic' } })
-          }),
-
-          // EnforcementService: child-side reconnect (30s loop + network-change callback)
-          DeviceEventEmitter.addListener('onChildReconnectNeeded', (reason?: string) => {
-            sendToWorklet({ method: 'swarm:reconnect', args: { periodic: reason === 'periodic' } })
           }),
         )
       }
@@ -972,469 +1468,12 @@ export default function Root () {
         return
       }
 
-      // If worklet already running (e.g. returning from setup screen or after deep-link
-      // navigation), mark DB ready immediately and send init (bare will re-emit 'ready'
-      // but the event handlers from the old mount are stale — set dbReady directly here).
-      if (_workletStarted && _worklet) {
+      await startEngine()
+      // Running already: bare emits 'ready' again. Otherwise it is still to come.
+      if (_dbReady) {
         setDbReady(true)
-        sendToWorklet({ method: 'init', dataDir, debug: __DEV__ })
-        return
+        sendInit()
       }
-
-      // Load and start the Bare worklet
-      const bareModule = isAndroid
-        ? require('../assets/bare-universal.bundle')
-        : (Constants.isDevice
-            ? require('../assets/bare-ios.bundle')
-            : require('../assets/bare-ios-sim.bundle'))
-      const bundleAsset = Asset.fromModule(bareModule)
-      await bundleAsset.downloadAsync()
-      const source = await fetch(bundleAsset.localUri!).then(r => r.text())
-      if (cancelled || (_workletStarted && _worklet)) return
-      // Handler for messages from Bare. Defined once and re-attached on every
-      // (re)spawn of the worklet.
-      const onWorkletData = (chunk: Uint8Array) => {
-        for (const line of decodeLines(chunk)) {
-          if (!line.trim()) continue
-          try {
-            const msg = JSON.parse(line)
-            if (msg.type === 'event') {
-              // Handle apps:syncRequested locally — do NOT forward to WebView
-              if (msg.event === 'apps:syncRequested') {
-                // `apps` (launcher set) drives adds; `installedAll` (every installed
-                // package) lets bare prune policy entries for apps uninstalled while the
-                // bridge was down. The real-time PackageMonitor receiver never fires on
-                // Android 8+ (manifest receivers are banned from PACKAGE_ADDED/REMOVED),
-                // so this full-scan reconciliation on each sync is the reliable path.
-                // The scan runs on every reconnect, so it skips icons unless bare
-                // asks for them (withIcons): it does when a parent needs the
-                // catalogue relayed, which is only when the app set changed or a
-                // parent has never had it.
-                const withIcons = !!(msg.data && msg.data.withIcons)
-                const usm = NativeModules.UsageStatsModule
-                const lite = !withIcons && !!usm?.getInstalledPackagesNoIcons
-                const scan = lite ? usm.getInstalledPackagesNoIcons() : usm?.getInstalledPackages?.()
-                Promise.all([scan, usm?.getAllInstalledPackageNames?.()])
-                  .then(([apps, installedAll]: [{ packageName: string; appName: string }[], string[]]) => {
-                    // Send all apps in one batch to avoid race-condition on parent side
-                    // (individual messages all read same policy DB key concurrently, last-writer-wins)
-                    sendToWorklet({ method: 'apps:sync', args: { apps, installedAll, iconsOmitted: lite } })
-                  })
-                  .catch((e: any) => console.warn('[RN] getInstalledPackages failed:', e))
-                return
-              }
-              // Handle usageFlushRequested locally — gather usage stats and flush immediately
-              if (msg.event === 'usageFlushRequested') {
-                Promise.all([
-                  NativeModules.UsageStatsModule?.getDailyUsageAllEvents?.(),
-                  NativeModules.UsageStatsModule?.getWeeklyUsageAll?.(),
-                  NativeModules.UsageStatsModule?.getLastForegroundPackage?.(),
-                  NativeModules.UsageStatsModule?.getSessionsSinceLastFlush?.(),
-                  NativeModules.UsageStatsModule?.getDailyAggregatesRange?.(30) ?? Promise.resolve([]),
-                ])
-                  .then(([usageList, weeklyList, foregroundPkg, sessionsList, dailyTotals]: [{ packageName: string; appName: string; secondsToday: number }[], { packageName: string; appName: string; secondsThisWeek: number }[], string | null, any[], { date: string; apps: { packageName: string; displayName: string; secondsToday: number }[] }[]]) => {
-                    sendToWorklet({ method: 'usage:flush', args: { usage: usageList, weekly: weeklyList, foregroundPackage: foregroundPkg, sessions: sessionsList, dailyTotals } })
-                  })
-                  .catch((e: any) => console.warn('[RN] usageFlushRequested getDailyUsageAll failed:', e))
-                return
-              }
-              // Track child heartbeat timestamps so ParentConnectionService can detect force-stop
-              if (msg.event === 'heartbeat:received') {
-                const { childPublicKey, childDisplayName } = msg.data ?? {}
-                if (childPublicKey) {
-                  // Always use parent's clock — child's timestamp may have clock skew
-                  // which would make the heartbeat appear stale to ParentConnectionService.
-                  NativeModules.UsageStatsModule?.updateChildHeartbeat?.(
-                    childPublicKey,
-                    childDisplayName || 'Child',
-                    Date.now()
-                  )
-                }
-              }
-              // Parent unpaired a child — clear heartbeat tracking so stale
-              // "device has not checked in" notifications don't keep firing (#146).
-              if (msg.event === 'child:unpaired') {
-                const { childPublicKey } = msg.data ?? {}
-                if (childPublicKey && isAndroid) {
-                  NativeModules.UsageStatsModule?.clearChildHeartbeat?.(childPublicKey)
-                }
-              }
-              // Show a notification on the parent device when a child sends a time request
-              if (msg.event === 'time:request:received') {
-                const { id: requestId, childDisplayName, appName, packageName, childPublicKey } = msg.data ?? {}
-                const childLabel = childDisplayName || 'Your child'
-                const appLabel = appName || packageName || 'an app'
-                if (isAndroid) {
-                  NativeModules.UsageStatsModule?.showTimeRequestNotification?.(childLabel, appLabel, childPublicKey || '')
-                } else {
-                  showNotification(childLabel + ' wants more time', appLabel, childPublicKey, 'activity')
-                }
-                // Mark notified so reconnect backfill doesn't re-fire this notification
-                if (requestId) sendToWorklet({ method: 'request:markNotified', args: { requestId } })
-              }
-              // Show a notification on the child device when parent approves/denies a request.
-              // Guard on _mode === 'child': the parent also emits request:updated (e.g. from
-              // time:grant) and must not show the child-targeted notification on itself (#67).
-              if (msg.event === 'request:updated' && _mode === 'child') {
-                const { appName, packageName, status, note, notified } = msg.data ?? {}
-                if ((status === 'approved' || status === 'denied') && !notified) {
-                  const label = appName || packageName || 'an app'
-                  NativeModules.UsageStatsModule?.showDecisionNotification?.(label, status, note || null)
-                }
-              }
-              // Tell the parent enforcement is off on a child's device. The text is
-              // derived from the reason: some reasons are real tampering, but others
-              // (e.g. an unsupported Wayland compositor) are PearGuard's own
-              // limitation, and blaming the child for those would be a false
-              // accusation. See src/bypass-reasons.js. The child's own device gets this
-              // event too, but there Android has already said what to turn on.
-              if (msg.event === 'alert:bypass' && _mode !== 'child') {
-                const { childPublicKey, childDisplayName, reason } = msg.data ?? {}
-                const childName = childDisplayName || 'Your child'
-                const { title, body } = describeBypassReason(reason, childName)
-                if (isAndroid) {
-                  NativeModules.UsageStatsModule?.showBypassAlertNotification?.(title, body, childPublicKey || '')
-                } else {
-                  showNotification(title, body, childPublicKey, 'activity')
-                }
-              }
-              // A grant the child's phone never picked up was cancelled; say so
-              // rather than let it vanish from the Apps tab.
-              if (msg.event === 'alert:grant_undelivered') {
-                const { childPublicKey, appDisplayName, body } = msg.data ?? {}
-                const title = appDisplayName || 'Time not delivered'
-                if (isAndroid) {
-                  NativeModules.UsageStatsModule?.showBypassAlertNotification?.(title, body || '', childPublicKey || '')
-                } else {
-                  showNotification(title, body || '', childPublicKey, 'activity')
-                }
-              }
-              // Another parent was added on the child's device
-              if (msg.event === 'alert:parent_added') {
-                const { childPublicKey, appDisplayName, body } = msg.data ?? {}
-                if (isAndroid) {
-                  NativeModules.UsageStatsModule?.showBypassAlertNotification?.(appDisplayName, body, childPublicKey || '')
-                } else {
-                  showNotification(appDisplayName, body, childPublicKey, 'activity')
-                }
-              }
-              // Show a notification on the parent device when a child uses the PIN override
-              if (msg.event === 'alert:pin_override') {
-                const { childPublicKey, childDisplayName, appDisplayName } = msg.data ?? {}
-                const childName = childDisplayName || 'Your child'
-                const appLabel = appDisplayName || 'an app'
-                if (isAndroid) {
-                  NativeModules.UsageStatsModule?.showPinOverrideNotification?.(childName, appLabel, childPublicKey || '')
-                } else {
-                  showNotification('Parent PIN used', childName + ' opened ' + appLabel + ' with the PIN', childPublicKey, 'activity')
-                }
-              }
-              // Notify the parent when a child hits a PIN lockout from repeated wrong guesses
-              if (msg.event === 'alert:pin_failure') {
-                const { childPublicKey, childDisplayName, appDisplayName, failCount, lockoutMs } = msg.data ?? {}
-                const childName = childDisplayName || 'Your child'
-                const attempts = failCount ? failCount + ' wrong attempts' : 'Repeated wrong attempts'
-                const onApp = appDisplayName ? ' on ' + appDisplayName : ''
-                const lockMin = lockoutMs ? Math.max(1, Math.round(lockoutMs / 60000)) : 0
-                const lockedFor = lockMin ? ' Locked ' + lockMin + ' min.' : ''
-                const detail = attempts + onApp + '.' + lockedFor
-                if (isAndroid) {
-                  NativeModules.UsageStatsModule?.showPinFailureNotification?.(childName, detail, childPublicKey || '')
-                } else {
-                  showNotification(childName + ' is guessing the PIN', detail, childPublicKey, 'activity')
-                }
-              }
-              // Notify about app installs — behaviour differs by mode:
-              // Parent: show "X installed a new app" notification (childDisplayName present = came via P2P)
-              // Child: show "You installed a new app" notification (no childDisplayName = local event)
-              if (msg.event === 'app:installed') {
-                const { childPublicKey, childDisplayName, appName, packageName, autoApproved, keptStatus } = msg.data ?? {}
-                const appLabel = appName || packageName || 'an app'
-                // Set when there is nothing to decide.
-                const settled = keptStatus && keptStatus !== 'pending'
-                  ? 'its old rules are back'
-                  : autoApproved ? 'allowed automatically' : null
-                if (childDisplayName) {
-                  // Parent device — message arrived from child over P2P
-                  if (isAndroid) {
-                    NativeModules.UsageStatsModule?.showAppInstalledNotification?.(childDisplayName, appLabel, childPublicKey || '', settled && appLabel + ': ' + settled)
-                  } else if (settled) {
-                    // Land on the Apps tab, where the rules can still be changed.
-                    showNotification(
-                      'New App Installed',
-                      childDisplayName + ' installed ' + appLabel + ' - ' + settled,
-                      childPublicKey,
-                      'apps',
-                    )
-                  } else {
-                    // Route the tap to Activity, where the Approve/Deny card for this
-                    // install now is. Without the tab the parent lands on the dashboard
-                    // and has to go looking for the decision we just told them to make.
-                    showNotification(
-                      'New App Installed',
-                      childDisplayName + ' installed ' + appLabel + '. Approve or deny?',
-                      childPublicKey,
-                      'activity',
-                    )
-                  }
-                } else if (_mode === 'child' && isAndroid) {
-                  // Child device — local install event, notify the child themselves
-                  NativeModules.UsageStatsModule?.showAppInstalledNotification?.('You', appLabel, '', null)
-                }
-              }
-              // Notify about app uninstalls — same mode-split pattern
-              if (msg.event === 'app:uninstalled') {
-                const { childPublicKey, childDisplayName, appName, packageName } = msg.data ?? {}
-                const appLabel = appName || packageName || 'an app'
-                if (childDisplayName) {
-                  // Parent device — message arrived from child over P2P
-                  if (isAndroid) {
-                    NativeModules.UsageStatsModule?.showAppUninstalledNotification?.(childDisplayName, appLabel, childPublicKey || '')
-                  } else {
-                    showNotification('App Removed', childDisplayName + ' uninstalled ' + appLabel, childPublicKey)
-                  }
-                } else if (_mode === 'child' && isAndroid) {
-                  // Child device — local uninstall event
-                  NativeModules.UsageStatsModule?.showAppUninstalledNotification?.('You', appLabel, '')
-                }
-              }
-              // Child was remotely unpaired by parent — wipe local state and return to setup.
-              // Clear the native policy first so AppBlockerModule stops blocking and any
-              // active overlay is dismissed before navigating away.
-              if (msg.event === 'child:reset') {
-                stopHeartbeatTimer()
-                _mode = null
-                NativeModules.UsageStatsModule?.clearChildState?.()
-                NativeModules.UsageStatsModule?.dismissAllOverlays?.()
-                router.replace('/setup')
-                return
-              }
-
-              // Forward all other Bare events to WebView. Every event is recorded in a
-              // bounded seq-keyed replay buffer (retained across WebView reloads, which
-              // reset the page but not this RN JS context) so a freshly (re)loaded WebView
-              // catches up on anything it missed. Inject live only once the WebView is up;
-              // pre-load events ride out via the same buffer, replayed in onLoad below.
-              const rec = _webViewReplay.record(msg.event, msg.data)
-              if (_webViewLoaded) {
-                _injectToWebView?.('window.__pearEvent(' + JSON.stringify(rec.event) + ',' + JSON.stringify(rec.data) + ',' + rec.seq + ');true;')
-              }
-              // iOS: complete background sync task on successful P2P activity
-              if (!isAndroid && (msg.event === 'peer:connected' || msg.event === 'child:connected' || msg.event === 'usage:received' || msg.event === 'policy:synced')) {
-                if (_bgSyncWake.running()) _bgSyncWake.finish(true)
-                else PearGuardBGSync?.completeBGSync?.(true)
-              }
-              ;(_eventHandlers.get(msg.event) ?? []).forEach(fn => fn(msg.data))
-            } else if (msg.method === 'native:setPolicy') {
-              // Write policy to SharedPreferences so native enforcement modules can read it
-              NativeModules.UsageStatsModule?.setPolicy(msg.args.json)
-              // Auto-dismiss overlay if the currently-blocked app is now allowed in the new policy.
-              // Parse the JSON policy to find which packages are now allowed/overridden.
-              try {
-                const policy = JSON.parse(msg.args.json)
-                const apps: Record<string, { status: string }> = policy?.apps ?? {}
-                for (const [pkg, appData] of Object.entries(apps)) {
-                  if (appData.status === 'allowed') {
-                    NativeModules.UsageStatsModule?.dismissOverlayForPackage?.(pkg)
-                  }
-                }
-              } catch (_) {}
-            } else if (msg.method === 'native:grantOverride') {
-              // Write P2P-granted override expiry to SharedPreferences so AppBlockerModule can read it.
-              // scope 'device' is a bedtime extension: lift schedule rules for every app.
-              if (msg.args.scope === 'device') {
-                NativeModules.UsageStatsModule?.grantScheduleOverride?.(msg.args.expiresAt)
-              } else {
-                NativeModules.UsageStatsModule?.grantOverride(
-                  msg.args.packageName,
-                  msg.args.expiresAt
-                )
-              }
-              // Auto-dismiss the overlay for this package — the parent just granted access
-              NativeModules.UsageStatsModule?.dismissOverlayForPackage?.(msg.args.packageName)
-            } else if (msg.method === 'native:setScreenTimeBonus') {
-              // Parent granted extra general screen time — raise today's budget.
-              // Stored separately from the policy, which the parent overwrites wholesale.
-              NativeModules.UsageStatsModule?.setScreenTimeBonus?.(
-                msg.args.date,
-                msg.args.seconds
-              )
-              // Refresh the cached budget now rather than waiting for the next
-              // heartbeat tick, so the child sees the new time left immediately.
-              pushHeartbeatDataOnce()
-            } else if (msg.method === 'native:showDecisionNotification') {
-              // Parent denied an extra-time request — show a notification to the child
-              NativeModules.UsageStatsModule?.showDecisionNotification?.(
-                msg.args.appName,
-                msg.args.decision,
-                msg.args.note || null
-              )
-            } else if (msg.type === 'response') {
-              settlePending(msg.id, msg)
-            }
-          } catch (e) { console.error('[RN] IPC parse error:', e) }
-        }
-      }
-
-      // When bare.js loads, it emits 'bareReady' — then we call init
-      onEvent('bareReady', () => sendToWorklet({ method: 'init', dataDir, debug: __DEV__ }))
-
-      // When init completes, bare emits 'ready' — dispatch is now initialized.
-      // Handshake done: cancel the watchdog and reset its respawn budget so a
-      // future terminate/respawn cycle gets a fresh set of attempts.
-      onEvent('ready', (data) => {
-        clearHandshakeWatchdog()
-        _handshakeRespawns = 0
-        _mode = data.mode
-        _dbReady = true
-        setDbReady(true)
-        // An invite link that arrived before the worklet was ready
-        deliverPendingInvite()
-        if (!data.mode) {
-          const ssScene = ((NativeModules as any).PearGuardScreenshot?.scene ?? 0)
-          if (ssScene <= 0) {
-            setTimeout(() => router.replace('/setup'), 500)
-          }
-        }
-        // Start the parent background service so Hyperswarm stays connected
-        // while the app is backgrounded (keeps process alive, prevents TCP drop)
-        if (data.mode === 'parent') {
-          if (isAndroid) {
-            NativeModules.UsageStatsModule?.startParentService?.()
-            // Prune heartbeat entries for children that are no longer paired (#146).
-            NativeModules.UsageStatsModule?.pruneStaleHeartbeats?.(
-              Array.isArray(data.pairedKeys) ? data.pairedKeys : []
-            )
-          } else {
-            // Background sync scheduling happens in AppDelegate on launch.
-            // Check if a pending background task woke us - if so, trigger reconnect.
-            PearGuardBGSync?.checkPendingBGSync?.().then((pending: boolean) => {
-              if (pending) sendToWorklet({ method: 'swarm:reconnect' })
-            }).catch?.(() => {})
-          }
-        }
-
-        // Push fresh currentApp and screen-time into bare's heartbeat cache
-        // every 60s while RN's JS thread is alive. bare.js owns the actual
-        // heartbeat send on its native-thread setInterval; this just keeps
-        // the cache fresh whenever RN is awake. Gated on Android + child mode.
-        if (data.mode === 'child' && isAndroid) {
-          startHeartbeatTimer()
-        } else {
-          stopHeartbeatTimer()
-        }
-
-
-        // Force-stop and background-bypass detection (child only).
-        if (data.mode === 'child') {
-          NativeModules.UsageStatsModule?.checkChildPermissions?.()
-            .then((p: { accessibility: boolean; enforcementHeartbeatMs: number }) => {
-              const now = Date.now()
-
-              // Force-stop detection: heartbeat is recent but accessibility is now off.
-              const heartbeatAge = now - (p.enforcementHeartbeatMs || 0)
-              if (!p.accessibility && p.enforcementHeartbeatMs > 0 && heartbeatAge < 5 * 60 * 1000) {
-                sendToWorklet({ method: 'bypass:detected', args: { reason: 'force_stopped' } })
-                NativeModules.UsageStatsModule?.clearEnforcementHeartbeat?.()
-              }
-            })
-            .catch(() => {})
-          // Alerts raised while the app was asleep or not running.
-          relayBypassAlerts()
-          // On a fresh start there is no change to 'active' to do this on.
-          if (isAndroid && AppState.currentState === 'active') setTimeout(() => openMissingSetupStep(router), 500)
-
-          // Flush any usage reports queued while the RN bridge was dead
-          NativeModules.UsageStatsModule?.getQueuedReports?.()
-            .then((json: string) => {
-              const reports = JSON.parse(json || '[]')
-              if (reports.length === 0) return
-              // Drop queued reports captured before today's local midnight.
-              // Their todaySeconds values reflect a prior day and would otherwise
-              // overwrite today's "latest" report with stale numbers.
-              const startOfToday = new Date()
-              startOfToday.setHours(0, 0, 0, 0)
-              const todayMs = startOfToday.getTime()
-              const fresh = reports.filter((r: { timestamp?: number }) => (r.timestamp || 0) >= todayMs)
-              const staleCount = reports.length - fresh.length
-              if (staleCount > 0) console.log('[PearGuard] Dropping', staleCount, 'stale queued usage reports (pre-midnight)')
-              console.log('[PearGuard] Flushing', fresh.length, 'queued usage reports')
-              for (const report of fresh) {
-                sendToWorklet({ method: 'usage:flush', args: { usage: report.usage, queued: true } })
-              }
-              NativeModules.UsageStatsModule?.clearQueuedReports?.()
-            })
-            .catch((e: unknown) => console.warn('[PearGuard] Queue flush failed:', e))
-        }
-      })
-
-      // (Re)create the Bare worklet, wire its data + termination handlers, and start
-      // it. The worklet emits 'terminate' if the native Bare thread dies; without a
-      // handler the app looked alive but did nothing and every pending call hung.
-      const spawnWorklet = () => {
-        decodeLines = createLineDecoder()
-        _dbReady = false
-        _workletStarted = true
-        const w = new Worklet()
-        _worklet = w
-        w.on('terminate', () => onWorkletTerminate(w))
-        w.IPC.on('data', onWorkletData)
-        // A fresh worklet re-emits 'bareReady', which re-triggers init (registered
-        // once below), so the DB reopens and the swarm rejoins on restart.
-        // react-native-bare-kit's start() may return undefined rather than a
-        // promise — guard so `.catch` doesn't throw a TypeError (which previously
-        // aborted the rest of start()). A start that fails silently is caught by
-        // the handshake watchdog below, not by this handler.
-        const started = w.start('bare.bundle', source)
-        if (started && typeof started.catch === 'function') {
-          started.catch((e: unknown) => console.error('[RN] worklet start error:', e))
-        }
-        armHandshakeWatchdog()
-      }
-
-      // Re-arm the startup-handshake watchdog. If dbReady is still false after
-      // HANDSHAKE_TIMEOUT_MS, first re-send init (cheap and idempotent — bare's
-      // _initialized guard just re-emits 'ready' — which recovers a lost
-      // bareReady/init/ready event). If it's STILL false one more interval later,
-      // respawn the worklet from scratch (recovers a Worklet.start() that never
-      // brought the Bare thread up). Bounded by MAX_HANDSHAKE_RESPAWNS.
-      const armHandshakeWatchdog = () => {
-        clearHandshakeWatchdog()
-        _handshakeTimer = setTimeout(() => {
-          if (_dbReady) return
-          console.warn('[RN] handshake watchdog: no ready after', HANDSHAKE_TIMEOUT_MS, 'ms — re-sending init')
-          sendToWorklet({ method: 'init', dataDir, debug: __DEV__ })
-          _handshakeTimer = setTimeout(() => {
-            if (_dbReady) return
-            if (_handshakeRespawns >= MAX_HANDSHAKE_RESPAWNS) {
-              console.error('[RN] handshake watchdog: no ready after', MAX_HANDSHAKE_RESPAWNS, 'respawns — giving up')
-              return
-            }
-            _handshakeRespawns++
-            console.warn('[RN] handshake watchdog: re-init did not take — respawning worklet (attempt', _handshakeRespawns, 'of', MAX_HANDSHAKE_RESPAWNS + ')')
-            rejectAllPending('worklet handshake timeout')
-            const old = _worklet
-            _worklet = null
-            _workletStarted = false
-            try { old?.terminate?.() } catch {}
-            spawnWorklet()  // re-arms the watchdog for the fresh worklet
-          }, HANDSHAKE_TIMEOUT_MS)
-        }, HANDSHAKE_TIMEOUT_MS)
-      }
-
-      function onWorkletTerminate (terminated: Worklet) {
-        if (_worklet !== terminated) return
-        console.error('[RN] Bare worklet terminated — rejecting pending calls and restarting')
-        rejectAllPending('worklet terminated')
-        _worklet = null
-        _workletStarted = false
-        _dbReady = false
-        setDbReady(false)
-        // Short backoff so a crash-on-start can't spin hot.
-        setTimeout(() => { if (!_workletStarted) spawnWorklet() }, 1500)
-      }
-
-      spawnWorklet()
     }
 
     start().catch(e => console.error('[RN] start error:', e))

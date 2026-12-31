@@ -1848,22 +1848,7 @@ public class AppBlockerModule extends AccessibilityService {
             return;
         }
 
-        // Approval request — fire immediately if the RN bridge is alive,
-        // otherwise queue to disk so UsageFlushWorker can deliver it later.
-        ReactContext reactContext = PearGuardReactHost.get();
-        if (reactContext != null && reactContext.hasActiveReactInstance()) {
-            WritableMap params = Arguments.createMap();
-            params.putString("packageName", packageName);
-            params.putString("appName", getAppName(packageName));
-            params.putString("requestType", "approval");
-            reactContext
-                    .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter.class)
-                    .emit("onTimeRequest", params);
-            Toast.makeText(this, "Request sent to parent", Toast.LENGTH_SHORT).show();
-        } else {
-            TimeRequestQueueHelper.enqueue(this, packageName, getAppName(packageName), "approval", 0);
-            Toast.makeText(this, "Request saved. Your parent gets it soon.", Toast.LENGTH_LONG).show();
-        }
+        sendTimeRequest(packageName, "approval", 0, null);
         // Track that a request was sent — suppresses the overlay from re-appearing
         // over the home screen while waiting for the parent's response.
         pendingRequestPackages.add(packageName);
@@ -1871,6 +1856,25 @@ public class AppBlockerModule extends AccessibilityService {
         // Go to the home screen so the blocked app cannot immediately re-trigger
         // the overlay by coming back to foreground.
         goToHomeScreen();
+    }
+
+    /**
+     * Saves the request, then tells JS to send what is saved (onTimeRequestDrain).
+     * While the engine is still starting the request stays saved and JS sends it
+     * once the engine is ready.
+     */
+    private void sendTimeRequest(String packageName, String requestType, int extraSeconds, String scope) {
+        TimeRequestQueueHelper.enqueue(this, packageName, getAppName(packageName),
+                requestType, extraSeconds, scope);
+        ReactContext reactContext = PearGuardReactHost.get();
+        if (reactContext != null && reactContext.hasActiveReactInstance()) {
+            reactContext
+                    .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter.class)
+                    .emit("onTimeRequestDrain", null);
+            Toast.makeText(this, "Request sent to parent", Toast.LENGTH_SHORT).show();
+        } else {
+            Toast.makeText(this, "Request saved. Your parent gets it soon.", Toast.LENGTH_LONG).show();
+        }
     }
 
     private int[] getTimeRequestOptions() {
@@ -1902,7 +1906,7 @@ public class AppBlockerModule extends AccessibilityService {
 
     /**
      * Shows a duration picker for extra-time requests (schedule/daily-limit blocks).
-     * On selection, fires onTimeRequest with requestType='extra_time' and extraSeconds.
+     * On selection, sends a request with requestType='extra_time' and extraSeconds.
      */
     private LinearLayout makeDurationLayout(String titleText, String[] labels, int[] seconds,
                                             java.util.function.IntConsumer onSelect,
@@ -1999,22 +2003,7 @@ public class AppBlockerModule extends AccessibilityService {
                     pinDialogView = null;
                     enforcementSuppressedUntil = 0;
 
-                    ReactContext rc = PearGuardReactHost.get();
-                    if (rc != null && rc.hasActiveReactInstance()) {
-                        WritableMap params = Arguments.createMap();
-                        params.putString("packageName", packageName);
-                        params.putString("appName", getAppName(packageName));
-                        params.putString("requestType", requestType);
-                        params.putInt("extraSeconds", durationSeconds);
-                        if (deviceScope) params.putString("scope", "device");
-                        rc.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter.class)
-                                .emit("onTimeRequest", params);
-                        Toast.makeText(this, "Request sent to parent", Toast.LENGTH_SHORT).show();
-                    } else {
-                        TimeRequestQueueHelper.enqueue(this, packageName, getAppName(packageName),
-                                requestType, durationSeconds, deviceScope ? "device" : null);
-                        Toast.makeText(this, "Request saved. Your parent gets it soon.", Toast.LENGTH_LONG).show();
-                    }
+                    sendTimeRequest(packageName, requestType, durationSeconds, deviceScope ? "device" : null);
                     pendingRequestPackages.add(packageName);
 
                     // The block overlay is still attached beneath the picker, so

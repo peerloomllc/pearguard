@@ -188,9 +188,6 @@ dependencies {
     // The version of react-native is set by the React Native Gradle Plugin
     implementation("com.facebook.react:react-android")
 
-    implementation 'com.goterl:lazysodium-android:5.1.0@aar'
-    implementation 'net.java.dev.jna:jna:5.14.0@aar'
-
     implementation 'androidx.work:work-runtime:2.9.1'
 
     def isGifEnabled = (findProperty('expo.gif.enabled') ?: "") == "true";
@@ -218,8 +215,9 @@ dependencies {
     }
 }
 
-android.packagingOptions {
-    jniLibs {
-        useLegacyPackaging = true
+// Compress native libs in DEBUG only so release AABs ship uncompressed 16 KB-aligned .so files.
+androidComponents {
+    onVariants(selector().withBuildType("debug")) { variant ->
+        variant.packaging.jniLibs.useLegacyPackaging.set(true)
     }
 }

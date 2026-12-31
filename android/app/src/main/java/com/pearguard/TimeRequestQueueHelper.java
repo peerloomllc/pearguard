@@ -9,9 +9,8 @@ import org.json.JSONObject;
 
 /**
  * Thread-safe SharedPreferences-backed queue for time/approval requests
- * created from the block overlay while the RN bridge was detached. Mirrors
- * UsageQueueHelper. UsageFlushWorker drains entries by emitting
- * onTimeRequestDrain to JS, which forwards each as a time:request to bare.
+ * created from the block overlay. JS takes them out on onTimeRequestDrain and
+ * when the engine becomes ready, and forwards each as a time:request to bare.
  */
 public class TimeRequestQueueHelper {
 
@@ -26,11 +25,6 @@ public class TimeRequestQueueHelper {
      *   "requestType": "approval" | "extra_time", "extraSeconds": int?,
      *   "scope": "device"? }
      */
-    public static void enqueue(Context context, String packageName, String appName,
-                               String requestType, int extraSeconds) {
-        enqueue(context, packageName, appName, requestType, extraSeconds, null);
-    }
-
     public static void enqueue(Context context, String packageName, String appName,
                                String requestType, int extraSeconds, String scope) {
         synchronized (LOCK) {
@@ -64,17 +58,13 @@ public class TimeRequestQueueHelper {
         }
     }
 
-    public static String dequeue(Context context) {
+    /** Returns the saved requests and empties the queue, so none is sent twice. */
+    public static String takeAll(Context context) {
         synchronized (LOCK) {
             SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-            return prefs.getString(QUEUE_KEY, "[]");
-        }
-    }
-
-    public static void clear(Context context) {
-        synchronized (LOCK) {
-            SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            String raw = prefs.getString(QUEUE_KEY, "[]");
             prefs.edit().putString(QUEUE_KEY, "[]").apply();
+            return raw;
         }
     }
 

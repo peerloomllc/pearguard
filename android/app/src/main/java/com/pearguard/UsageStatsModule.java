@@ -613,27 +613,15 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
     }
 
     /**
-     * Drained by index.tsx onTimeRequestDrain handler when UsageFlushWorker
-     * fires. Returns a JSON array of pending time/approval requests captured
-     * while the RN bridge was detached.
+     * Returns the saved time/approval requests as a JSON array and empties the
+     * queue. Called by sendSavedTimeRequests in index.tsx.
      */
     @ReactMethod
-    public void getQueuedTimeRequests(Promise promise) {
+    public void takeQueuedTimeRequests(Promise promise) {
         try {
-            String json = TimeRequestQueueHelper.dequeue(reactContext);
-            promise.resolve(json);
+            promise.resolve(TimeRequestQueueHelper.takeAll(reactContext));
         } catch (Exception e) {
             promise.resolve("[]");
-        }
-    }
-
-    @ReactMethod
-    public void clearQueuedTimeRequests(Promise promise) {
-        try {
-            TimeRequestQueueHelper.clear(reactContext);
-            promise.resolve(true);
-        } catch (Exception e) {
-            promise.resolve(false);
         }
     }
 

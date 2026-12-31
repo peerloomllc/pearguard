@@ -807,6 +807,26 @@ async function launchEngine () {
   spawnWorklet()
 }
 
+// The block screen saves each request first. They stay saved until the engine is ready.
+async function sendSavedTimeRequests () {
+  if (!_dbReady) return
+  try {
+    const json = await NativeModules.UsageStatsModule.takeQueuedTimeRequests()
+    const entries = JSON.parse(json) as Array<{ packageName: string; appName?: string; requestType?: string; extraSeconds?: number; scope?: string }>
+    for (const e of entries) {
+      sendToWorklet({ method: 'time:request', args: {
+        packageName: e.packageName,
+        appName: e.appName,
+        requestType: e.requestType,
+        extraSeconds: e.extraSeconds,
+        scope: e.scope,
+      } })
+    }
+  } catch (err) {
+    console.warn('[PearGuard] Sending saved time requests failed:', err)
+  }
+}
+
 function listenToAndroid () {
   if (!isAndroid) return
   // New app installed — forward to bare worklet as app:installed
@@ -822,36 +842,8 @@ function listenToAndroid () {
   // Protection was changed on this device - forward as bypass:detected
   DeviceEventEmitter.addListener('onBypassDetected', relayBypassAlerts)
 
-  // Child tapped "Send Request" on block overlay — forward as time:request.
-  // Pass all fields through so requestType ('approval' | 'extra_time') and
-  // extraSeconds (for extra-time requests) reach the worklet.
-  DeviceEventEmitter.addListener('onTimeRequest', (e: { packageName: string; appName: string; requestType?: string; extraSeconds?: number; scope?: string }) => {
-    sendToWorklet({ method: 'time:request', args: { ...e } })
-  })
-
-  // UsageFlushWorker fired with queued time requests (kid tapped a
-  // duration on the block overlay while the RN bridge was detached).
-  // Drain the on-disk queue and replay each entry as a time:request.
-  DeviceEventEmitter.addListener('onTimeRequestDrain', async () => {
-    try {
-      const json = await NativeModules.UsageStatsModule.getQueuedTimeRequests()
-      const entries = JSON.parse(json) as Array<{ packageName: string; appName?: string; requestType?: string; extraSeconds?: number; scope?: string }>
-      if (!Array.isArray(entries) || entries.length === 0) return
-      for (const e of entries) {
-        if (!e || !e.packageName) continue
-        sendToWorklet({ method: 'time:request', args: {
-          packageName: e.packageName,
-          appName: e.appName,
-          requestType: e.requestType,
-          extraSeconds: e.extraSeconds,
-          scope: e.scope,
-        } })
-      }
-      await NativeModules.UsageStatsModule.clearQueuedTimeRequests()
-    } catch (err) {
-      console.warn('[PearGuard] Time-request drain failed:', err)
-    }
-  })
+  // The child sent a request on the block screen, or UsageFlushWorker found saved ones
+  DeviceEventEmitter.addListener('onTimeRequestDrain', sendSavedTimeRequests)
 
   // PIN entered successfully — log the override event
   DeviceEventEmitter.addListener('onPinSuccess', (e: { packageName: string; timestamp: number; durationSeconds: number }) => {
@@ -911,6 +903,7 @@ function listenToEngine () {
     _setDbReady?.(true)
     // An invite link that arrived before the worklet was ready
     deliverPendingInvite()
+    if (isAndroid) sendSavedTimeRequests()
     if (!data.mode) {
       const ssScene = ((NativeModules as any).PearGuardScreenshot?.scene ?? 0)
       if (ssScene <= 0) {

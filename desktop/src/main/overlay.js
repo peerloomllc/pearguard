@@ -17,6 +17,13 @@ const BLOCKED_GLOBAL_SHORTCUTS = [
   'CommandOrControl+Shift+I',  // DevTools alternative binding
 ]
 
+// What a person types, alone and with Shift, Ctrl or Alt. See takeKeyboard().
+const TYPED_KEYS = [
+  ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',
+  ...[...'0123456789'].map((n) => 'num' + n),
+  'Space', 'Enter', 'Backspace', 'Up', 'Down', 'Left', 'Right',
+].flatMap((key) => ['', 'Shift+', 'Ctrl+', 'Alt+'].map((held) => held + key))
+
 // True when the key chord would dismiss / inspect / minimize the overlay.
 // Keep narrow: PIN digits, Backspace, Enter, arrow keys etc. must NOT match
 // so the kid can still type the PIN. Module-level so tests can call it
@@ -68,6 +75,7 @@ class OverlayManager extends EventEmitter {
     // goes back to the screen the child is actually using.
     this._lastSender = null
     this._shortcutsRegistered = false
+    this._typedKeys = [] // the TYPED_KEYS registered now
     this._ended = false
 
     const forward = (event) => (e, payload) => {
@@ -100,7 +108,7 @@ class OverlayManager extends EventEmitter {
       }
     }
     this._syncDisplays()
-    this._focusPrimary()
+    this.takeKeyboard()
   }
 
   // Make the set of overlay windows match the connected displays: one window
@@ -192,6 +200,11 @@ class OverlayManager extends EventEmitter {
       if (isDismissShortcut(input)) event.preventDefault()
     })
 
+    // A click gives this window the keyboard.
+    win.webContents.on('before-mouse-event', (_event, mouse) => {
+      if (mouse.type === 'mouseDown') this._releaseTypedKeys()
+    })
+
     win.on('closed', () => {
       for (const [id, w] of this._wins) {
         if (w === win) this._wins.delete(id)
@@ -199,6 +212,23 @@ class OverlayManager extends EventEmitter {
       if (this._wins.size === 0) this._teardown()
     })
     return win
+  }
+
+  // Windows leaves the keyboard with the program in front when a window opens by itself. It
+  // hands it over when a shortcut of ours is pressed, so until then every key is one.
+  takeKeyboard() {
+    if (process.platform === 'win32' && this._typedKeys.length === 0) {
+      this._typedKeys = TYPED_KEYS.filter((key) => this._globalShortcut.register(key, () => {
+        this._releaseTypedKeys()
+        this._focusPrimary()
+      }))
+    }
+    this._focusPrimary()
+  }
+
+  _releaseTypedKeys() {
+    for (const key of this._typedKeys) this._globalShortcut.unregister(key)
+    this._typedKeys = []
   }
 
   _focusPrimary() {
@@ -234,6 +264,7 @@ class OverlayManager extends EventEmitter {
   }
 
   _teardown() {
+    this._releaseTypedKeys()
     this._unregisterGlobalShortcuts()
     this._screen.removeListener('display-added', this._onDisplaysChanged)
     this._screen.removeListener('display-removed', this._onDisplaysChanged)

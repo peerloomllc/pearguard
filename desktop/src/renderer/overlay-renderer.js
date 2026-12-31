@@ -21,6 +21,7 @@ const els = {
   pinDurationBack: document.getElementById('pin-duration-back'),
   btnRequest: document.getElementById('btn-request'),
   btnPin: document.getElementById('btn-pin'),
+  btnClose: document.getElementById('btn-close'),
 }
 
 // Time-request grid defaults (asking parent for more time).
@@ -90,9 +91,10 @@ function sendApprovalRequest() {
   })
 }
 
-function configureForCategory(category, packageName) {
+function configureForCategory({ category, packageName, closing }) {
   // 'lock' has no recovery — parent must unlock from their device.
-  if (category === 'lock') {
+  // While the program is being closed there is nothing to ask for either.
+  if (category === 'lock' || closing) {
     els.btnRequest.classList.add('hidden')
     els.btnPin.classList.add('hidden')
     return
@@ -120,14 +122,15 @@ function configureForCategory(category, packageName) {
 window.overlay.onPayload((payload) => {
   current = payload
   els.appName.textContent = payload.appName || 'App blocked'
-  els.reason.textContent = payload.reason || 'This app is blocked.'
+  els.reason.textContent = (payload.reason || 'This app is blocked.') + (payload.closing ? ' PearGuard is closing it.' : '')
+  els.btnClose.classList.toggle('hidden', !payload.closable)
   els.btnRequest.disabled = false
   els.pinSubmit.disabled = false
   els.mainStatus.textContent = ''
   els.mainStatus.className = 'status'
   els.timeStatus.textContent = ''
   els.timeStatus.className = 'status'
-  configureForCategory(payload.category, payload.packageName)
+  configureForCategory(payload)
   renderTimeGrid(payload.timeRequestMinutes || DEFAULT_TIME_OPTIONS)
   showView('main')
 })
@@ -258,6 +261,7 @@ els.btnRequest.addEventListener('click', () => {
 })
 
 els.btnPin.addEventListener('click', () => showView('pin'))
+els.btnClose.addEventListener('click', () => window.overlay.close())
 els.timeBack.addEventListener('click', () => showView('main'))
 els.pinBack.addEventListener('click', () => showView('main'))
 els.pinDurationBack.addEventListener('click', () => showView('main'))
@@ -295,4 +299,5 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault()
     e.stopPropagation()
   }
+  if (e.key === 'Escape' && current && current.closable) window.overlay.close()
 }, true)

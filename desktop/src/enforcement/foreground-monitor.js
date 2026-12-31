@@ -1,6 +1,7 @@
 const { EventEmitter } = require('events')
 const fs = require('fs')
 const path = require('path')
+const { rulePath, baseName } = require('./system-programs')
 
 const DEFAULT_INTERVAL_MS = 1000
 const SAVE_DEBOUNCE_MS = 500
@@ -122,6 +123,11 @@ class ForegroundMonitor extends EventEmitter {
     if (added) this._scheduleSave()
   }
 
+  // Report the front window again at the next poll, also when it is the same one.
+  forget() {
+    this._lastKey = null
+  }
+
   hasSeen(basename) {
     if (!basename) return false
     return this._seenExes.has(String(basename).toLowerCase())
@@ -174,14 +180,15 @@ class ForegroundMonitor extends EventEmitter {
       const pid = win.owner.processId
       const title = win.title || ''
       const ownerName = win.owner.name
-      const exeBasename = exePath ? exePath.split(/[\\/]/).pop() : ''
+      const knownPath = rulePath(exePath, pid)
+      const exeBasename = baseName(knownPath)
 
       if (exeBasename) {
         const lower = exeBasename.toLowerCase()
         if (!this._seenExes.has(lower)) {
           this._seenExes.add(lower)
           this._scheduleSave()
-          this.emit('app-first-seen', { exePath, exeBasename, title, ownerName })
+          this.emit('app-first-seen', { exePath, rulePath: knownPath, exeBasename, title, ownerName })
         }
       }
 

@@ -13,6 +13,8 @@ const { PolicyCache } = require('../src/enforcement/policy-cache')
 const { ForegroundMonitor } = require('../src/enforcement/foreground-monitor')
 const { OverridesStore } = require('../src/enforcement/overrides-store')
 const { EnforcementController } = require('../src/enforcement')
+const { rulePath, inWindowsFolder } = require('../src/enforcement/system-programs')
+const { RunningProgram } = require('../src/enforcement/running-program')
 const { UsageTracker, localDayStart, localWeekStart } = require('../src/enforcement/usage-tracker')
 const { enumerateInstalledApps, extractExeBasename, extractExePath, slugify, parseAndShape, parseUwpAndShape, parseShortcutMap, parseMsixExeMap, mergeRows } = require('../src/enforcement/apps-enumerator')
 const { categorizeApp } = require('../src/enforcement/app-category')
@@ -1051,6 +1053,188 @@ test('Controller hides overlay when grant arrives for blocked app', async () => 
   assert.strictEqual(overlay.hides, 1)
 
   controller.stop()
+})
+
+// --- System programs, and closing a blocked one --------------------------
+
+test('a system name counts only in a folder of Windows itself', () => {
+  for (const p of [
+    'C:\\Windows\\explorer.exe',
+    'c:\\windows\\System32\\dwm.exe',
+    'C:\\Windows\\System32\\oobe\\UserOOBEBroker.exe',
+    'C:\\Windows\\SysWOW64\\explorer.exe',
+    'C:\\Windows\\SystemApps\\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\\SearchHost.exe',
+    'C:\\Windows\\ImmersiveControlPanel\\SystemSettings.exe',
+    'C:\\Program Files\\WindowsApps\\MicrosoftWindows.Client.WebExperience_1_x64__cw5n1h2txyewy\\Dashboard\\Widgets.exe',
+  ]) assert.strictEqual(inWindowsFolder(p, 'C:\\WINDOWS'), true, p)
+  for (const p of [
+    'C:\\Users\\kid\\explorer.exe',
+    'D:\\Windows\\explorer.exe',
+    'C:\\Windows\\Temp\\explorer.exe',
+    'C:\\Windows\\System32\\Tasks\\explorer.exe',
+    'C:\\WindowsOld\\explorer.exe',
+  ]) assert.strictEqual(inWindowsFolder(p, 'C:\\WINDOWS'), false, p)
+})
+
+test('rulePath gives a program with a system name elsewhere a name of its own', () => {
+  assert.strictEqual(rulePath('C:\\Windows\\explorer.exe', 1), 'C:\\Windows\\explorer.exe')
+  assert.strictEqual(rulePath('C:\\Users\\kid\\Explorer.exe', 1), 'C:\\Users\\kid\\Explorer.exe (other)')
+  assert.strictEqual(rulePath('C:\\Users\\kid\\game.exe', 1), 'C:\\Users\\kid\\game.exe')
+  assert.strictEqual(rulePath('/home/kid/sway', process.pid), '/home/kid/sway (other)')
+  // This test's own process is not /usr/bin/sway.
+  assert.strictEqual(rulePath('/usr/bin/sway', process.pid), '/usr/bin/sway (other)')
+  assert.strictEqual(rulePath('', 1), '')
+})
+
+test('a program with a system name elsewhere is reported as new and follows the rules', async () => {
+  const exePath = 'C:\\Users\\kid\\explorer.exe'
+  const { controller, overlay } = makeController(async () => ({ owner: { path: exePath, processId: 9, name: 'x' }, title: '' }))
+  const seen = []
+  controller.monitor.markSeen(['explorer.exe'])
+  controller.monitor.on('app-first-seen', (e) => seen.push([e.exeBasename, e.exePath, e.rulePath]))
+  controller.setPolicyJson(JSON.stringify(policy({ locked: true })))
+  controller.start()
+  await new Promise(r => setTimeout(r, 20))
+  controller.stop()
+  assert.deepStrictEqual(seen, [['explorer.exe (other)', exePath, exePath + ' (other)']])
+  assert.strictEqual(overlay.shows[0].category, 'lock')
+})
+
+// A stand-in for RunningProgram. `ends` says what makes the program end: 'ask', 'force' or 'never'.
+function fakeProgram(ends) {
+  return {
+    running: true,
+    calls: [],
+    async isRunning() { return this.running },
+    async close(fg, { force, mainName }) {
+      this.calls.push({ pid: fg.pid, force, mainName })
+      if (ends === 'ask' || (ends === 'force' && force)) this.running = false
+    },
+  }
+}
+
+// Puts a program in front of a controller that can close programs.
+async function inFront(ends, { exe = 'C:\\Games\\RobloxPlayerBeta.exe', rules = policy(), before = () => {} } = {}) {
+  const overlay = makeFakeOverlay()
+  const program = fakeProgram(ends)
+  const controller = new EnforcementController({
+    activeWin: async () => (program.running ? { owner: { path: exe, processId: 7, name: 'x' }, title: '' } : undefined),
+    intervalMs: 5,
+    overlay,
+    runningProgram: program,
+    closeWaitMs: 20,
+    logger: { log() {}, warn() {} },
+  })
+  const closed = []
+  controller.on('program-closed', (e) => closed.push(e))
+  before(controller)
+  controller.setPolicyJson(JSON.stringify(rules))
+  controller.start()
+  const wait = (ms) => new Promise(r => setTimeout(r, ms))
+  await wait(30)
+  return { controller, overlay, program, closed, wait }
+}
+
+test('a program the parent blocked is covered, closed and then uncovered', async () => {
+  const { controller, overlay, program, closed } = await inFront('ask')
+  controller.stop()
+  assert.strictEqual(overlay.shows.length, 1)
+  assert.strictEqual(overlay.shows[0].closing, true)
+  assert.deepStrictEqual(program.calls, [{ pid: 7, force: false, mainName: null }])
+  assert.strictEqual(overlay.hides, 1)
+  assert.deepStrictEqual(closed, [{ packageName: 'com.roblox.client', appName: 'Roblox' }])
+})
+
+test('a blocked program that does not close is ended, and stays covered when that fails', async () => {
+  const forced = await inFront('force')
+  await forced.wait(600)
+  forced.controller.stop()
+  assert.deepStrictEqual(forced.program.calls.map((c) => c.force), [false, true])
+  assert.strictEqual(forced.closed.length, 1)
+  const stuck = await inFront('never')
+  await stuck.wait(900)
+  stuck.controller.stop()
+  assert.strictEqual(stuck.program.calls.length, 2, 'it is not tried over and over')
+  assert.strictEqual(stuck.overlay.hides, 0)
+  assert.strictEqual(stuck.overlay.shows.at(-1).closing, undefined, 'the cover offers its buttons again')
+  assert.strictEqual(stuck.closed.length, 0)
+})
+
+test('closing a helper also closes its main program', async () => {
+  const rules = policy()
+  rules.apps['com.valvesoftware.android.steam.community'] = { status: 'blocked', appName: 'Steam' }
+  const { controller, program } = await inFront('ask', { exe: 'C:\\Steam\\steamwebhelper.exe', rules })
+  controller.stop()
+  assert.strictEqual(program.calls[0].mainName, 'steam.exe')
+})
+
+test('a lock, a bedtime, a limit and a new program only cover', async () => {
+  const every = { days: [0, 1, 2, 3, 4, 5, 6], start: '00:00', end: '23:59', label: 'Bedtime' }
+  const pending = policy()
+  pending.apps['com.roblox.client'].status = 'pending'
+  for (const rules of [policy({ locked: true }), policy({ schedules: [every] }), pending]) {
+    const { controller, overlay, program } = await inFront('ask', { rules })
+    assert.strictEqual(overlay.shows.length, 1)
+    assert.deepStrictEqual(program.calls, [])
+    // It ends by itself: the cover goes too.
+    program.running = false
+    await controller._checkCoveredProgram()
+    controller.stop()
+    assert.strictEqual(overlay.hides, 1)
+  }
+})
+
+test('a blocked program is only covered when extra time from the parent ends', async () => {
+  const { controller, overlay, program } = await inFront('ask', {
+    before: (c) => c.applyGrant({ packageName: 'com.roblox.client', expiresAt: Date.now() + 60_000 }),
+  })
+  assert.strictEqual(overlay.shows.length, 0)
+  controller.overrides.clearAll()
+  controller.reevaluate()
+  controller.stop()
+  assert.strictEqual(overlay.shows.length, 1)
+  assert.deepStrictEqual(program.calls, [])
+})
+
+test('RunningProgram asks a program to close and ends one that does not', async () => {
+  const { spawn } = require('child_process')
+  const rp = new RunningProgram()
+  const start = async (script) => {
+    const p = spawn('sh', ['-c', script], { stdio: ['ignore', 'pipe', 'ignore'] })
+    await new Promise(r => p.stdout.once('data', r))
+    return { p, fg: { exePath: '/usr/bin/sh', pid: p.pid }, ended: new Promise(r => p.once('exit', r)) }
+  }
+  const polite = await start('echo ready; while :; do sleep 0.05; done')
+  assert.strictEqual(await rp.isRunning(polite.fg), true)
+  await rp.close(polite.fg)
+  await polite.ended
+  assert.strictEqual(await rp.isRunning(polite.fg), false)
+  const stubborn = await start('trap "" TERM; echo ready; while :; do sleep 0.05; done')
+  await rp.close(stubborn.fg)
+  await new Promise(r => setTimeout(r, 100))
+  assert.strictEqual(await rp.isRunning(stubborn.fg), true)
+  await rp.close(stubborn.fg, { force: true })
+  await stubborn.ended
+  assert.strictEqual(await rp.isRunning(stubborn.fg), false)
+})
+
+test('RunningProgram looks a Store app up by name, in the session of the child', async () => {
+  const sent = []
+  const exec = async (file, args) => {
+    sent.push([file, ...args].join(' '))
+    return args[1].startsWith('pid eq') ? '"PearGuard.exe","12","Console","3","90,000 K"\r\n' : 'INFO: No tasks are running.\r\n'
+  }
+  const rp = new RunningProgram({ platform: 'win32', exec })
+  const app = { exePath: 'C:\\Program Files\\WindowsApps\\Calc_1\\CalculatorApp.exe', pid: 5 }
+  assert.strictEqual(await rp.isRunning(app), false)
+  await rp.close(app, { force: true })
+  await rp.close({ exePath: 'C:\\Steam\\steamwebhelper.exe', pid: 6 }, { mainName: 'steam.exe' })
+  assert.deepStrictEqual(sent.slice(1), [
+    'tasklist.exe /fi imagename eq CalculatorApp.exe /fi session eq 3 /fo csv /nh',
+    'taskkill.exe /im CalculatorApp.exe /fi session eq 3 /f',
+    'taskkill.exe /im steam.exe /fi session eq 3',
+    'taskkill.exe /pid 6',
+  ])
 })
 
 test('Controller ignores foreground events from own electron windows', async () => {
@@ -2106,14 +2290,18 @@ test('TamperDetector alerts after a quit that nothing explains, also after a can
   assert.strictEqual(cancelled.state().ended, 'quit')
 })
 
-test('TamperDetector corrupt state file is ignored (no tamper fire)', () => {
-  const dir = makeTempDir()
-  fs.writeFileSync(path.join(dir, 'runtime-state.json'), '{ not json')
-  let fired = null
-  const td = new TamperDetector({ userDataDir: dir, onTamper: (r) => { fired = r }, now: () => 1000 })
-  const result = td.checkOnStartup()
-  assert.strictEqual(result.tampered, false)
-  assert.strictEqual(fired, null)
+test('TamperDetector alerts on a paired computer when there is no readable state', () => {
+  for (const content of [null, '{ not json', '']) {
+    for (const paired of [false, true]) {
+      const dir = makeTempDir()
+      if (content !== null) fs.writeFileSync(path.join(dir, 'runtime-state.json'), content)
+      const fired = []
+      const td = new TamperDetector({ userDataDir: dir, version: '1.0.35', onTamper: (r) => fired.push(r.reason), now: () => 1000 })
+      td.checkOnStartup({ paired })
+      assert.deepStrictEqual(fired, paired ? ['force_stopped'] : [])
+      assert.deepStrictEqual(fs.readdirSync(dir), ['runtime-state.json'], 'no second file stays behind')
+    }
+  }
 })
 
 // --- WarningChecker tests ------------------------------------------------
@@ -4372,6 +4560,18 @@ test('overlay hide destroys every window and stops tracking displays', () => {
   assert.deepStrictEqual(o.getRendererPids(), [])
   f.electron.screen.emit('display-added')
   assert.strictEqual(f.created.length, 2, 'no window appears after hide')
+})
+
+test('the card from a notification can be closed, a cover cannot', () => {
+  const f = fakeOverlayElectron([PRIMARY])
+  const o = new OverlayManager({ rendererDir: '/r', electron: f.electron })
+  o.showCard({ packageName: 'a' })
+  f.electron.ipcMain.emit('overlay:close')
+  assert.ok(f.created[0].destroyed)
+  o.show({ packageName: 'b' })
+  o.showCard({ packageName: 'a' })
+  f.electron.ipcMain.emit('overlay:close')
+  assert.ok(!f.created[1].destroyed, 'a cover is not replaced by a card and stays')
 })
 
 test('overlay sends a result only to the screen that asked', () => {

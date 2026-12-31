@@ -2,6 +2,21 @@
 
 Per-app decision log for PearGuard. Append-only, newest on top. See `/home/tim/peerloomllc/CONSTITUTION.md` §4 for the entry format.
 
+## 2026-12-30 - a blocked program on a PC is closed, and the PC knows its own programs better
+
+Tier: T2
+Context: until now a PC only covered a blocked program, and the cover stayed when the program was gone. The rules should also hold for every program the parent decides about, and the Linux watchdog should keep looking after a user it once knew.
+Choice:
+- A program the parent set to blocked is closed: covered first, asked to close, ended after 5 seconds. A lock, bedtime, a limit and a new program that waits for an answer only cover, so unsaved work stays. The same goes for a blocked program that was open on extra time from the parent.
+- When it cannot be closed the cover stays, with its buttons.
+- The cover goes when the program behind it is gone, for every reason.
+- A notification says what was closed. A click on it opens the card to ask for approval or enter the PIN. That card has a Close button and never takes the place of a cover.
+- A program counts as part of Windows or Linux by its name and its folder (`system-programs.js`).
+- The Linux watchdog keeps its own list of users in `/var/lib/pearguard`. Removing the package removes it.
+- A paired PC that finds no readable `runtime-state.json` reports a stop. The file is written through a second one, so a power cut leaves it whole.
+Alternatives: close on every reason. Rejected because a limit can hit in the middle of homework.
+Compat: no message changes. Windows Store apps are looked up by name, because one Windows process hosts the windows of all of them.
+
 ## 2026-12-29 - the child's PC app reports how it ended and installs only signed updates
 
 Tier: T3 (updates), T2 (the rest)

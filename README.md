@@ -59,7 +59,7 @@ On Android child devices, PearGuard uses Android's Accessibility Service and Dev
 
 A child can still switch PearGuard off in the phone's settings or remove it. A parent on Android gets a notification when that happens. A parent on iPhone sees it when they open PearGuard and may not get a notification.
 
-On Windows child devices, enforcement runs in user space: a foreground-window monitor watches which app is in front and an overlay covers a blocked app when a time limit or schedule kicks in. The blocked app keeps running behind the overlay. A watchdog Windows Service and a scheduled task relaunch the client if it stops, and the service also restarts it if it freezes. See the [Windows Client](#windows-client) section for details.
+On Windows child devices, enforcement runs in user space: a foreground-window monitor watches which app is in front. An app the parent blocked is closed. When a time limit or bedtime starts, an overlay covers the app instead and it keeps running behind it, so unsaved work stays. A watchdog Windows Service and a scheduled task relaunch the client if it stops, and the service also restarts it if it freezes. See the [Windows Client](#windows-client) section for details.
 
 Linux child builds ship as `.deb` and `.AppImage` alongside the Windows installer and use the same desktop client. The `.deb` installs a watchdog system service that runs as root and restarts the client in the child's desktop session if it is closed or freezes. The `.AppImage` has no installer, so it relies on a login autostart entry only and nothing relaunches it if it is killed.
 

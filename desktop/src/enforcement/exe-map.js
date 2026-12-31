@@ -279,6 +279,12 @@ class ExeMap {
     return null
   }
 
+  // The program a helper such as steamwebhelper.exe belongs to ('steam.exe'), else null.
+  mainProgramOf(exePath) {
+    if (!exePath) return null
+    return this._aliasMap.get(pathWin32.basename(exePath).toLowerCase()) || null
+  }
+
   // Add or override a mapping. Used by the parent-side policy editor when the
   // parent attaches an exe identifier to an existing app entry.
   //

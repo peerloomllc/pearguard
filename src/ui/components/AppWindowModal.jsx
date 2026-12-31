@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useTheme } from '../theme.js';
 import Modal from './primitives/Modal.jsx';
+import { useErrorPopup } from './primitives/ErrorPopup.jsx';
 import Button from './primitives/Button.jsx';
 import Chip from './primitives/Chip.jsx';
 
@@ -32,7 +33,7 @@ export default function AppWindowModal({ appName, window: win, visible, onClose,
   const [days, setDays] = useState([1, 2, 3, 4, 5]);
   const [start, setStart] = useState('08:00');
   const [end, setEnd] = useState('15:00');
-  const [err, setErr] = useState('');
+  const [errorPopup, showError] = useErrorPopup();
 
   useEffect(() => {
     if (!visible) return;
@@ -41,7 +42,6 @@ export default function AppWindowModal({ appName, window: win, visible, onClose,
     } else {
       setMode('block'); setDays([1, 2, 3, 4, 5]); setStart('08:00'); setEnd('15:00');
     }
-    setErr('');
   }, [visible]);
 
   function toggleDay(d) {
@@ -49,9 +49,9 @@ export default function AppWindowModal({ appName, window: win, visible, onClose,
   }
 
   function save() {
-    if (!days.length) { setErr('Pick at least one day.'); return; }
-    if (!start || !end) { setErr('Set a start and end time.'); return; }
-    if (start === end) { setErr("Start and end can't be the same."); return; }
+    if (!days.length) { showError('Pick at least one day.'); return; }
+    if (!start || !end) { showError('Set a start and end time.'); return; }
+    if (start === end) { showError("Start and end can't be the same."); return; }
     onSave({ mode, days: [...days].sort((a, b) => a - b), start, end });
     onClose();
   }
@@ -69,13 +69,13 @@ export default function AppWindowModal({ appName, window: win, visible, onClose,
     background: colors.surface.input, color: colors.text.primary, ...typography.body, fontSize: '16px',
   };
 
-  return (
+  return (<>
     <Modal
       visible={visible}
       onClose={onClose}
       title={`Time window - ${appName}`}
       footer={<>
-        {win && win.mode && <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); clear(); }} style={{ flex: 1 }}>Remove</Button>}
+        <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); onClose(); }} style={{ flex: 1 }}>Cancel</Button>
         <Button onClick={() => { window.callBare('haptic:tap'); save(); }} style={{ flex: 1 }}>Save</Button>
       </>}
     >
@@ -102,7 +102,7 @@ export default function AppWindowModal({ appName, window: win, visible, onClose,
         ))}
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: `${spacing.sm}px`, justifyContent: 'center' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: `${spacing.sm}px`, justifyContent: 'center' }}>
         <label style={{ ...typography.caption, color: colors.text.secondary }}>
           From <input type="time" aria-label="Start time" value={start} onChange={(e) => setStart(e.target.value)} style={inputStyle} />
         </label>
@@ -110,8 +110,10 @@ export default function AppWindowModal({ appName, window: win, visible, onClose,
           to <input type="time" aria-label="End time" value={end} onChange={(e) => setEnd(e.target.value)} style={inputStyle} />
         </label>
       </div>
-
-      {err && <div style={{ ...typography.caption, color: colors.error, textAlign: 'center', marginTop: `${spacing.sm}px` }}>{err}</div>}
+      {win && win.mode && (
+        <Button variant="danger" onClick={() => { window.callBare('haptic:tap'); clear(); }} style={{ display: 'flex', margin: `${spacing.md}px auto 0` }}>Remove</Button>
+      )}
     </Modal>
-  );
+    {errorPopup}
+  </>);
 }

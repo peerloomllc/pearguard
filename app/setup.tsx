@@ -7,7 +7,10 @@
 // Child path: calls setMode then navigates directly to /child-setup.
 
 import { useState, useRef } from 'react'
-import { View, Text, TouchableOpacity, TextInput, StyleSheet, ActivityIndicator, ScrollView, KeyboardAvoidingView, Platform, InputAccessoryView, Keyboard, TouchableWithoutFeedback } from 'react-native'
+import { View, TouchableOpacity, StyleSheet, ActivityIndicator, ScrollView, KeyboardAvoidingView, Platform, InputAccessoryView, Keyboard } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { Text, TextInput } from '../src/rn-text'
+import ErrorPopup from '../src/rn-error-popup'
 import { useRouter } from 'expo-router'
 import * as DocumentPicker from 'expo-document-picker'
 import * as FileSystem from 'expo-file-system/legacy'
@@ -25,6 +28,9 @@ export function setBareCaller (fn: (method: string, args: any) => Promise<any>) 
 export function getBareCaller() { return _callBare }
 
 export default function SetupScreen () {
+  // Large text scrolls, but not under the status bar or the navigation bar.
+  const insets = useSafeAreaInsets()
+  const scrollStyle = [styles.scroll, { marginTop: insets.top, marginBottom: insets.bottom }]
   const [step, setStep]               = useState<'mode' | 'name' | 'pin' | 'restored'>('mode')
   const [selectedMode, setSelectedMode] = useState<'parent' | 'child' | null>(null)
   const [loading, setLoading]         = useState(false)
@@ -32,14 +38,14 @@ export default function SetupScreen () {
   const [name, setName]               = useState('')
   const [pin, setPin]                 = useState('')
   const [confirmPin, setConfirmPin]   = useState('')
-  const confirmPinRef                 = useRef<TextInput>(null)
+  const confirmPinRef                 = useRef<any>(null)
   const pinScrollRef                  = useRef<ScrollView>(null)
   const [pinShifted, setPinShifted]   = useState(false)
   const router = useRouter()
   const pinAccessoryID = 'pinAccessoryDone'
 
   async function restoreFromBackup () {
-    if (!_callBare) { setError('App not ready — please wait'); return }
+    if (!_callBare) { setError('PearGuard is still starting. Please try again in a moment.'); return }
     setError(null)
     try {
       const res = await DocumentPicker.getDocumentAsync({
@@ -63,7 +69,7 @@ export default function SetupScreen () {
   }
 
   async function selectMode (mode: 'parent' | 'child') {
-    if (!_callBare) { setError('App not ready — please wait'); return }
+    if (!_callBare) { setError('PearGuard is still starting. Please try again in a moment.'); return }
     setLoading(true)
     try {
       await _callBare('setMode', [mode])
@@ -117,7 +123,7 @@ export default function SetupScreen () {
         <View style={[styles.iconCircle, styles.iconCircleGreen]}>
           <NativeIcon name="DownloadSimple" size={32} color={colors.primaryLight} />
         </View>
-        <Text style={styles.title}>Backup restored</Text>
+        <Text style={styles.title} accessibilityRole="header">Backup restored</Text>
         <Text style={styles.subtitle}>
           Your parent identity, paired children, and policies have been restored.
           {'\n\n'}
@@ -133,39 +139,38 @@ export default function SetupScreen () {
     const forChild = selectedMode === 'child'
     return (
       <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.surface.base }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-        <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
-          <View style={styles.container}>
-            <View style={[styles.iconCircle, forChild ? styles.iconCircleBlue : styles.iconCircleGreen]}>
-              <NativeIcon name="User" size={32} color={forChild ? colors.accent : colors.primaryLight} />
-            </View>
-            <Text style={styles.title}>{forChild ? "What's your child's name?" : "What's your name?"}</Text>
-            <Text style={styles.subtitle}>
-              {forChild ? 'Your phone shows this name for this phone.' : "Your child's phone shows this name for you."}
-            </Text>
-
-            {error && <Text style={styles.error}>{error}</Text>}
-
-            {loading ? (
-              <ActivityIndicator color={colors.primary} size="large" />
-            ) : (
-              <View style={styles.form}>
-                <Text style={styles.label}>{forChild ? "Child's name" : 'Your name'}</Text>
-                <TextInput
-                  style={styles.input}
-                  value={name}
-                  onChangeText={(v) => { setName(v); setError(null) }}
-                  placeholder={forChild ? 'Their name' : 'Your name'}
-                  placeholderTextColor={colors.text.muted}
-                  maxLength={30}
-                  autoFocus
-                />
-                <TouchableOpacity style={styles.btnSave} onPress={handleSetName}>
-                  <Text style={styles.btnSaveText}>Continue</Text>
-                </TouchableOpacity>
-              </View>
-            )}
+        <ScrollView style={scrollStyle} contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+          <View style={[styles.iconCircle, forChild ? styles.iconCircleBlue : styles.iconCircleGreen]}>
+            <NativeIcon name="User" size={32} color={forChild ? colors.accent : colors.primaryLight} />
           </View>
-        </TouchableWithoutFeedback>
+          <Text style={styles.title} accessibilityRole="header">{forChild ? "What's your child's name?" : "What's your name?"}</Text>
+          <Text style={styles.subtitle}>
+            {forChild ? 'Your phone shows this name for this phone.' : "Your child's phone shows this name for you."}
+          </Text>
+
+          <ErrorPopup text={error} onClose={() => setError(null)} />
+
+          {loading ? (
+            <ActivityIndicator color={colors.primary} size="large" />
+          ) : (
+            <View style={styles.form}>
+              <Text style={styles.label}>{forChild ? "Child's name" : 'Your name'}</Text>
+              <TextInput
+                style={styles.input}
+                accessibilityLabel={forChild ? "Child's name" : 'Your name'}
+                value={name}
+                onChangeText={setName}
+                placeholder={forChild ? 'Their name' : 'Your name'}
+                placeholderTextColor={colors.text.muted}
+                maxLength={30}
+                autoFocus
+              />
+              <TouchableOpacity accessibilityRole="button" style={styles.btnSave} onPress={handleSetName}>
+                <Text style={styles.btnSaveText}>Continue</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+        </ScrollView>
       </KeyboardAvoidingView>
     )
   }
@@ -173,17 +178,17 @@ export default function SetupScreen () {
   if (step === 'pin') {
     return (
       <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.surface.base }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView ref={pinScrollRef} contentContainerStyle={[styles.container, { flex: undefined, flexGrow: 1 }, pinShifted ? { justifyContent: 'flex-start', paddingTop: 20, paddingBottom: 20 } : { justifyContent: 'center' }]} keyboardShouldPersistTaps="handled">
+        <ScrollView ref={pinScrollRef} style={scrollStyle} contentContainerStyle={[styles.container, pinShifted ? { justifyContent: 'flex-start', paddingTop: 20, paddingBottom: 20 } : { justifyContent: 'center' }]} keyboardShouldPersistTaps="handled">
           <View style={[styles.iconCircle, styles.iconCircleGreen]}>
             <NativeIcon name="LockSimple" size={32} color={colors.primaryLight} />
           </View>
-          <Text style={styles.title}>Set Override PIN</Text>
+          <Text style={styles.title} accessibilityRole="header">Set Override PIN</Text>
           <Text style={styles.subtitle}>
             This PIN is for you. Type it on your child's phone to open a blocked app for a
             short time. Keep it to yourself: it can also remove supervision. You can change it later in Settings.
           </Text>
 
-          {error && <Text style={styles.error}>{error}</Text>}
+          <ErrorPopup text={error} onClose={() => setError(null)} />
 
           {loading ? (
             <ActivityIndicator color={colors.primary} size="large" />
@@ -192,11 +197,9 @@ export default function SetupScreen () {
               <Text style={styles.label}>PIN (4 to {MAX_PIN_LENGTH} digits)</Text>
               <TextInput
                 style={styles.input}
+                accessibilityLabel="PIN (4 to 10 digits)"
                 value={pin}
-                onChangeText={(v) => {
-                  setPin(v);
-                  setError(null);
-                }}
+                onChangeText={setPin}
                 placeholder="e.g. 1234"
                 placeholderTextColor={colors.text.muted}
                 keyboardType="numeric"
@@ -208,8 +211,9 @@ export default function SetupScreen () {
               <TextInput
                 ref={confirmPinRef}
                 style={styles.input}
+                accessibilityLabel="Confirm PIN"
                 value={confirmPin}
-                onChangeText={(v) => { setConfirmPin(v); setError(null) }}
+                onChangeText={setConfirmPin}
                 onFocus={() => {
                   setPinShifted(true);
                   setTimeout(() => pinScrollRef.current?.scrollToEnd({ animated: true }), 50);
@@ -221,7 +225,7 @@ export default function SetupScreen () {
                 maxLength={MAX_PIN_LENGTH}
                 inputAccessoryViewID={Platform.OS === 'ios' ? pinAccessoryID : undefined}
               />
-              <TouchableOpacity style={styles.btnSave} onPress={handleSetPin}>
+              <TouchableOpacity accessibilityRole="button" style={styles.btnSave} onPress={handleSetPin}>
                 <Text style={styles.btnSaveText}>Save PIN</Text>
               </TouchableOpacity>
             </View>
@@ -230,7 +234,7 @@ export default function SetupScreen () {
         {Platform.OS === 'ios' && (
           <InputAccessoryView nativeID={pinAccessoryID}>
             <View style={styles.accessoryBar}>
-              <TouchableOpacity onPress={() => Keyboard.dismiss()} style={styles.accessoryBtn}>
+              <TouchableOpacity accessibilityRole="button" onPress={() => Keyboard.dismiss()} style={styles.accessoryBtn}>
                 <Text style={styles.accessoryBtnText}>Done</Text>
               </TouchableOpacity>
             </View>
@@ -241,50 +245,50 @@ export default function SetupScreen () {
   }
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Welcome to PearGuard</Text>
+    <ScrollView style={scrollStyle} contentContainerStyle={styles.container}>
+      <Text style={styles.title} accessibilityRole="header">Welcome to PearGuard</Text>
       <Text style={[styles.subtitle, styles.subtitleRole]}>Which phone is this?</Text>
 
       <RolePicture />
       <Text style={styles.roleLead}>You set the rules on your phone. Your child's phone follows them, even with no signal.</Text>
 
-      {error && <Text style={styles.error}>{error}</Text>}
+      <ErrorPopup text={error} onClose={() => setError(null)} />
 
       {loading ? (
         <ActivityIndicator color={colors.primary} size="large" />
       ) : (
         <View style={styles.buttons}>
-          <TouchableOpacity style={[styles.btn, styles.btnParent]} onPress={() => selectMode('parent')}>
+          <TouchableOpacity accessibilityRole="button" style={[styles.btn, styles.btnParent]} onPress={() => selectMode('parent')}>
             <NativeIcon name="Shield" size={36} color={colors.primary} />
             <Text style={styles.btnTitle}>This is my phone</Text>
             <Text style={styles.btnSub}>I'm the parent. I set the rules.</Text>
           </TouchableOpacity>
 
           {Platform.OS === 'android' && (
-            <TouchableOpacity style={[styles.btn, styles.btnChild]} onPress={() => selectMode('child')}>
+            <TouchableOpacity accessibilityRole="button" style={[styles.btn, styles.btnChild]} onPress={() => selectMode('child')}>
               <NativeIcon name="User" size={36} color={colors.accent} />
               <Text style={styles.btnTitle}>This is my child's phone</Text>
               <Text style={styles.btnSub}>It follows the rules from my phone.</Text>
             </TouchableOpacity>
           )}
 
-          <TouchableOpacity style={styles.restoreLink} onPress={restoreFromBackup}>
+          <TouchableOpacity accessibilityRole="button" style={styles.restoreLink} onPress={restoreFromBackup}>
             <NativeIcon name="DownloadSimple" size={16} color={colors.text.secondary} />
             <Text style={styles.restoreLinkText}>Restore parent from backup</Text>
           </TouchableOpacity>
         </View>
       )}
-    </View>
+    </ScrollView>
   )
 }
 
 const styles = StyleSheet.create({
-  container:   { flex: 1, backgroundColor: colors.surface.base, alignItems: 'center', justifyContent: 'center', padding: spacing.xxl },
+  scroll:      { flex: 1, backgroundColor: colors.surface.base },
+  container:   { flexGrow: 1, backgroundColor: colors.surface.base, alignItems: 'center', justifyContent: 'center', padding: spacing.xxl },
   title:       { color: colors.text.primary, fontSize: 26, fontFamily: fontFamily.light, marginBottom: spacing.sm, textAlign: 'center' },
   subtitle:    { color: colors.text.secondary, fontSize: typography.subheading.fontSize, fontFamily: fontFamily.regular, marginBottom: spacing.xxxl - 8, textAlign: 'center' },
   subtitleRole:{ marginBottom: spacing.xl },
   roleLead:    { color: colors.text.secondary, fontSize: typography.body.fontSize, fontFamily: fontFamily.regular, lineHeight: 21, marginBottom: spacing.xl, textAlign: 'center' },
-  error:       { color: colors.error, fontSize: typography.body.fontSize, fontFamily: fontFamily.regular, marginBottom: spacing.base, textAlign: 'center' },
   buttons:     { width: '100%', gap: spacing.base },
   btn:         { borderRadius: radius.xl, padding: spacing.xl, alignItems: 'center', gap: spacing.md - 2 },
   iconCircle:  { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.base },

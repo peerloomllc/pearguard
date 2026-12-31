@@ -6,6 +6,8 @@ import WhatsNew, { readWhatsNew } from './WhatsNew.jsx';
 import TabBar from './TabBar.jsx';
 import InviteLinkPrompt from './InviteLinkPrompt.jsx';
 import BatteryBanner from './BatteryBanner.jsx';
+import Modal from './primitives/Modal.jsx';
+import { useErrorPopup } from './primitives/ErrorPopup.jsx';
 import Button from './primitives/Button.jsx';
 import Input from './primitives/Input.jsx';
 import Icon from '../icons.js';
@@ -17,52 +19,21 @@ import { PARENT_TOUR_SLIDES, PARENT_TOUR_AFTER_PAIR_SLIDES } from './parentTourS
 const TWO_WEEKS = 14 * 24 * 60 * 60 * 1000;
 
 function DonationReminderModal({ onDonate, onDismiss }) {
-  const { colors, typography, spacing, radius } = useTheme();
-
   return (
-    <div style={{
-      position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-      backgroundColor: 'rgba(0,0,0,0.75)',
-      display: 'flex', alignItems: 'center', justifyContent: 'center',
-      padding: `${spacing.xl}px`, zIndex: 490,
-    }}>
-      <div style={{
-        backgroundColor: colors.surface.card,
-        border: `1px solid ${colors.border}`,
-        borderRadius: '20px',
-        padding: `${spacing.xxl}px`,
-        width: '100%', maxWidth: '360px',
-        textAlign: 'center',
-      }}>
-        <div style={{ fontSize: '32px', marginBottom: `${spacing.md}px` }}>
-          <Icon name="Lightning" size={32} color={colors.primary} />
-        </div>
-        <h2 style={{ ...typography.heading, color: colors.text.primary, marginBottom: `${spacing.sm}px`, marginTop: 0 }}>
-          Enjoying PearGuard?
-        </h2>
-        <p style={{ ...typography.body, color: colors.text.secondary, marginBottom: `${spacing.xl}px`, marginTop: 0, lineHeight: '1.6' }}>
-          PearGuard is free and open source with no ads or subscriptions.
-          If you've received value from it, consider returning value to support development.
-        </p>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: `${spacing.sm}px` }}>
-          <Button icon="Lightning" onClick={onDonate} style={{ width: '100%' }}>
-            Donate
-          </Button>
-          <Button variant="secondary" onClick={onDismiss} style={{ width: '100%' }}>
-            Maybe later
-          </Button>
-          <button
-            onClick={onDismiss}
-            style={{
-              background: 'none', border: 'none', cursor: 'pointer',
-              color: colors.text.muted, fontSize: '13px', minHeight: '44px', padding: `${spacing.sm}px`,
-            }}
-          >
-            Already donated &#10003;
-          </button>
-        </div>
+    <Modal
+      visible
+      onClose={onDismiss}
+      title="Enjoying PearGuard?"
+      footer={<>
+        <Button variant="secondary" onClick={onDismiss} style={{ flex: 1 }}>Not now</Button>
+        <Button icon="Lightning" onClick={onDonate} style={{ flex: 1 }}>Donate</Button>
+      </>}
+    >
+      <div style={{ textAlign: 'center' }}>
+        PearGuard is free and open source with no ads or subscriptions.
+        If you've received value from it, consider returning value to support development.
       </div>
-    </div>
+    </Modal>
   );
 }
 
@@ -73,37 +44,18 @@ const TABS = [
 ];
 
 function WelcomeCard({ onDismiss }) {
-  const { colors, typography, spacing, radius } = useTheme();
+  const { spacing } = useTheme();
   return (
-    <div style={{
-      position: 'fixed', inset: 0,
-      backgroundColor: 'rgba(0,0,0,0.72)',
-      display: 'flex', alignItems: 'center', justifyContent: 'center',
-      padding: `${spacing.xl}px`, zIndex: 600,
-    }}>
-      <div style={{
-        backgroundColor: colors.surface.card,
-        border: `1px solid ${colors.border}`,
-        borderRadius: `${radius.lg}px`,
-        padding: `${spacing.xxl}px ${spacing.xl}px`,
-        width: '100%', maxWidth: '360px',
-        textAlign: 'center',
-      }}>
-        <Icon name="Shield" size={36} color={colors.primary} />
-        <h2 style={{ ...typography.heading, color: colors.text.primary, marginTop: `${spacing.md}px`, marginBottom: `${spacing.sm}px` }}>
-          Welcome to PearGuard
-        </h2>
-        <p style={{ ...typography.body, color: colors.text.secondary, lineHeight: '1.5', marginTop: 0, marginBottom: `${spacing.xl}px` }}>
+    <Modal visible onClose={onDismiss} title="Welcome to PearGuard" footer={<Button onClick={onDismiss} style={{ flex: 1 }}>Got it</Button>}>
+      <div style={{ textAlign: 'center' }}>
+        <p style={{ margin: `0 0 ${spacing.md}px` }}>
           A private parental control app that runs peer-to-peer between your device and your child's. No servers, no accounts, no data collected.
         </p>
-        <p style={{ ...typography.body, color: colors.text.secondary, lineHeight: '1.5', marginTop: 0, marginBottom: `${spacing.xl}px` }}>
+        <p style={{ margin: 0 }}>
           Pair your first child to get started. We'll walk you through the rest right after.
         </p>
-        <Button onClick={onDismiss} style={{ width: '100%' }}>
-          Got it
-        </Button>
       </div>
-    </div>
+    </Modal>
   );
 }
 
@@ -111,17 +63,16 @@ function PinSetupOverlay({ onDone }) {
   const { colors, typography, spacing, radius } = useTheme();
   const [pin, setPin] = useState('');
   const [confirmPin, setConfirmPin] = useState('');
-  const [error, setError] = useState(null);
+  const [errorPopup, showError] = useErrorPopup();
 
   function handleSubmit(e) {
     e.preventDefault();
     const pinError = validatePin(pin);
-    if (pinError) { setError(pinError); return; }
-    if (pin !== confirmPin) { setError('PINs do not match.'); setConfirmPin(''); return; }
-    setError(null);
+    if (pinError) { showError(pinError); return; }
+    if (pin !== confirmPin) { showError('PINs do not match.'); setConfirmPin(''); return; }
     window.callBare('pin:set', { pin })
       .then(onDone)
-      .catch((err) => setError(err.message || 'Failed to set PIN. Please try again.'));
+      .catch((err) => showError(err.message || 'Failed to set PIN. Please try again.'));
   }
 
   return (
@@ -158,7 +109,6 @@ function PinSetupOverlay({ onDone }) {
             value={pin}
             onChange={(e) => {
               setPin(e.target.value);
-              setError(null);
             }}
             placeholder="e.g. 1234"
             inputMode="numeric"
@@ -169,22 +119,18 @@ function PinSetupOverlay({ onDone }) {
             id="pin-confirm-input"
             label="Confirm PIN"
             value={confirmPin}
-            onChange={(e) => { setConfirmPin(e.target.value); setError(null); }}
+            onChange={(e) => setConfirmPin(e.target.value)}
             placeholder="Repeat PIN"
             inputMode="numeric"
             maxLength={MAX_PIN_LENGTH}
             aria-label="Confirm PIN"
           />
-          {error && (
-            <p style={{ ...typography.caption, color: colors.error, margin: 0 }} role="alert">
-              {error}
-            </p>
-          )}
           <Button type="submit" variant="primary" aria-label="Save PIN" style={{ width: '100%', padding: `${spacing.md}px` }}>
             Save PIN
           </Button>
         </form>
       </div>
+      {errorPopup}
     </div>
   );
 }
@@ -352,7 +298,7 @@ function ParentAppInner() {
       <TabBar tabs={TABS} activeTab={tab} onTabChange={setTab} />
       {/* After the welcome card, and above the what's new and donation pop-ups. */}
       {showWelcome === false && (
-        <div style={{ position: 'relative', zIndex: 500 }}><InviteLinkPrompt mode="parent" /></div>
+        <InviteLinkPrompt mode="parent" />
       )}
       {newNotes && !showWelcome && tab === 'dashboard' && <WhatsNew sections={newNotes} onClose={() => setNewNotes(null)} />}
       {showDonation && !newNotes && (

@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { useBackToClose } from '../useBackToClose.js';
 import Modal from './primitives/Modal.jsx';
 import Button from './primitives/Button.jsx';
 import ParentPinModal from './ParentPinModal.jsx';
@@ -32,6 +31,7 @@ export default function InviteLinkPrompt({ mode }) {
     return window.onBareEvent('invite:link', open);
   }, []);
 
+  // Closing while it connects only hides the pop-up: the person has agreed.
   function close() {
     setUrl(null);
     setInvite(null);
@@ -56,9 +56,6 @@ export default function InviteLinkPrompt({ mode }) {
     const timer = setTimeout(() => { setStep('done'); setMessage(NO_ANSWER_TEXT); }, NO_ANSWER_TIMEOUT_MS);
     return () => clearTimeout(timer);
   }, [step]);
-
-  // Closing while it connects only hides the pop-up: the person has agreed.
-  useBackToClose(!!invite, close);
 
   async function accept(pin) {
     const method = mode === 'parent' ? 'acceptChildInvite' : 'acceptInvite';

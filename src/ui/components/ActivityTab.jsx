@@ -7,6 +7,7 @@ import IconButton from './primitives/IconButton.jsx';
 import Input from './primitives/Input.jsx';
 import Badge from './primitives/Badge.jsx';
 import Modal from './primitives/Modal.jsx';
+import { useErrorPopup } from './primitives/ErrorPopup.jsx';
 
 const TYPE_META = {
   bypass:          { label: 'Bypass Attempt',  icon: 'Warning' },
@@ -63,6 +64,7 @@ function PendingRequestCard({ req, childPublicKey, onResolved }) {
   // Denying a time request asks first whether to add a note for the child.
   const [noteOpen, setNoteOpen] = useState(false);
   const [note, setNote] = useState('');
+  const [errorPopup, showError] = useErrorPopup();
 
   // General time tops up the whole daily budget; extra time overrides one app.
   const isGeneralTime = req.requestType === 'general_time';
@@ -92,6 +94,7 @@ function PendingRequestCard({ req, childPublicKey, onResolved }) {
       onResolved();
     } catch (e) {
       console.error('approve failed:', e);
+      showError();
     } finally {
       setActing(false);
     }
@@ -114,6 +117,7 @@ function PendingRequestCard({ req, childPublicKey, onResolved }) {
       onResolved();
     } catch (e) {
       console.error('deny failed:', e);
+      showError();
     } finally {
       setActing(false);
     }
@@ -197,6 +201,7 @@ function PendingRequestCard({ req, childPublicKey, onResolved }) {
           </Button>
         </div>
       </div>
+      {errorPopup}
       <Modal
         visible={noteOpen}
         onClose={() => setNoteOpen(false)}
@@ -310,6 +315,7 @@ export default function ActivityTab({ childPublicKey }) {
   const [allAlerts, setAllAlerts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [clearing, setClearing] = useState(false);
+  const [errorPopup, showError] = useErrorPopup();
   const reqIdRef = useRef(0);
 
   function reload() {
@@ -347,7 +353,7 @@ export default function ActivityTab({ childPublicKey }) {
     // next reload rather than leaving the row in a wedged half-dismissed state.
     setAllAlerts((prev) => prev.filter((a) => a !== item));
     window.callBare('alerts:dismiss', { childPublicKey, timestamp: item.timestamp })
-      .catch((e) => { console.error('[ActivityTab] dismiss failed:', e); reload(); });
+      .catch((e) => { console.error('[ActivityTab] dismiss failed:', e); showError(); reload(); });
   }
 
   function handleClearAll() {
@@ -355,7 +361,7 @@ export default function ActivityTab({ childPublicKey }) {
     setClearing(false);
     window.callBare('alerts:clear', { childPublicKey })
       .then(reload)
-      .catch((e) => { console.error('[ActivityTab] clear failed:', e); reload(); });
+      .catch((e) => { console.error('[ActivityTab] clear failed:', e); showError(); reload(); });
   }
 
   // An expired request is still answerable. Expiry frees the CHILD to ask again;
@@ -378,6 +384,7 @@ export default function ActivityTab({ childPublicKey }) {
 
   return (
     <div style={{ padding: `${spacing.base}px` }}>
+      {errorPopup}
       {pendingRequests.length > 0 && (
         <div style={{ marginBottom: `${spacing.lg}px` }}>
           <div style={{ ...typography.subheading, color: colors.text.primary, marginBottom: `${spacing.sm}px` }}>

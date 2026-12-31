@@ -11,6 +11,7 @@ import RulesTab from './RulesTab.jsx';
 import AdvancedTab from './AdvancedTab.jsx';
 import UsageReports from './UsageReports.jsx';
 import Modal from './primitives/Modal.jsx';
+import { useErrorPopup } from './primitives/ErrorPopup.jsx';
 import Input from './primitives/Input.jsx';
 import StatusDot from './primitives/StatusDot.jsx';
 import GrantTimeModal from './GrantTimeModal.jsx';
@@ -52,6 +53,7 @@ export default function ChildDetail({ child, initialTab, onBack }) {
   const [pauseOpen, setPauseOpen] = useState(false);
   const [pauseUntil, setPauseUntil] = useState(child.pauseUntil || 0);
   const [leaveAt, setLeaveAt] = useState(child.leaveEffectiveAt || 0);
+  const [errorPopup, showError] = useErrorPopup();
   const isPaused = pauseUntil && Date.now() < pauseUntil;
 
   function onLockButtonClick() {
@@ -61,7 +63,15 @@ export default function ChildDetail({ child, initialTab, onBack }) {
   }
 
   async function applyLock(newLocked, message) {
-    await window.callBare('policy:setLock', { childPublicKey: child.publicKey, locked: newLocked, lockMessage: message || '' });
+    try {
+      await window.callBare('policy:setLock', { childPublicKey: child.publicKey, locked: newLocked, lockMessage: message || '' });
+    } catch (e) {
+      console.error('set lock failed:', e);
+      showError();
+      return;
+    }
+    if (!newLocked) setConfirmUnlock(false);
+    else { setConfirmLock(false); setLockMessage(''); }
     setLocked(newLocked);
     if (newLocked) setPauseUntil(0);
   }
@@ -69,9 +79,7 @@ export default function ChildDetail({ child, initialTab, onBack }) {
   async function handleConfirmLock(e) {
     if (e.detail > 1) return;
     window.callBare('haptic:tap');
-    setConfirmLock(false);
     await applyLock(true, lockMessage);
-    setLockMessage('');
   }
 
   function openGrant() {
@@ -116,7 +124,10 @@ export default function ChildDetail({ child, initialTab, onBack }) {
         <IconButton name="CaretLeft" label="Back" color={colors.primary} onClick={onBack} style={{ marginRight: `-${spacing.sm}px` }} />
         <Avatar avatar={child.avatarThumb} name={child.displayName} size={32} />
         <StatusDot online={child.isOnline} />
-        <span style={{ ...typography.subheading, color: colors.text.primary, fontWeight: '600', flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
+        <span style={{
+          ...typography.subheading, color: colors.text.primary, fontWeight: '600', flex: 1, minWidth: 0, overflowWrap: 'anywhere',
+          display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 3, overflow: 'hidden',
+        }}>
           {child.displayName}
         </span>
 
@@ -159,8 +170,12 @@ export default function ChildDetail({ child, initialTab, onBack }) {
             style={{ backgroundColor: colors.surface.card }}
             onClick={async () => {
               window.callBare('haptic:tap');
-              await window.callBare('child:cancelLeave', { childPublicKey: child.publicKey }).catch(() => {});
-              setLeaveAt(0);
+              try {
+                await window.callBare('child:cancelLeave', { childPublicKey: child.publicKey });
+                setLeaveAt(0);
+              } catch {
+                showError();
+              }
             }}
           >
             Stop it
@@ -169,7 +184,7 @@ export default function ChildDetail({ child, initialTab, onBack }) {
       )}
 
       {/* Sub-tabs */}
-      <div style={{
+      <div role="tablist" style={{
         display: 'flex', overflowX: 'auto',
         borderBottom: `1px solid ${colors.border}`,
         backgroundColor: colors.surface.card,
@@ -179,6 +194,8 @@ export default function ChildDetail({ child, initialTab, onBack }) {
           return (
             <button
               key={t.key}
+              role="tab"
+              aria-selected={active}
               data-tour-id={`child-tab-${t.key}`}
               onClick={() => { window.callBare('haptic:tap'); setTab(t.key); }}
               style={{
@@ -235,7 +252,7 @@ export default function ChildDetail({ child, initialTab, onBack }) {
         child={child}
         visible={confirmUnlock}
         onClose={() => setConfirmUnlock(false)}
-        onUnlock={() => { setConfirmUnlock(false); applyLock(false); }}
+        onUnlock={() => applyLock(false)}
       />
 
       <GrantTimeModal child={child} visible={grantOpen} onClose={() => setGrantOpen(false)} />
@@ -247,6 +264,7 @@ export default function ChildDetail({ child, initialTab, onBack }) {
         onClose={() => setPauseOpen(false)}
         onChanged={setPauseUntil}
       />
+      {errorPopup}
     </div>
   );
 }

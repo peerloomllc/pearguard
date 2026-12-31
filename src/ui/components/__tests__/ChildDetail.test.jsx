@@ -18,7 +18,7 @@ beforeEach(() => {
 
 // Tabs are plain <button>s whose accessible name is the label text.
 function getTab(label) {
-  return screen.getByRole('button', { name: new RegExp(`^${label}$`) });
+  return screen.getByRole('tab', { name: new RegExp(`^${label}$`) });
 }
 
 test('renders child display name in header', () => {
@@ -74,6 +74,7 @@ test('back button calls onBack', () => {
 test('active tab is bold while others are not', () => {
   render(<ChildDetail child={MOCK_CHILD} onBack={() => {}} />);
   expect(getTab('Usage')).toHaveStyle({ fontWeight: '600' });
+  expect(getTab('Usage')).toHaveAttribute('aria-selected', 'true');
   expect(getTab('Rules')).toHaveStyle({ fontWeight: '400' });
 
   fireEvent.click(getTab('Rules'));

@@ -28,6 +28,13 @@ const els = {
 const DEFAULT_TIME_OPTIONS = [15, 30, 60, 120]
 let current = null  // { packageName, appName, reason, category, timeRequestMinutes? }
 
+// The keyboard goes along to the page that opens.
+function openView(view) {
+  showView(view)
+  const box = { main: els.main, time: els.time, 'pin-duration': els.pinDuration }[view]
+  if (box) box.focus()
+}
+
 function showView(view) {
   els.main.classList.toggle('hidden', view !== 'main')
   els.time.classList.toggle('hidden', view !== 'time')
@@ -198,7 +205,7 @@ window.overlay.onPinVerifyResult((result) => {
   if (result.ok) {
     if (pinLockTimer) { clearInterval(pinLockTimer); pinLockTimer = null }
     renderPinDurationGrid(result.durationSeconds)
-    showView('pin-duration')
+    openView('pin-duration')
   } else if (result.locked) {
     startPinLockCountdown(result.retryAfterMs)
   } else {
@@ -256,15 +263,15 @@ els.btnRequest.addEventListener('click', () => {
   if (current && current.category === 'status') {
     sendApprovalRequest()
   } else {
-    showView('time')
+    openView('time')
   }
 })
 
 els.btnPin.addEventListener('click', () => showView('pin'))
 els.btnClose.addEventListener('click', () => window.overlay.close())
-els.timeBack.addEventListener('click', () => showView('main'))
-els.pinBack.addEventListener('click', () => showView('main'))
-els.pinDurationBack.addEventListener('click', () => showView('main'))
+els.timeBack.addEventListener('click', () => openView('main'))
+els.pinBack.addEventListener('click', () => openView('main'))
+els.pinDurationBack.addEventListener('click', () => openView('main'))
 
 els.pinSubmit.addEventListener('click', () => {
   const pin = (els.pinInput.value || '').trim()
@@ -299,5 +306,10 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault()
     e.stopPropagation()
   }
-  if (e.key === 'Escape' && current && current.closable) window.overlay.close()
+  if (e.key === 'Escape') {
+    // Esc does the same as Cancel.
+    const cancel = document.querySelector('.actions:not(.hidden) .back')
+    if (cancel) cancel.click()
+    else if (current && current.closable) window.overlay.close()
+  }
 }, true)

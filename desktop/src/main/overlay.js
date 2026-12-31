@@ -148,6 +148,8 @@ class OverlayManager extends EventEmitter {
       title: 'PearGuard',
       webPreferences: {
         preload: path.join(this._rendererDir, 'overlay-preload.js'),
+        // Pages of one session share their zoom. The cover keeps its own size.
+        partition: 'cover',
         contextIsolation: true,
         nodeIntegration: false,
         devTools: false,

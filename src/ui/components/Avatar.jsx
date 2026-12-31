@@ -42,17 +42,19 @@ export default function Avatar({ avatar, name, size = 48, onClick }) {
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
-    cursor: onClick ? 'pointer' : 'default',
+    ...(onClick && { cursor: 'pointer', border: 'none', padding: 0, background: 'none', font: 'inherit' }),
   }
+  const Circle = onClick ? 'button' : 'div'
+  const props = onClick ? { onClick, 'aria-label': 'Choose Avatar' } : {}
 
   if (resolved && resolved.type === 'preset' && PRESETS[resolved.id]) {
     return (
-      <div style={circleStyle} onClick={onClick}>
+      <Circle style={circleStyle} {...props}>
         <div
           style={{ width: '100%', height: '100%' }}
           dangerouslySetInnerHTML={{ __html: PRESETS[resolved.id] }}
         />
-      </div>
+      </Circle>
     )
   }
 
@@ -61,26 +63,23 @@ export default function Avatar({ avatar, name, size = 48, onClick }) {
     if (src) {
       const mime = resolved.mime || 'image/jpeg'
       return (
-        <div style={circleStyle} onClick={onClick}>
+        <Circle style={circleStyle} {...props}>
           <img
             src={`data:${mime};base64,${src}`}
             alt="avatar"
             style={{ width: '100%', height: '100%', objectFit: 'cover' }}
           />
-        </div>
+        </Circle>
       )
     }
   }
 
   // Fallback: initials circle
   return (
-    <div
-      style={{ ...circleStyle, backgroundColor: colors.surface.elevated }}
-      onClick={onClick}
-    >
+    <Circle style={{ ...circleStyle, backgroundColor: colors.surface.elevated }} {...props}>
       <span style={{ color: colors.text.secondary, fontSize: Math.max(12, Math.round(size * 0.35)) + 'px', fontWeight: '700' }}>
         {getInitials(name)}
       </span>
-    </div>
+    </Circle>
   )
 }

@@ -6,7 +6,8 @@
 // asks before anything is joined.
 
 import { useEffect } from 'react'
-import { View, Text, StyleSheet, DeviceEventEmitter } from 'react-native'
+import { View, StyleSheet, DeviceEventEmitter } from 'react-native'
+import { Text } from '../src/rn-text'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 
 export default function JoinRoute () {

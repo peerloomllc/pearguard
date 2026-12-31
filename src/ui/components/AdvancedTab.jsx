@@ -3,12 +3,14 @@ import { useTheme } from '../theme.js';
 import Icon from '../icons.js';
 import Button from './primitives/Button.jsx';
 import Modal from './primitives/Modal.jsx';
+import { useErrorPopup } from './primitives/ErrorPopup.jsx';
 import RulesTransferModal from './RulesTransferModal.jsx';
 
 export default function AdvancedTab({ child, onUnpair }) {
   const { colors, spacing, typography, radius } = useTheme();
   const [transferMode, setTransferMode] = useState(null);
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const [errorPopup, showError] = useErrorPopup();
 
   function openTransfer(mode) {
     window.callBare('haptic:tap');
@@ -17,8 +19,13 @@ export default function AdvancedTab({ child, onUnpair }) {
 
   async function handleRemove() {
     window.callBare('haptic:tap');
+    try {
+      await window.callBare('child:unpair', { childPublicKey: child.publicKey });
+    } catch {
+      showError();
+      return;
+    }
     setConfirmRemove(false);
-    await window.callBare('child:unpair', { childPublicKey: child.publicKey });
     onUnpair?.();
   }
 
@@ -40,11 +47,10 @@ export default function AdvancedTab({ child, onUnpair }) {
     setRestoreNote(null);
     try {
       const res = await window.callBare('rules:restoreArchive', { archiveKey: a.key, targetChildPubKey: child.publicKey });
-      setRestoreNote(res && res.ok
-        ? `Restored ${a.displayName}'s rules to the ${res.appCount} app${res.appCount === 1 ? '' : 's'} on this device.`
-        : 'Those rules are no longer available.');
+      if (res && res.ok) setRestoreNote(`Restored ${a.displayName}'s rules to the ${res.appCount} app${res.appCount === 1 ? '' : 's'} on this device.`);
+      else showError('Those rules are no longer available.');
     } catch {
-      setRestoreNote('Could not restore those rules.');
+      showError('Could not restore those rules.');
     } finally {
       setRestoring(null);
     }
@@ -128,6 +134,7 @@ export default function AdvancedTab({ child, onUnpair }) {
         child={child}
         onClose={() => setTransferMode(null)}
       />
+      {errorPopup}
     </div>
   );
 }

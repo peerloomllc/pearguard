@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useTheme } from '../theme.js';
+import { useErrorPopup } from './primitives/ErrorPopup.jsx';
 import Button from './primitives/Button.jsx';
 import IconButton from './primitives/IconButton.jsx';
 import Icon from '../icons.js';
@@ -83,6 +84,7 @@ export default function UsageTab({ childPublicKey, onShowReports }) {
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(true);
   const [hidden, setHidden] = useState([]);
+  const [errorPopup, showError] = useErrorPopup();
   const [showHidden, setShowHidden] = useState(false);
   const localDate = useLocalDate();
   const reportReqIdRef = useRef(0);
@@ -131,14 +133,14 @@ export default function UsageTab({ childPublicKey, onShowReports }) {
     window.callBare('haptic:tap');
     window.callBare('usage:setExclusion', { childPublicKey, packageName, displayName, excluded: true })
       .then(refreshHidden)
-      .catch((e) => console.error('[UsageTab] hide failed:', e));
+      .catch((e) => { console.error('[UsageTab] hide failed:', e); showError(); });
   }, [childPublicKey, refreshHidden]);
 
   const handleUnhide = useCallback((packageName) => {
     window.callBare('haptic:tap');
     window.callBare('usage:setExclusion', { childPublicKey, packageName, excluded: false })
       .then(refreshHidden)
-      .catch((e) => console.error('[UsageTab] unhide failed:', e));
+      .catch((e) => { console.error('[UsageTab] unhide failed:', e); showError(); });
   }, [childPublicKey, refreshHidden]);
 
   if (loading) return <div style={{ padding: `${spacing.base}px`, color: colors.text.muted, fontSize: '14px' }}>Loading usage data...</div>;
@@ -148,6 +150,7 @@ export default function UsageTab({ childPublicKey, onShowReports }) {
 
   return (
     <div style={{ padding: `${spacing.base}px` }}>
+      {errorPopup}
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: `${spacing.xs}px`, marginBottom: `${spacing.base}px` }}>
         {onShowReports && (
           <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); onShowReports(); }}>See Reports</Button>

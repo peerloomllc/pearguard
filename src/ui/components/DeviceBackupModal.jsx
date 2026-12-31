@@ -2,16 +2,17 @@ import React, { useState, useEffect } from 'react';
 import { useTheme } from '../theme.js';
 import Button from './primitives/Button.jsx';
 import Modal from './primitives/Modal.jsx';
+import { useErrorPopup } from './primitives/ErrorPopup.jsx';
 
 // mode: 'export' | 'import'
 export default function DeviceBackupModal({ visible, mode, onClose }) {
   const { colors, spacing, typography } = useTheme();
-  const [stage, setStage] = useState('idle'); // idle | working | done | error
+  const [stage, setStage] = useState('idle'); // idle | working | done
   const [summary, setSummary] = useState(null);
-  const [error, setError] = useState('');
+  const [errorPopup, showError] = useErrorPopup();
 
   useEffect(() => {
-    if (!visible) { setStage('idle'); setSummary(null); setError(''); }
+    if (!visible) { setStage('idle'); setSummary(null); }
   }, [visible]);
 
   const isExport = mode === 'export';
@@ -19,7 +20,7 @@ export default function DeviceBackupModal({ visible, mode, onClose }) {
 
   async function handleExport() {
     window.callBare('haptic:tap');
-    setStage('working'); setError('');
+    setStage('working');
     try {
       const res = await window.callBare('backup:export');
       const filename = `pearguard-backup-${Date.now()}.json`;
@@ -27,14 +28,14 @@ export default function DeviceBackupModal({ visible, mode, onClose }) {
       setSummary({ peerCount: res.peerCount, policyCount: res.policyCount, bytes: res.json.length });
       setStage('done');
     } catch (e) {
-      setError(String(e?.message || e));
-      setStage('error');
+      showError(String(e?.message || e));
+      setStage('idle');
     }
   }
 
   async function handleImport() {
     window.callBare('haptic:tap');
-    setStage('working'); setError('');
+    setStage('working');
     try {
       const picked = await window.callBare('file:pick');
       if (!picked || picked.canceled) { setStage('idle'); return; }
@@ -44,12 +45,12 @@ export default function DeviceBackupModal({ visible, mode, onClose }) {
       setSummary({ paired: res.paired || [] });
       setStage('done');
     } catch (e) {
-      setError(String(e?.message || e));
-      setStage('error');
+      showError(String(e?.message || e));
+      setStage('idle');
     }
   }
 
-  return (
+  return (<>
     <Modal
       visible={visible}
       onClose={onClose}
@@ -58,11 +59,11 @@ export default function DeviceBackupModal({ visible, mode, onClose }) {
     >
       {renderBody()}
     </Modal>
-  );
+    {errorPopup}
+  </>);
 
   function renderBody() {
     if (stage === 'working') return <div style={{ textAlign: 'center', color: colors.text.muted }}>Working...</div>;
-    if (stage === 'error') return <div style={{ color: colors.error, ...typography.body }}>{error}</div>;
     if (isExport) {
       if (stage === 'done' && summary) {
         return (

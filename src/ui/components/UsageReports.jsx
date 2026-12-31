@@ -781,7 +781,7 @@ export default function UsageReports({ childPublicKey, onBack }) {
 
       {/* Pill selector */}
       <div style={{
-        display: 'flex', gap: `${spacing.xs}px`,
+        display: 'flex', flexWrap: 'wrap', gap: `${spacing.xs}px`,
         padding: `${spacing.sm}px ${spacing.base}px`,
         backgroundColor: colors.surface.card,
         borderBottom: `1px solid ${colors.border}`,
@@ -789,7 +789,7 @@ export default function UsageReports({ childPublicKey, onBack }) {
         {VIEWS.map((v) => {
           const active = v.key === view;
           return (
-            <Chip key={v.key} active={active} onClick={() => { window.callBare('haptic:tap'); setView(v.key); }} style={{ flex: 1, padding: `0 ${spacing.xs}px`, fontSize: '13px' }}>
+            <Chip key={v.key} active={active} onClick={() => { window.callBare('haptic:tap'); setView(v.key); }} style={{ flex: 1, minWidth: 'min-content', padding: `0 ${spacing.xs}px`, fontSize: '13px' }}>
               {v.label}
             </Chip>
           );

@@ -4,6 +4,7 @@ import { useTheme } from '../theme.js';
 import Button from './primitives/Button.jsx';
 import IconButton from './primitives/IconButton.jsx';
 import Chip from './primitives/Chip.jsx';
+import { useErrorPopup } from './primitives/ErrorPopup.jsx';
 import { APP_CATEGORIES, CATEGORY_COLORS } from './appCategories.js';
 import PresetModal from './PresetModal.jsx';
 
@@ -120,7 +121,7 @@ function RuleRow({ rule, onEdit, onDelete, colors, typography, spacing, radius }
   );
 }
 
-function ScreenTimeSection({ policy, setPolicy, childPublicKey, colors, typography, spacing, radius }) {
+function ScreenTimeSection({ policy, savePolicy, childPublicKey, colors, typography, spacing, radius }) {
   const savedSeconds = policy && typeof policy.dailyScreenTimeLimitSeconds === 'number'
     ? policy.dailyScreenTimeLimitSeconds
     : null;
@@ -142,9 +143,7 @@ function ScreenTimeSection({ policy, setPolicy, childPublicKey, colors, typograp
   }, [savedSeconds]);
 
   function saveExempt(next) {
-    const updated = { ...policy, screenTimeExemptApps: next };
-    setPolicy(updated);
-    window.callBare('policy:update', { childPublicKey, policy: updated });
+    savePolicy({ ...policy, screenTimeExemptApps: next });
   }
 
   function toggleExemptApp(packageName) {
@@ -183,8 +182,7 @@ function ScreenTimeSection({ policy, setPolicy, childPublicKey, colors, typograp
     const prev = typeof policy.dailyScreenTimeLimitSeconds === 'number' ? policy.dailyScreenTimeLimitSeconds : undefined;
     const next = updated.dailyScreenTimeLimitSeconds;
     if (prev === next) return;
-    setPolicy(updated);
-    window.callBare('policy:update', { childPublicKey, policy: updated });
+    savePolicy(updated);
   }
 
   // Width matches the "Add Rule" button below (icon + label + horizontal
@@ -309,10 +307,10 @@ function ScreenTimeSection({ policy, setPolicy, childPublicKey, colors, typograp
   );
 }
 
-function ScheduleSection({ policy, setPolicy, childPublicKey, footerEl, colors, typography, spacing, radius }) {
+function ScheduleSection({ policy, savePolicy, childPublicKey, footerEl, colors, typography, spacing, radius }) {
   const [newRule, setNewRule] = useState(BLANK_RULE);
   const [editingIndex, setEditingIndex] = useState(null);
-  const [submitAttempted, setSubmitAttempted] = useState(false);
+  const [errorPopup, showError] = useErrorPopup();
   const [showForm, setShowForm] = useState(false);
   const [showInfo, setShowInfo] = useState(false);
   const [expandedCategories, setExpandedCategories] = useState({});
@@ -320,9 +318,7 @@ function ScheduleSection({ policy, setPolicy, childPublicKey, footerEl, colors, 
   const { appsByCategory, totalAppCount } = useMemo(() => groupAppsByCategory(policy), [policy]);
 
   function saveSchedules(schedules) {
-    const updated = { ...policy, schedules };
-    setPolicy(updated);
-    window.callBare('policy:update', { childPublicKey, policy: updated });
+    savePolicy({ ...policy, schedules });
   }
 
   function handleDeleteRule(index) {
@@ -340,7 +336,6 @@ function ScheduleSection({ policy, setPolicy, childPublicKey, footerEl, colors, 
     const exempt = rule.exemptApps || [];
     setEditingIndex(index);
     setNewRule({ ...rule, exemptApps: exempt });
-    setSubmitAttempted(false);
     setShowForm(true);
     const exemptSet = new Set(exempt);
     const expanded = {};
@@ -353,14 +348,13 @@ function ScheduleSection({ policy, setPolicy, childPublicKey, footerEl, colors, 
   function handleCancelEdit() {
     setEditingIndex(null);
     setNewRule(BLANK_RULE);
-    setSubmitAttempted(false);
     setShowForm(false);
     setExpandedCategories({});
   }
 
   function handleSaveRule() {
-    setSubmitAttempted(true);
-    if (!newRule.label.trim() || newRule.days.length === 0) return;
+    if (!newRule.label.trim()) { showError('Label is required'); return; }
+    if (newRule.days.length === 0) { showError('Select at least one day'); return; }
     let schedules;
     if (editingIndex !== null) {
       schedules = policy.schedules.map((r, i) => i === editingIndex ? newRule : r);
@@ -370,7 +364,6 @@ function ScheduleSection({ policy, setPolicy, childPublicKey, footerEl, colors, 
     saveSchedules(schedules);
     setNewRule(BLANK_RULE);
     setEditingIndex(null);
-    setSubmitAttempted(false);
     setShowForm(false);
     setExpandedCategories({});
   }
@@ -477,12 +470,9 @@ function ScheduleSection({ policy, setPolicy, childPublicKey, footerEl, colors, 
             value={newRule.label}
             onChange={(e) => setNewRule({ ...newRule, label: e.target.value })}
             placeholder="e.g. Bedtime"
-            style={{ ...inputStyle, ...(submitAttempted && !newRule.label.trim() ? { borderColor: colors.error } : {}) }}
+            style={inputStyle}
             aria-label="Rule label"
           />
-          {submitAttempted && !newRule.label.trim() && (
-            <span style={{ ...typography.caption, color: colors.error }}>Label is required</span>
-          )}
         </label>
 
         <div>
@@ -494,14 +484,9 @@ function ScheduleSection({ policy, setPolicy, childPublicKey, footerEl, colors, 
               </Chip>
             ))}
           </div>
-          {submitAttempted && newRule.days.length === 0 && (
-            <span style={{ ...typography.caption, color: colors.error, marginTop: `${spacing.xs}px`, display: 'block' }}>
-              Select at least one day
-            </span>
-          )}
         </div>
 
-        <div style={{ display: 'flex', gap: `${spacing.base}px` }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: `${spacing.base}px` }}>
           <label style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: `${spacing.xs}px`, ...typography.caption, color: colors.text.secondary }}>
             Blocked from
             <input
@@ -579,17 +564,16 @@ function ScheduleSection({ policy, setPolicy, childPublicKey, footerEl, colors, 
         </div>,
         footerEl
       )}
+      {errorPopup}
     </div>
   );
 }
 
-function ContactsSection({ policy, setPolicy, childPublicKey, colors, typography, spacing, radius }) {
+function ContactsSection({ policy, savePolicy, childPublicKey, colors, typography, spacing, radius }) {
   const [picking, setPicking] = useState(false);
 
   function saveContacts(contacts) {
-    const updated = { ...policy, allowedContacts: contacts };
-    setPolicy(updated);
-    window.callBare('policy:update', { childPublicKey, policy: updated });
+    savePolicy({ ...policy, allowedContacts: contacts });
   }
 
   function handleRemove(index) {
@@ -652,6 +636,7 @@ export default function RulesTab({ childPublicKey }) {
   const [loading, setLoading] = useState(true);
   const [footerEl, setFooterEl] = useState(null);
   const [presetOpen, setPresetOpen] = useState(false);
+  const [errorPopup, showError] = useErrorPopup();
   const footerRef = useCallback((node) => setFooterEl(node), []);
   const reqIdRef = useRef(0);
 
@@ -678,6 +663,11 @@ export default function RulesTab({ childPublicKey }) {
     return () => unsub && unsub();
   }, [childPublicKey, loadPolicy]);
 
+  function savePolicy(updated) {
+    setPolicy(updated);
+    window.callBare('policy:update', { childPublicKey, policy: updated }).catch(() => { showError(); loadPolicy(); });
+  }
+
   if (loading) {
     return (
       <div style={{ padding: `${spacing.base}px`, ...typography.body, color: colors.text.secondary }}>
@@ -694,7 +684,7 @@ export default function RulesTab({ childPublicKey }) {
     );
   }
 
-  const sectionProps = { policy, setPolicy, childPublicKey, footerEl, colors, typography, spacing, radius };
+  const sectionProps = { policy, savePolicy, childPublicKey, footerEl, colors, typography, spacing, radius };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
@@ -719,6 +709,7 @@ export default function RulesTab({ childPublicKey }) {
         onClose={() => setPresetOpen(false)}
         onApplied={loadPolicy}
       />
+      {errorPopup}
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import Modal from './primitives/Modal.jsx';
 import Button from './primitives/Button.jsx';
 import IconButton from './primitives/IconButton.jsx';
 import Icon from '../icons.js';
@@ -9,63 +10,41 @@ import { useTheme } from '../theme.js';
 // updates); instead we point the user at the system battery prompt and tell them
 // where some makers hide the extra toggles.
 function BatteryHelpModal({ onAllow, onClose }) {
-  const { colors, typography, spacing, radius } = useTheme();
+  const { colors, spacing } = useTheme();
+  const step = { color: colors.text.primary, fontWeight: '600', margin: `0 0 ${spacing.xs}px` };
+  const text = { lineHeight: '1.6', margin: `0 0 ${spacing.md}px` };
   return (
-    <div style={{
-      position: 'fixed', inset: 0,
-      backgroundColor: 'rgba(0,0,0,0.75)',
-      display: 'flex', alignItems: 'center', justifyContent: 'center',
-      padding: `${spacing.xl}px`, zIndex: 610,
-    }}>
-      <div style={{
-        backgroundColor: colors.surface.card,
-        border: `1px solid ${colors.border}`,
-        borderRadius: `${radius.lg}px`,
-        padding: `${spacing.xxl}px ${spacing.xl}px`,
-        width: '100%', maxWidth: '380px',
-        maxHeight: '80vh', overflowY: 'auto', WebkitOverflowScrolling: 'touch',
-      }}>
-        <div style={{ textAlign: 'center' }}>
-          <Icon name="Warning" size={32} color={colors.secondary} />
-          <h2 style={{ ...typography.heading, color: colors.text.primary, marginTop: `${spacing.md}px`, marginBottom: `${spacing.sm}px` }}>
-            Keep PearGuard running
-          </h2>
-        </div>
-        <p style={{ ...typography.body, color: colors.text.secondary, lineHeight: '1.6', marginTop: 0, marginBottom: `${spacing.md}px` }}>
-          To keep monitoring your child's device, PearGuard needs to stay
-          connected in the background. Battery saver and power management can
-          shut it down.
-        </p>
-        <p style={{ ...typography.body, color: colors.text.primary, fontWeight: '600', marginBottom: `${spacing.xs}px` }}>
-          1. Allow background activity
-        </p>
-        <p style={{ ...typography.body, color: colors.text.secondary, lineHeight: '1.6', marginTop: 0, marginBottom: `${spacing.md}px` }}>
-          Tap the button below and choose Allow when asked to let PearGuard run
-          without battery restrictions.
-        </p>
-        <p style={{ ...typography.body, color: colors.text.primary, fontWeight: '600', marginBottom: `${spacing.xs}px` }}>
-          2. Check your phone's extra settings
-        </p>
-        <p style={{ ...typography.body, color: colors.text.secondary, lineHeight: '1.6', marginTop: 0, marginBottom: `${spacing.md}px` }}>
-          Some manufacturers add their own controls that you have to enable by
-          hand:
-        </p>
-        <ul style={{ ...typography.body, color: colors.text.secondary, lineHeight: '1.6', marginTop: 0, marginBottom: `${spacing.xl}px`, paddingLeft: `${spacing.xl}px` }}>
-          <li>Samsung: Settings &gt; Battery &gt; Background usage limits &gt; remove PearGuard from "Sleeping apps".</li>
-          <li>Xiaomi / Redmi / POCO: Settings &gt; Apps &gt; PearGuard &gt; Autostart on, and set Battery saver to "No restrictions".</li>
-          <li>OnePlus / Oppo / Realme: Settings &gt; Battery &gt; allow background activity / disable "Sleep standby optimization".</li>
-          <li>Huawei: Settings &gt; Apps &gt; PearGuard &gt; Battery &gt; turn off "Manage automatically" and allow background.</li>
-        </ul>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: `${spacing.sm}px` }}>
-          <Button onClick={onAllow} style={{ width: '100%' }}>
-            Allow background activity
-          </Button>
-          <Button variant="secondary" onClick={onClose} style={{ width: '100%' }}>
-            Close
-          </Button>
-        </div>
-      </div>
-    </div>
+    <Modal
+      visible
+      onClose={onClose}
+      title="Keep PearGuard running"
+      footer={<>
+        <Button variant="secondary" onClick={onClose} style={{ flex: 1 }}>Close</Button>
+        <Button onClick={onAllow} style={{ flex: 1 }}>Allow background activity</Button>
+      </>}
+    >
+      <p style={text}>
+        To keep monitoring your child's device, PearGuard needs to stay
+        connected in the background. Battery saver and power management can
+        shut it down.
+      </p>
+      <p style={step}>1. Allow background activity</p>
+      <p style={text}>
+        Tap the button below and choose Allow when asked to let PearGuard run
+        without battery restrictions.
+      </p>
+      <p style={step}>2. Check your phone's extra settings</p>
+      <p style={text}>
+        Some manufacturers add their own controls that you have to enable by
+        hand:
+      </p>
+      <ul style={{ lineHeight: '1.6', margin: 0, paddingLeft: `${spacing.lg}px` }}>
+        <li>Samsung: Settings &gt; Battery &gt; Background usage limits &gt; remove PearGuard from "Sleeping apps".</li>
+        <li>Xiaomi / Redmi / POCO: Settings &gt; Apps &gt; PearGuard &gt; Autostart on, and set Battery saver to "No restrictions".</li>
+        <li>OnePlus / Oppo / Realme: Settings &gt; Battery &gt; allow background activity / disable "Sleep standby optimization".</li>
+        <li>Huawei: Settings &gt; Apps &gt; PearGuard &gt; Battery &gt; turn off "Manage automatically" and allow background.</li>
+      </ul>
+    </Modal>
   );
 }
 

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useTheme } from '../theme.js';
 import Modal from './primitives/Modal.jsx';
+import { useErrorPopup } from './primitives/ErrorPopup.jsx';
 import Button from './primitives/Button.jsx';
 import Chip from './primitives/Chip.jsx';
 
@@ -21,6 +22,7 @@ export default function GrantTimeModal({ child, visible, onClose }) {
   const [granting, setGranting] = useState(false);
   const [picked, setPicked] = useState(null);
   const [done, setDone] = useState(false);
+  const [errorPopup, showError] = useErrorPopup();
 
   function close() {
     setGranting(false);
@@ -37,12 +39,13 @@ export default function GrantTimeModal({ child, visible, onClose }) {
       setDone(true);
     } catch (e) {
       console.error('grant bonus time failed:', e);
+      showError();
     } finally {
       setGranting(false);
     }
   }
 
-  return (
+  return (<>
     <Modal
       visible={visible}
       onClose={close}
@@ -73,5 +76,6 @@ export default function GrantTimeModal({ child, visible, onClose }) {
         </>
       )}
     </Modal>
-  );
+    {errorPopup}
+  </>);
 }

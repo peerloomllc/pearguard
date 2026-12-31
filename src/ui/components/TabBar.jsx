@@ -6,6 +6,7 @@ export default function TabBar({ tabs, activeTab, onTabChange }) {
 
   return (
     <div
+      role="tablist"
       style={{
         display: 'flex',
         borderTop: `1px solid ${colors.border}`,
@@ -18,6 +19,8 @@ export default function TabBar({ tabs, activeTab, onTabChange }) {
         return (
           <button
             key={tab.key}
+            role="tab"
+            aria-selected={active}
             onClick={() => {
               window.callBare('haptic:tap');
               onTabChange(tab.key);

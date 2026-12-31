@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, forwardRef, useImperativeHandl
 import { useTheme } from '../theme.js';
 import Icon from '../icons.js';
 import Modal from './primitives/Modal.jsx';
+import { useErrorPopup } from './primitives/ErrorPopup.jsx';
 import Button from './primitives/Button.jsx';
 import Input from './primitives/Input.jsx';
 import Chip from './primitives/Chip.jsx';
@@ -191,6 +192,7 @@ export default forwardRef(function Dashboard(_props, ref) {
   const allLocked = children.length > 0 && children.every((c) => c.locked);
   const allPaused = children.length > 0 && children.every((c) => c.pauseUntil && Date.now() < c.pauseUntil);
   const [pauseAllOpen, setPauseAllOpen] = useState(false);
+  const [errorPopup, showError] = useErrorPopup();
 
   function handleLockAll() {
     window.callBare('haptic:tap');
@@ -204,9 +206,22 @@ export default forwardRef(function Dashboard(_props, ref) {
     else setLockTarget(child);
   }
 
+  // Resolves to false when a device was not reached; the question stays open.
+  async function setLock(keys, args) {
+    try {
+      await Promise.all(keys.map((k) => window.callBare('policy:setLock', { childPublicKey: k, ...args })));
+      return true;
+    } catch (e) {
+      console.error('set lock failed:', e);
+      loadChildren();
+      showError();
+      return false;
+    }
+  }
+
   async function confirmUnlock() {
     const keys = unlockTarget.all ? children.map((c) => c.publicKey) : [unlockTarget.publicKey];
-    await Promise.all(keys.map((k) => window.callBare('policy:setLock', { childPublicKey: k, locked: false })));
+    if (!await setLock(keys, { locked: false })) return;
     setChildren((prev) => prev.map((c) => keys.includes(c.publicKey) ? { ...c, locked: false } : c));
     setUnlockTarget(null);
   }
@@ -215,7 +230,7 @@ export default forwardRef(function Dashboard(_props, ref) {
     if (!lockTarget) return;
     const lockUntil = lockMinutes ? Date.now() + lockMinutes * 60000 : 0;
     const keys = lockTarget.all ? children.map((c) => c.publicKey) : [lockTarget.publicKey];
-    await Promise.all(keys.map((k) => window.callBare('policy:setLock', { childPublicKey: k, locked: true, lockMessage, lockUntil })));
+    if (!await setLock(keys, { locked: true, lockMessage, lockUntil })) return;
     // Locking cancels a pause, same as the worklet does.
     setChildren((prev) => prev.map((c) => keys.includes(c.publicKey) ? { ...c, locked: true, lockUntil, pauseUntil: 0 } : c));
     setLockTarget(null);
@@ -252,26 +267,28 @@ export default forwardRef(function Dashboard(_props, ref) {
 
   return (
     <div style={{ padding: `${spacing.base}px` }}>
-      <div style={{ position: 'relative', display: 'flex', justifyContent: 'center', alignItems: 'center', marginBottom: `${spacing.base}px` }}>
+      <div style={{ display: 'flex', alignItems: 'center', marginBottom: `${spacing.base}px` }}>
+        <div style={{ flex: 1 }} />
         <h2 style={{ ...typography.heading, color: colors.text.primary, margin: 0, textAlign: 'center' }}>
           Dashboard
         </h2>
-        {!inviteActive && !loading && children.length > 0 && (
-          <button
-            data-tour-id="dashboard-add-child"
-            onClick={() => { window.callBare('haptic:tap'); setInviteActive(true); }}
-            style={{
-              position: 'absolute', right: 0, top: '50%', transform: 'translateY(-50%)',
-              background: 'none', border: 'none', cursor: 'pointer',
-              ...typography.body, color: colors.primary, fontWeight: '600',
-              display: 'flex', alignItems: 'center', gap: `${spacing.xs}px`,
-              minHeight: '44px', padding: `0 ${spacing.xs}px`,
-            }}
-          >
-            <Icon name="Plus" size={16} color={colors.primary} />
-            Add Child
-          </button>
-        )}
+        <div style={{ flex: 1, display: 'flex', justifyContent: 'flex-end' }}>
+          {!inviteActive && !loading && children.length > 0 && (
+            <button
+              data-tour-id="dashboard-add-child"
+              onClick={() => { window.callBare('haptic:tap'); setInviteActive(true); }}
+              style={{
+                background: 'none', border: 'none', cursor: 'pointer', whiteSpace: 'nowrap',
+                ...typography.body, color: colors.primary, fontWeight: '600',
+                display: 'flex', alignItems: 'center', gap: `${spacing.xs}px`,
+                minHeight: '44px', padding: `0 ${spacing.xs}px`,
+              }}
+            >
+              <Icon name="Plus" size={16} color={colors.primary} />
+              Add Child
+            </button>
+          )}
+        </div>
       </div>
 
       {loading && <p style={{ ...typography.body, color: colors.text.secondary }}>Loading...</p>}
@@ -373,6 +390,7 @@ export default forwardRef(function Dashboard(_props, ref) {
           maxLength={280}
         />
       </Modal>
+      {errorPopup}
     </div>
   );
 });

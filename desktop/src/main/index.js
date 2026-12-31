@@ -483,6 +483,18 @@ function createWindow() {
   const entry = process.env.PEARGUARD_SMOKE ? 'smoke.html' : 'index.html'
   mainWindow.loadFile(path.join(__dirname, '..', 'renderer', entry))
 
+  // Ctrl with plus, minus and 0 change the size of the page, two fingers on a
+  // touch screen zoom into it.
+  const page = mainWindow.webContents
+  page.on('did-finish-load', () => page.setVisualZoomLevelLimits(1, 5))
+  page.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown' || !input.control || input.alt) return
+    const step = { '+': 0.5, '=': 0.5, '-': -0.5, _: -0.5 }[input.key]
+    if (!step && input.key !== '0') return
+    event.preventDefault()
+    page.setZoomLevel(step ? Math.min(Math.max(page.getZoomLevel() + step, -2), 5) : 0)
+  })
+
   // Clicking X should hide the window, not terminate the process. Enforcement
   // needs to keep running in the background. before-quit flips isQuitting when
   // a real shutdown (app.quit, OS shutdown) is underway so we actually close.

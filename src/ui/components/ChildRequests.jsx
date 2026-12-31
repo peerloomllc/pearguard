@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react'
 import { useTheme } from '../theme.js'
 import Button from './primitives/Button.jsx'
+import { useErrorPopup } from './primitives/ErrorPopup.jsx'
 
 function statusBadge(status, colors) {
   switch (status) {
@@ -20,6 +21,7 @@ export default function ChildRequests({ embedded = false } = {}) {
   const [requests, setRequests] = useState([])
   const [loading, setLoading] = useState(true)
   const [clearing, setClearing] = useState(false)
+  const [errorPopup, showError] = useErrorPopup()
   const mountedRef = useRef(true)
   const reqIdRef = useRef(0)
 
@@ -45,7 +47,7 @@ export default function ChildRequests({ embedded = false } = {}) {
       await window.callBare('requests:clear')
       await loadRequests()
     } catch {
-      // Avoid leaving Clearing... stuck on IPC failure or timeout
+      if (mountedRef.current) showError(undefined, 'Requests not cleared')
     } finally {
       if (mountedRef.current) setClearing(false)
     }
@@ -126,6 +128,7 @@ export default function ChildRequests({ embedded = false } = {}) {
           </div>
         )
       })}
+      {errorPopup}
     </div>
   )
 }

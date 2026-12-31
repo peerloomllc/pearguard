@@ -41,13 +41,12 @@
       font-family: 'Nunito', system-ui, -apple-system, 'Segoe UI', sans-serif;
       font-weight: 400;
       display: flex;
-      align-items: center;
-      justify-content: center;
-      overflow: hidden;
+      overflow: auto;
       user-select: none;
       -webkit-user-select: none;
     }
     .card {
+      margin: auto;
       width: min(560px, 92vw);
       background: var(--card);
       border: 1px solid var(--border);
@@ -139,6 +138,8 @@
     .status.error { color: var(--danger); }
     .status.ok { color: var(--primary); }
     .hidden { display: none !important; }
+    .actions:focus { outline: none; }
+    @media (prefers-reduced-motion: reduce) { button { transition: none; } }
     .back {
       background: transparent;
       color: var(--dim);
@@ -152,38 +153,38 @@
   </style>
 </head>
 <body>
-  <div class="card">
-    <img class="logo" src="./pearguard-logo.png" alt="PearGuard">
+  <div class="card" role="dialog" aria-modal="true" aria-labelledby="app-name" aria-describedby="reason">
+    <img class="logo" src="./pearguard-logo.png" alt="">
     <p class="app-name" id="app-name">App blocked</p>
     <p class="reason" id="reason">This app is blocked.</p>
 
-    <div id="main-actions" class="actions">
+    <div id="main-actions" class="actions" tabindex="-1">
       <button id="btn-request" class="primary">Request More Time</button>
       <button id="btn-pin">Enter PIN</button>
       <button id="btn-close" class="hidden">Close</button>
-      <div class="status" id="main-status"></div>
+      <div class="status" role="status" id="main-status"></div>
     </div>
 
-    <div id="time-actions" class="actions hidden">
+    <div id="time-actions" class="actions hidden" tabindex="-1">
       <div class="time-grid" id="time-grid"></div>
       <button class="back" id="time-back">Cancel</button>
-      <div class="status" id="time-status"></div>
+      <div class="status" role="status" id="time-status"></div>
     </div>
 
     <div id="pin-actions" class="actions hidden">
       <div class="pin-row">
-        <input id="pin-input" type="password" inputmode="numeric" maxlength="10" autocomplete="off" />
+        <input id="pin-input" aria-label="Parent PIN" aria-describedby="pin-status" type="password" inputmode="numeric" maxlength="10" autocomplete="off" />
         <button id="btn-pin-submit" class="primary">Unlock</button>
       </div>
       <button class="back" id="pin-back">Cancel</button>
-      <div class="status" id="pin-status"></div>
+      <div class="status" role="status" id="pin-status"></div>
     </div>
 
-    <div id="pin-duration-actions" class="actions hidden">
+    <div id="pin-duration-actions" class="actions hidden" tabindex="-1">
       <p class="reason">Choose how long to unlock for.</p>
       <div class="time-grid" id="pin-duration-grid"></div>
       <button class="back" id="pin-duration-back">Cancel</button>
-      <div class="status" id="pin-duration-status"></div>
+      <div class="status" role="status" id="pin-duration-status"></div>
     </div>
   </div>
 

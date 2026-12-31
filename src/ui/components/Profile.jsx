@@ -5,6 +5,7 @@ import Avatar from './Avatar.jsx'
 import AvatarPicker from './AvatarPicker.jsx'
 import { pickPhoto } from './avatarUtils.js'
 import Button from './primitives/Button.jsx'
+import { useErrorPopup } from './primitives/ErrorPopup.jsx'
 import StatusDot from './primitives/StatusDot.jsx'
 import Collapsible from './primitives/Collapsible.jsx'
 import ChildInviteCard from './ChildInviteCard.jsx'
@@ -20,17 +21,16 @@ export default function Profile({ mode }) {
   const [showPicker, setShowPicker] = useState(false)
   const [saving, setSaving] = useState(false)
   const [photoLoading, setPhotoLoading] = useState(false)
-  const [status, setStatus] = useState(null) // null | 'success' | 'error'
-  const [pairState, setPairState] = useState('idle') // 'idle' | 'connecting' | 'success' | 'error'
+  const [status, setStatus] = useState(null) // null | 'success'
+  const [errorPopup, showError] = useErrorPopup()
+  const [pairState, setPairState] = useState('idle') // 'idle' | 'connecting' | 'success'
   // Child-side "remove supervision": needs a parent's PIN and then waits a day,
   // during which the parent is told and can call it off. See
   // proposals/2026-09-03-child-initiated-leave.md.
   const [leaveOpen, setLeaveOpen] = useState(false)
   const [leavePin, setLeavePin] = useState('')
-  const [leaveError, setLeaveError] = useState(null)
   const [leaveState, setLeaveState] = useState(null) // null | { effectiveAt }
   const [leaveLockedFor, setLeaveLockedFor] = useState(0)
-  const [pairError, setPairError] = useState(null)
   const [pairUiMode, setPairUiMode] = useState('initial') // 'initial' | 'methodPicker' | 'paste' | 'showQr'
   const [pasteUrl, setPasteUrl] = useState('')
   const [sharingLink, setSharingLink] = useState(false)
@@ -121,7 +121,7 @@ export default function Profile({ mode }) {
       setStatus('success')
       setTimeout(() => setStatus((s) => (s === 'success' ? null : s)), 2000)
     } catch {
-      setStatus('error')
+      showError('Failed to save name.')
     } finally {
       setSaving(false)
     }
@@ -133,7 +133,7 @@ export default function Profile({ mode }) {
       await window.callBare('identity:setAvatar', { avatar: newAvatar })
       setAvatar(newAvatar)
     } catch {
-      // silently fail
+      showError()
     }
   }
 
@@ -145,7 +145,7 @@ export default function Profile({ mode }) {
         await window.callBare('identity:setAvatar', { avatar: av })
         setAvatar(av)
       }
-    } catch { /* cancelled or error */ }
+    } catch (e) { if (!/cancel/i.test(e.message)) showError() }
     setPhotoLoading(false)
   }
 
@@ -154,7 +154,7 @@ export default function Profile({ mode }) {
     try {
       await window.callBare('identity:setAvatar', { avatar: null })
       setAvatar(null)
-    } catch { /* error */ }
+    } catch { showError() }
     setPhotoLoading(false)
   }
 
@@ -174,8 +174,8 @@ export default function Profile({ mode }) {
       pairTimeoutRef.current = setTimeout(() => {
         pairTimeoutRef.current = null
         if (pairDoneRef.current) return
-        setPairState('error')
-        setPairError(NO_ANSWER_TEXT)
+        setPairState('idle')
+        showError(NO_ANSWER_TEXT)
       }, NO_ANSWER_TIMEOUT_MS)
     }
   }
@@ -199,7 +199,6 @@ export default function Profile({ mode }) {
 
   async function handlePair() {
     pairDoneRef.current = false
-    setPairError(null)
     try {
       const url = await window.callBare('qr:scan')  // camera opens natively; wait for scan
       setPairState('connecting')                      // show connecting only after scan
@@ -208,8 +207,8 @@ export default function Profile({ mode }) {
       if (e.message === 'cancelled') {
         setPairState('idle')
       } else {
-        setPairState('error')
-        setPairError(e.message)
+        setPairState('idle')
+        showError(e.message)
       }
     }
   }
@@ -226,7 +225,7 @@ export default function Profile({ mode }) {
         })
       })
     } catch {
-      // silently fail; user can retry
+      showError()
     } finally {
       setSharingLink(false)
     }
@@ -234,15 +233,14 @@ export default function Profile({ mode }) {
 
   async function handleShowQr() {
     window.callBare('haptic:tap')
-    setPairError(null)
     try {
       await withParentPin('child-invite:generate', [], (invite) => {
         setChildInvite(invite)
         setPairUiMode('showQr')
       })
     } catch {
-      setPairState('error')
-      setPairError('Failed to generate invite. Please try again.')
+      setPairState('idle')
+      showError('Failed to generate invite. Please try again.')
     }
   }
 
@@ -250,15 +248,14 @@ export default function Profile({ mode }) {
     const url = pasteUrl.trim()
     if (!url) return
     pairDoneRef.current = false
-    setPairError(null)
     setPairUiMode('initial')
     setPasteUrl('')
     setPairState('connecting')
     try {
       await withParentPin('acceptInvite', [url], settleAfterAcceptInvite)
     } catch (e) {
-      setPairState('error')
-      setPairError(e.message)
+      setPairState('idle')
+      showError(e.message)
     }
   }
 
@@ -318,7 +315,6 @@ export default function Profile({ mode }) {
 
         {saving && <p style={{ color: colors.text.muted, fontSize: '13px', margin: 0 }}>Saving...</p>}
         {!saving && status === 'success' && <p style={{ color: colors.success, fontSize: '13px', margin: 0 }}>Saved.</p>}
-        {status === 'error' && <p style={{ color: colors.error, fontSize: '13px', margin: 0 }}>Failed to save name.</p>}
       </div>
 
       {mode === 'child' && (
@@ -424,17 +420,6 @@ export default function Profile({ mode }) {
             {pairState === 'success' && (
               <p style={{ color: colors.success, fontSize: '13px', margin: 0, textAlign: 'center' }}>Pairing in progress...</p>
             )}
-
-            {pairState === 'error' && (
-              <>
-                <p style={{ color: colors.error, fontSize: '13px', margin: 0, textAlign: 'center' }}>{pairError}</p>
-                <div style={{ display: 'flex', justifyContent: 'center', marginTop: `${spacing.sm}px` }}>
-                  <Button onClick={() => { window.callBare('haptic:tap'); setPairState('idle'); }}>
-                    Try Again
-                  </Button>
-                </div>
-              </>
-            )}
           </Collapsible>
 
           <Collapsible
@@ -457,7 +442,7 @@ export default function Profile({ mode }) {
                   type="password"
                   inputMode="numeric"
                   value={leavePin}
-                  onChange={(e) => { setLeavePin(e.target.value); setLeaveError(null) }}
+                  onChange={(e) => setLeavePin(e.target.value)}
                   placeholder="Parent PIN"
                   aria-label="Parent PIN to keep supervision"
                   style={{
@@ -472,8 +457,8 @@ export default function Profile({ mode }) {
                   onClick={async () => {
                     window.callBare('haptic:tap')
                     const res = await window.callBare('leave:cancel', { pin: leavePin }).catch(() => ({ ok: false }))
-                    if (res && res.ok) { setLeaveState(null); setLeavePin(''); setLeaveError(null) }
-                    else setLeaveError(pinErrorMessage(res))
+                    if (res && res.ok) { setLeaveState(null); setLeavePin('') }
+                    else showError(pinErrorMessage(res))
                   }}
                 >
                   Keep supervision
@@ -490,7 +475,7 @@ export default function Profile({ mode }) {
                   type="password"
                   inputMode="numeric"
                   value={leavePin}
-                  onChange={(e) => { setLeavePin(e.target.value); setLeaveError(null) }}
+                  onChange={(e) => setLeavePin(e.target.value)}
                   placeholder="Parent PIN"
                   aria-label="Parent PIN to remove supervision"
                   style={{
@@ -506,21 +491,18 @@ export default function Profile({ mode }) {
                   onClick={async () => {
                     window.callBare('haptic:tap')
                     const res = await window.callBare('leave:request', { pin: leavePin }).catch(() => ({ ok: false, reason: 'failed' }))
-                    if (res && res.ok) { setLeaveState(res); setLeavePin(''); setLeaveError(null) }
-                    else if (res && res.reason === 'no-pin') setLeaveError('No parent PIN is set on this device.')
-                    else if (res && res.lockedForMs > 0) setLeaveError(waitMessage(res.lockedForMs))
-                    else setLeaveError('That PIN is not right.')
+                    if (res && res.ok) { setLeaveState(res); setLeavePin('') }
+                    else if (res && res.reason === 'no-pin') showError('No parent PIN is set on this device.')
+                    else if (res && res.lockedForMs > 0) showError(waitMessage(res.lockedForMs))
+                    else showError('That PIN is not right.')
                   }}
                 >
                   Start removing supervision
                 </Button>
               </div>
             )}
-            {leaveLockedFor > 0 && !leaveError && (
+            {leaveLockedFor > 0 && (
               <p role="status" style={{ fontSize: '13px', color: colors.text.secondary, marginBottom: 0 }}>{waitMessage(leaveLockedFor)}</p>
-            )}
-            {leaveError && (
-              <p role="alert" style={{ fontSize: '13px', color: colors.error, marginBottom: 0 }}>{leaveError}</p>
             )}
           </Collapsible>
 
@@ -545,6 +527,7 @@ export default function Profile({ mode }) {
           )}
         </div>
       )}
+      {errorPopup}
     </div>
   )
 }

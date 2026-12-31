@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { useTheme } from '../theme.js';
+import { useWindowKeys } from '../useWindowKeys.js';
 import Button from './primitives/Button.jsx';
 
 const TourContext = createContext(null);
@@ -68,6 +69,10 @@ function TourSpotlight() {
   const { colors, typography, spacing, radius } = useTheme();
   const { currentSlide, index, slides, next, prev, skip } = useTour();
   const [rect, setRect] = useState(null);
+  const box = useRef(null);
+  useWindowKeys(box, skip);
+  // A screen reader reads each page.
+  useEffect(() => { box.current?.focus({ preventScroll: true }); }, [index]);
 
   // Drive navigation when slide changes. Slides call window.__pearTourNavigate(target).
   useEffect(() => {
@@ -92,7 +97,7 @@ function TourSpotlight() {
       if (el) {
         if (!scrolled) {
           scrolled = true;
-          el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' });
+          el.scrollIntoView({ block: 'center', inline: 'center', behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
         }
         const r = el.getBoundingClientRect();
         setRect((prev) => {
@@ -134,9 +139,9 @@ function TourSpotlight() {
     const tooltipWidth = Math.min(tooltipMaxWidth, viewportWidth - tooltipPadding * 2);
     const left = Math.max(tooltipPadding, Math.min(viewportWidth - tooltipWidth - tooltipPadding, targetCenterX - tooltipWidth / 2));
     if (spaceBelow >= 200 || spaceBelow >= spaceAbove) {
-      tooltipStyle = { top: `${rect.top + rect.height + 12}px`, left: `${left}px`, width: `${tooltipWidth}px` };
+      tooltipStyle = { top: `${rect.top + rect.height + 12}px`, left: `${left}px`, width: `${tooltipWidth}px`, maxHeight: `${spaceBelow - 24}px` };
     } else {
-      tooltipStyle = { bottom: `${viewportHeight - rect.top + 12}px`, left: `${left}px`, width: `${tooltipWidth}px` };
+      tooltipStyle = { bottom: `${viewportHeight - rect.top + 12}px`, left: `${left}px`, width: `${tooltipWidth}px`, maxHeight: `${spaceAbove - 24}px` };
     }
   } else {
     const tooltipWidth = Math.min(tooltipMaxWidth, viewportWidth - tooltipPadding * 2);
@@ -175,9 +180,18 @@ function TourSpotlight() {
 
       {/* Tooltip card */}
       <div
+        ref={box}
+        data-popup
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="tour-title"
+        aria-describedby="tour-text"
         style={{
           position: 'fixed',
           ...tooltipStyle,
+          outline: 'none',
+          overflowY: 'auto',
           backgroundColor: colors.surface.card,
           border: `1px solid ${colors.border}`,
           borderRadius: `${radius.lg}px`,
@@ -200,10 +214,10 @@ function TourSpotlight() {
             Skip
           </button>
         </div>
-        <h3 style={{ ...typography.subheading, fontWeight: '700', color: colors.text.primary, margin: 0, marginBottom: `${spacing.xs}px` }}>
+        <h3 id="tour-title" style={{ ...typography.subheading, fontWeight: '700', color: colors.text.primary, margin: 0, marginBottom: `${spacing.xs}px` }}>
           {currentSlide.title}
         </h3>
-        <p style={{ ...typography.body, color: colors.text.secondary, margin: 0, marginBottom: `${spacing.base}px`, lineHeight: '1.45' }}>
+        <p id="tour-text" style={{ ...typography.body, color: colors.text.secondary, margin: 0, marginBottom: `${spacing.base}px`, lineHeight: '1.45' }}>
           {currentSlide.body}
         </p>
         <div style={{ display: 'flex', gap: `${spacing.sm}px` }}>

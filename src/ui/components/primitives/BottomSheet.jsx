@@ -1,6 +1,7 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useTheme } from '../../theme.js';
+import { useWindowKeys } from '../../useWindowKeys.js';
 
 const DURATION = 280;
 
@@ -13,7 +14,7 @@ const DURATION = 280;
 //
 // `children` and `footer` may each be a node, or a function receiving `close`
 // so content can trigger the animated dismissal instead of a hard unmount.
-export default function BottomSheet({ onClose, title, children, footer, zIndex = 300 }) {
+export default function BottomSheet({ onClose, title, children, footer, zIndex = 600 }) {
   const { colors, typography, spacing } = useTheme();
   const [visible, setVisible] = useState(false);
   const [closing, setClosing] = useState(false);
@@ -34,21 +35,15 @@ export default function BottomSheet({ onClose, title, children, footer, zIndex =
     });
   }, [onClose]);
 
-  // Hardware back closes the sheet and stops the back-stack walk. Ignored
-  // mid-slide-out so a second back press doesn't reach the handler beneath.
-  useEffect(() => {
-    const handler = () => {
-      if (closing) return true;
-      close();
-      return true;
-    };
-    window.__registerBackHandler?.(handler);
-    return () => window.__unregisterBackHandler?.(handler);
-  }, [closing, close]);
+  const box = useRef(null);
+  const id = useId();
+  useWindowKeys(box, close);
 
   const onHandleTouchStart = (e) => { touchStartY.current = e.touches[0].clientY; };
   const onHandleTouchMove = (e) => {
     if (touchStartY.current === null) return;
+    // Two fingers zoom, and one finger moves the page while it is zoomed.
+    if (e.touches.length > 1 || window.visualViewport?.scale > 1.01) { touchStartY.current = null; return; }
     const dy = e.touches[0].clientY - touchStartY.current;
     if (dy > 60) {
       touchStartY.current = null;
@@ -76,8 +71,15 @@ export default function BottomSheet({ onClose, title, children, footer, zIndex =
       }}
     >
       <div
+        ref={box}
+        data-popup
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={id}
         onClick={(e) => e.stopPropagation()}
         style={{
+          outline: 'none',
           width: '100%',
           maxWidth: '600px',
           boxSizing: 'border-box',
@@ -106,7 +108,7 @@ export default function BottomSheet({ onClose, title, children, footer, zIndex =
         </div>
 
         {title && (
-          <div style={{ ...typography.heading, color: colors.text.primary, textAlign: 'center', margin: `${spacing.sm}px 0 ${spacing.base}px` }}>
+          <div id={id} style={{ ...typography.heading, color: colors.text.primary, textAlign: 'center', margin: `${spacing.sm}px 0 ${spacing.base}px` }}>
             {title}
           </div>
         )}

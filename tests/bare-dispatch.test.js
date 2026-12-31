@@ -7,7 +7,7 @@
 global.BareKit = { IPC: { write: jest.fn(), on: jest.fn() } }
 
 // We require the dispatch logic indirectly by extracting it.
-const { createDispatch, lapseUndeliveredGrants, pruneRuleArchives, leaveLockoutForFailCount, leaveLockRemainingMs, dateStrInZone, childZoneOffset, withPolicyLock, stripAppIcons, shouldAcceptRelayedPolicy, replayActiveGrants, replayPendingLeaveCancel, shouldAcceptLeaveScheduled, handleChildLeaveCancel, settleDeliveredGrant, recordPolicyAck, isLockActive, appsSignature, verifyParentPin, advanceScheduledLeave, isRequestUnanswered, expireUnansweredRequests, handleRequestResolved, handleAppDecision, handlePolicyUpdate, handleTimeExtend, handleTimeExtendGeneral, handleIncomingAppInstalled, handleIncomingAppsSync, handleIncomingTimeRequest, appendPinUseLog, getPinUseLog, queueMessage, flushMessageQueue, dailyTotalsSignature, resolveAppName, applyPolicyNamesToReport, isBlockClearedByFreshInvite, groupSessionsByLocalDate, pruneStaleKeys } = require('../src/bare-dispatch')
+const { createDispatch, lapseUndeliveredGrants, pruneRuleArchives, leaveLockoutForFailCount, leaveLockRemainingMs, dateStrInZone, childZoneOffset, withPolicyLock, stripAppIcons, shouldAcceptRelayedPolicy, replayActiveGrants, replayPendingLeaveCancel, shouldAcceptLeaveScheduled, handleChildLeaveCancel, settleDeliveredGrant, recordPolicyAck, isLockActive, appsSignature, verifyParentPin, advanceScheduledLeave, isRequestUnanswered, expireUnansweredRequests, handleRequestResolved, handleAppDecision, handlePolicyUpdate, handleTimeExtend, handleTimeExtendGeneral, handleIncomingAppInstalled, handleIncomingAppUninstalled, handleIncomingAppsSync, handleIncomingTimeRequest, appendPinUseLog, getPinUseLog, queueMessage, flushMessageQueue, dailyTotalsSignature, resolveAppName, applyPolicyNamesToReport, isBlockClearedByFreshInvite, groupSessionsByLocalDate, pruneStaleKeys } = require('../src/bare-dispatch')
 const sodium = require('sodium-native')
 
 describe('bare dispatch', () => {
@@ -2468,6 +2468,28 @@ describe('bare dispatch', () => {
       await handleIncomingAppInstalled(payload, 'childpk1', db, send)
 
       expect(requestRows(db)).toHaveLength(1)
+    })
+
+    // The shell shows one alert per new app: with its request, or with app:installed
+    // when no new request was made.
+    test('app:installed says whether the new request already alerted the parent', async () => {
+      const db = makeMockDb({ 'peers:childpk1': { displayName: 'Ben' } })
+      const send = jest.fn()
+      const payload = { packageName: 'com.mojang', appName: 'Minecraft', detectedAt: 1000 }
+      const installed = () => send.mock.calls.map(([m]) => m).filter((m) => m.event === 'app:installed').map((m) => !!m.data.alerted)
+
+      await handleIncomingAppInstalled(payload, 'childpk1', db, send)
+      expect(installed()).toEqual([true])
+
+      // Removed and installed again before the parent decided.
+      await handleIncomingAppUninstalled({ packageName: 'com.mojang' }, 'childpk1', db, send)
+      await handleIncomingAppInstalled(payload, 'childpk1', db, send)
+      expect(requestRows(db)).toHaveLength(1)
+      expect(installed()).toEqual([true, false])
+
+      // The same for an app that arrives with a list of apps.
+      await handleIncomingAppsSync({ apps: [{ packageName: 'com.mojang', appName: 'Minecraft' }, { packageName: 'b', appName: 'B' }] }, 'childpk1', db, send)
+      expect(installed()).toEqual([true, false, true])
     })
 
     // ...but a request for MORE TIME on an already-allowed app is a genuinely new

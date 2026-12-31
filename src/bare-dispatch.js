@@ -3346,15 +3346,16 @@ async function handleIncomingAppInstalledUnlocked (payload, childPublicKey, db, 
     // instead of hunting for the app in the Apps tab. An auto-approved app has
     // nothing to decide, so it gets the informational alert only. Neither has an app
     // that came back with a rule.
+    let newRequest = null
     if (policy.apps[packageName].status === 'pending') {
-      await createInstallApprovalRequest(db, send, {
+      newRequest = await createInstallApprovalRequest(db, send, {
         childPublicKey, childDisplayName, packageName, appName, now,
       })
     }
 
     // apps:synced refreshes the Apps tab; app:installed carries data for the notification
     send({ type: 'event', event: 'apps:synced', data: { childPublicKey, totalApps: Object.keys(policy.apps).length } })
-    send({ type: 'event', event: 'app:installed', data: { packageName, appName: appName || packageName, childPublicKey, childDisplayName, autoApproved, ...(kept && { keptStatus: kept.status }) } })
+    send({ type: 'event', event: 'app:installed', data: { packageName, appName: appName || packageName, childPublicKey, childDisplayName, autoApproved, ...(kept && { keptStatus: kept.status }), ...(newRequest && { alerted: true }) } })
   }
 }
 
@@ -3875,6 +3876,7 @@ async function createInstallApprovalRequest (db, send, { childPublicKey, childDi
     origin: 'install',
   }
   await db.put('request:' + request.id, request)
+  // The shell shows the parent's alert for it, so app:installed says alerted.
   // Same event the child's own requests fire, so the Activity tab reloads and
   // the parent's pending-request badge counts it without any new wiring.
   send({ type: 'event', event: 'time:request:received', data: request })
@@ -3969,12 +3971,13 @@ async function handleIncomingAppsSyncUnlocked (payload, childPublicKey, db, send
         // was offline can carry several; every one gets its own inbox item, and
         // findPendingApproval keeps it from double-listing an app the child has
         // already asked about.
+        let newRequest = null
         if (policy.apps[packageName].status === 'pending') {
-          await createInstallApprovalRequest(db, send, {
+          newRequest = await createInstallApprovalRequest(db, send, {
             childPublicKey, childDisplayName, packageName, appName, now,
           })
         }
-        send({ type: 'event', event: 'app:installed', data: { packageName, appName, childPublicKey, childDisplayName, ...(keptStatus ? { keptStatus } : { autoApproved }) } })
+        send({ type: 'event', event: 'app:installed', data: { packageName, appName, childPublicKey, childDisplayName, ...(keptStatus ? { keptStatus } : { autoApproved }), ...(newRequest && { alerted: true }) } })
       }
     }
 

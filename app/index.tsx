@@ -385,6 +385,31 @@ function showNotification(title: string, body: string, childPublicKey?: string, 
   PearGuardNotifications?.postNow?.({ title, body, childPublicKey: childPublicKey ?? '', tab: tab ?? '' }).catch?.(() => {})
 }
 
+// Tells the parent about a new app. settled: why there is nothing to decide, or null.
+function showInstalledNotification (childName: string, appLabel: string, childPublicKey: string | undefined, settled: string | null) {
+  if (isAndroid) {
+    NativeModules.UsageStatsModule?.showAppInstalledNotification?.(childName, appLabel, childPublicKey || '', settled && appLabel + ': ' + settled)
+  } else if (settled) {
+    // Land on the Apps tab, where the rules can still be changed.
+    showNotification(
+      'New App Installed',
+      childName + ' installed ' + appLabel + ' - ' + settled,
+      childPublicKey,
+      'apps',
+    )
+  } else {
+    // Route the tap to Activity, where the Approve/Deny card for this
+    // install now is. Without the tab the parent lands on the dashboard
+    // and has to go looking for the decision we just told them to make.
+    showNotification(
+      'New App Installed',
+      childName + ' installed ' + appLabel + '. Approve or deny?',
+      childPublicKey,
+      'activity',
+    )
+  }
+}
+
 // ── Engine start ──────────────────────────────────────────────────────────────
 // The engine starts with the page or, after a restart of the phone, without one
 // (index.js), because Android does not let PearGuard open itself.
@@ -523,13 +548,18 @@ async function launchEngine () {
           }
           // Show a notification on the parent device when a child sends a time request
           if (msg.event === 'time:request:received') {
-            const { id: requestId, childDisplayName, appName, packageName, childPublicKey } = msg.data ?? {}
+            const { id: requestId, childDisplayName, appName, packageName, childPublicKey, requestType, origin } = msg.data ?? {}
             const childLabel = childDisplayName || 'Your child'
             const appLabel = appName || packageName || 'an app'
-            if (isAndroid) {
+            if (origin === 'install') {
+              // The child did not ask, the app is new.
+              showInstalledNotification(childLabel, appLabel, childPublicKey, null)
+            } else if (isAndroid) {
               NativeModules.UsageStatsModule?.showTimeRequestNotification?.(childLabel, appLabel, childPublicKey || '')
-            } else {
+            } else if (requestType === 'extra_time' || requestType === 'general_time') {
               showNotification(childLabel + ' wants more time', appLabel, childPublicKey, 'activity')
+            } else {
+              showNotification(childLabel + ' is requesting access', childLabel + ' wants to use ' + appLabel, childPublicKey, 'activity')
             }
             // Mark notified so reconnect backfill doesn't re-fire this notification
             if (requestId) sendToWorklet({ method: 'request:markNotified', args: { requestId } })
@@ -610,35 +640,16 @@ async function launchEngine () {
           // Parent: show "X installed a new app" notification (childDisplayName present = came via P2P)
           // Child: show "You installed a new app" notification (no childDisplayName = local event)
           if (msg.event === 'app:installed') {
-            const { childPublicKey, childDisplayName, appName, packageName, autoApproved, keptStatus } = msg.data ?? {}
+            const { childPublicKey, childDisplayName, appName, packageName, autoApproved, keptStatus, alerted } = msg.data ?? {}
             const appLabel = appName || packageName || 'an app'
             // Set when there is nothing to decide.
             const settled = keptStatus && keptStatus !== 'pending'
               ? 'its old rules are back'
               : autoApproved ? 'allowed automatically' : null
             if (childDisplayName) {
-              // Parent device — message arrived from child over P2P
-              if (isAndroid) {
-                NativeModules.UsageStatsModule?.showAppInstalledNotification?.(childDisplayName, appLabel, childPublicKey || '', settled && appLabel + ': ' + settled)
-              } else if (settled) {
-                // Land on the Apps tab, where the rules can still be changed.
-                showNotification(
-                  'New App Installed',
-                  childDisplayName + ' installed ' + appLabel + ' - ' + settled,
-                  childPublicKey,
-                  'apps',
-                )
-              } else {
-                // Route the tap to Activity, where the Approve/Deny card for this
-                // install now is. Without the tab the parent lands on the dashboard
-                // and has to go looking for the decision we just told them to make.
-                showNotification(
-                  'New App Installed',
-                  childDisplayName + ' installed ' + appLabel + '. Approve or deny?',
-                  childPublicKey,
-                  'activity',
-                )
-              }
+              // Parent device — message arrived from child over P2P. alerted: its new
+              // request has just shown the alert, see time:request:received.
+              if (!alerted) showInstalledNotification(childDisplayName, appLabel, childPublicKey, settled)
             } else if (_mode === 'child' && isAndroid) {
               // Child device — local install event, notify the child themselves
               NativeModules.UsageStatsModule?.showAppInstalledNotification?.('You', appLabel, '', null)

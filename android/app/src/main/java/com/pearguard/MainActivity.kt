@@ -34,8 +34,11 @@ class MainActivity : ReactActivity() {
         // resuming monitoring after a reboot): move to background quickly so the
         // RN bridge has time to initialize and restart the worklet, but the user
         // sees minimal disruption (no animation via intent flag, short delay).
-        if (intent?.getBooleanExtra("usage_flush_wake", false) == true ||
-            intent?.getBooleanExtra("parent_boot_wake", false) == true) {
+        // savedInstanceState: Android rebuilds the page with the same intent when somebody
+        // comes back to the app later, then it has to stay.
+        if (savedInstanceState == null &&
+            (intent?.getBooleanExtra("usage_flush_wake", false) == true ||
+            intent?.getBooleanExtra("parent_boot_wake", false) == true)) {
             android.os.Handler(mainLooper).postDelayed({
                 moveTaskToBack(true)
             }, 10_000)

@@ -1,5 +1,6 @@
 package com.pearguard;
 
+import android.app.KeyguardManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -76,6 +77,7 @@ public class EnforcementService extends Service {
     // a clock that is set by hand may always have been a few minutes off.
     private static final long NETWORK_TIME_THRESHOLD_MS = 600_000; // 10 minutes
     private boolean networkTimeCheckDue = false;
+    private boolean openAppDue = false; // after a restart, see openAppAfterRestart
 
     // --- Lifecycle ---
 
@@ -95,8 +97,26 @@ public class EnforcementService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null && "boot".equals(intent.getStringExtra("source"))) openAppDue = true;
         // START_STICKY: if the service is killed, the OS restarts it
         return START_STICKY;
+    }
+
+    /**
+     * After a restart only this service runs, the connection to the parent starts with the app.
+     * Open it once, MainActivity goes to the background after 10 seconds. Behind the lock screen
+     * the app would not start completely, so wait for the unlock.
+     */
+    private void openAppAfterRestart() {
+        if (!openAppDue || !UsageSessionUtil.isScreenInteractive(this)
+                || getSystemService(KeyguardManager.class).isKeyguardLocked()) return;
+        openAppDue = false;
+        ReactContext reactContext = PearGuardReactHost.get();
+        if (!BypassAlertHelper.isSupervised(this)
+                || (reactContext != null && reactContext.hasActiveReactInstance())) return;
+        startActivity(new Intent(this, MainActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION)
+                .putExtra("usage_flush_wake", true));
     }
 
     @Override
@@ -125,6 +145,7 @@ public class EnforcementService extends Service {
                 checkWarningNotifications();
                 maybeFlushUsageStats();
                 maybeEmitReconnectNeeded();
+                openAppAfterRestart();
             } catch (Exception ignored) {
             } finally {
                 handler.postDelayed(this, POLL_INTERVAL_MS);

@@ -398,6 +398,7 @@ export default function Root () {
   const backPending = useRef(false)
   const backTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const webViewGen = useRef(0)
+  const [webViewKey, setWebViewKey] = useState(0) // counting up mounts a new WebView
   const router = useRouter()
 
   // The text follows the phone's text size. Android scales the page's text with
@@ -1473,6 +1474,7 @@ export default function Root () {
   return (
     <View style={styles.container}>
       <WebView
+        key={webViewKey}
         ref={webViewRef}
         source={{ html }}
         style={styles.webview}
@@ -1492,11 +1494,12 @@ export default function Root () {
           webViewRef.current?.reload()
         }}
         onContentProcessDidTerminate={() => {
-          console.warn('[RN] WebView content process terminated — reloading')
+          // On iPhone reload() loads an empty page, so a new WebView gets the page again.
+          console.warn('[RN] WebView content process terminated - new WebView')
           _webViewLoaded = false
           webViewGen.current++
           setWebViewReady(false)
-          webViewRef.current?.reload()
+          setWebViewKey((k) => k + 1)
         }}
         onLoad={() => {
           _webViewLoaded = true

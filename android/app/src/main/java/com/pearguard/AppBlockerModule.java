@@ -30,6 +30,7 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
+import android.view.DisplayCutout;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
@@ -39,6 +40,7 @@ import android.view.accessibility.AccessibilityWindowInfo;
 import android.util.TypedValue;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -560,7 +562,7 @@ public class AppBlockerModule extends AccessibilityService {
         tv.setText(getAppName(pkg) + " is blocked\n\n" + reason + "\n\nTap for options");
         tv.setTextColor(OT.TEXT_PRIMARY);
         tv.setBackgroundColor(OT.SURFACE_BASE | 0xFF000000); // opaque, hides the video
-        tv.setTextSize(16);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, sp(16));
         tv.setTypeface(getNunitoRegular());
         tv.setGravity(Gravity.CENTER);
         tv.setPadding(dp(12), dp(12), dp(12), dp(12));
@@ -576,7 +578,7 @@ public class AppBlockerModule extends AccessibilityService {
                         | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
                 PixelFormat.TRANSLUCENT);
         p.gravity = Gravity.TOP | Gravity.LEFT;
-        windowManager.addView(tv, p);
+        windowManager.addView(tv, fullScreen(p));
         covers.put(windowId, tv);
     }
 
@@ -1563,7 +1565,7 @@ public class AppBlockerModule extends AccessibilityService {
         TextView title = new TextView(this);
         title.setText(titleText);
         title.setTextColor(OT.TEXT_PRIMARY);
-        title.setTextSize(22);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_PX, sp(22));
         title.setTypeface(getNunitoRegular());
         title.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams titleP = new LinearLayout.LayoutParams(
@@ -1576,7 +1578,7 @@ public class AppBlockerModule extends AccessibilityService {
         TextView reasonView = new TextView(this);
         reasonView.setText(reason);
         reasonView.setTextColor(OT.TEXT_SECONDARY);
-        reasonView.setTextSize(14);
+        reasonView.setTextSize(TypedValue.COMPLEX_UNIT_PX, sp(14));
         reasonView.setTypeface(getNunitoRegular());
         reasonView.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams reasonP = new LinearLayout.LayoutParams(
@@ -1630,7 +1632,7 @@ public class AppBlockerModule extends AccessibilityService {
         // straight back into the block).
         layout.addView(makeGhostButton("Close", this::goToHomeScreen));
 
-        final View pendingOverlay = layout;
+        final LinearLayout pendingOverlay = layout;
 
         WindowManager.LayoutParams params = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
@@ -1645,7 +1647,7 @@ public class AppBlockerModule extends AccessibilityService {
 
         new Handler(Looper.getMainLooper()).post(() -> {
             try {
-                windowManager.addView(pendingOverlay, params);
+                windowManager.addView(scrolling(pendingOverlay), fullScreen(params));
                 overlayView = pendingOverlay;
                 ((AudioManager) getSystemService(AUDIO_SERVICE)).requestAudioFocus(soundStop);
             } catch (Exception e) {
@@ -1679,7 +1681,7 @@ public class AppBlockerModule extends AccessibilityService {
         overlayPending = false;
         enforcementSuppressedUntil = 0;
         if (pinDialogView != null) {
-            try { windowManager.removeView(pinDialogView); } catch (Exception ignored) {}
+            try { windowManager.removeView(pinDialogView.getRootView()); } catch (Exception ignored) {}
             pinDialogView = null;
         }
         if (overlayView != null) {
@@ -1688,13 +1690,58 @@ public class AppBlockerModule extends AccessibilityService {
             recentlyDismissedPackage = currentOverlayPackage;
             dismissedAt = System.currentTimeMillis();
             try {
-                windowManager.removeView(overlayView);
+                windowManager.removeView(overlayView.getRootView());
             } catch (Exception ignored) {}
             overlayView = null;
             ((AudioManager) getSystemService(AUDIO_SERVICE)).abandonAudioFocusRequest(soundStop);
             currentOverlayPackage = null;
             currentOverlayBlockCategory = null;
         }
+    }
+
+    /** Text size in pixels. Follows the phone's text size from 100 to 140%, like the rest of the app. */
+    private float sp(int size) {
+        float scale = Math.min(Math.max(getResources().getConfiguration().fontScale, 1f), 1.4f);
+        return size * scale * getResources().getDisplayMetrics().density;
+    }
+
+    /** Uses the part of the screen around the camera too, in portrait and landscape. */
+    private WindowManager.LayoutParams fullScreen(WindowManager.LayoutParams params) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            params.layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            params.layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        }
+        return params;
+    }
+
+    /** Fills the screen with the page and lets it scroll when large text does not fit. */
+    private ScrollView scrolling(LinearLayout page) {
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(OT.SURFACE_BASE);
+        // The text stays clear of the camera.
+        scroll.setOnApplyWindowInsetsListener((v, insets) -> {
+            DisplayCutout camera = insets.getDisplayCutout();
+            if (camera != null) {
+                v.setPadding(camera.getSafeInsetLeft(), camera.getSafeInsetTop(),
+                        camera.getSafeInsetRight(), camera.getSafeInsetBottom());
+            }
+            return insets;
+        });
+        page.setBackground(null);
+        // The first text is the title, a screen reader says it when the page opens.
+        for (int i = 0; i < page.getChildCount(); i++) {
+            if (page.getChildAt(i) instanceof TextView) {
+                scroll.setAccessibilityPaneTitle(((TextView) page.getChildAt(i)).getText());
+                break;
+            }
+        }
+        scroll.addView(page, new ScrollView.LayoutParams(
+                ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
+        return scroll;
     }
 
     /** Creates a single row for the grouped action card. */
@@ -1715,7 +1762,7 @@ public class AppBlockerModule extends AccessibilityService {
         TextView tv = new TextView(this);
         tv.setText(label);
         tv.setTextColor(textColor);
-        tv.setTextSize(15);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, sp(15));
         tv.setTypeface(getNunitoSemiBold());
         tv.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         row.addView(tv);
@@ -1731,7 +1778,7 @@ public class AppBlockerModule extends AccessibilityService {
         TextView btn = new TextView(this);
         btn.setText(label);
         btn.setTextColor(OT.TEXT_SECONDARY);
-        btn.setTextSize(14);
+        btn.setTextSize(TypedValue.COMPLEX_UNIT_PX, sp(14));
         btn.setTypeface(getNunitoSemiBold());
         btn.setGravity(Gravity.CENTER);
         btn.setBackground(roundedRectWithBorder(Color.TRANSPARENT, OT.BORDER, OT.BTN_RADIUS));
@@ -1858,7 +1905,7 @@ public class AppBlockerModule extends AccessibilityService {
         TextView title = new TextView(this);
         title.setText(titleText);
         title.setTextColor(OT.TEXT_PRIMARY);
-        title.setTextSize(18);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_PX, sp(18));
         title.setTypeface(getNunitoRegular());
         title.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams titleP = new LinearLayout.LayoutParams(
@@ -1888,7 +1935,7 @@ public class AppBlockerModule extends AccessibilityService {
             TextView label = new TextView(this);
             label.setText(labels[i]);
             label.setTextColor(OT.TEXT_PRIMARY);
-            label.setTextSize(16);
+            label.setTextSize(TypedValue.COMPLEX_UNIT_PX, sp(16));
             label.setTypeface(getNunitoRegular());
             label.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
             row.addView(label);
@@ -1929,7 +1976,7 @@ public class AppBlockerModule extends AccessibilityService {
         final LinearLayout[] holder = { null };
         holder[0] = makeDurationLayout(title, labels, seconds,
                 (durationSeconds) -> {
-                    try { windowManager.removeView(holder[0]); } catch (Exception ignored) {}
+                    try { windowManager.removeView(holder[0].getRootView()); } catch (Exception ignored) {}
                     pinDialogView = null;
                     enforcementSuppressedUntil = 0;
 
@@ -1962,7 +2009,7 @@ public class AppBlockerModule extends AccessibilityService {
                     // underneath, so the child lands back on the first screen with no
                     // rebuild and no flash. Resume enforcement, which was suppressed
                     // for 2 minutes when "Request More Time" was tapped.
-                    try { windowManager.removeView(holder[0]); } catch (Exception ignored) {}
+                    try { windowManager.removeView(holder[0].getRootView()); } catch (Exception ignored) {}
                     pinDialogView = null;
                     enforcementSuppressedUntil = 0;
                 });
@@ -1976,7 +2023,7 @@ public class AppBlockerModule extends AccessibilityService {
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
                 PixelFormat.TRANSLUCENT
         );
-        windowManager.addView(holder[0], wlp);
+        windowManager.addView(scrolling(holder[0]), fullScreen(wlp));
         pinDialogView = holder[0];
     }
 
@@ -2007,9 +2054,10 @@ public class AppBlockerModule extends AccessibilityService {
         final TextView pinTitle = new TextView(this);
         pinTitle.setText("Enter parent PIN");
         pinTitle.setTextColor(OT.TEXT_PRIMARY);
-        pinTitle.setTextSize(18);
+        pinTitle.setTextSize(TypedValue.COMPLEX_UNIT_PX, sp(18));
         pinTitle.setTypeface(getNunitoRegular());
         pinTitle.setGravity(Gravity.CENTER);
+        pinTitle.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         LinearLayout.LayoutParams titleP = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         titleP.setMargins(0, 0, 0, dp(24));
@@ -2068,6 +2116,8 @@ public class AppBlockerModule extends AccessibilityService {
 
         Runnable updateDots = () -> {
             showingError[0] = false;
+            pinTitle.setTextColor(OT.TEXT_PRIMARY);
+            pinTitle.setText("Enter parent PIN");
             renderDots.run();
         };
 
@@ -2079,11 +2129,6 @@ public class AppBlockerModule extends AccessibilityService {
             pinTitle.setText(left == 1
                     ? "Incorrect PIN - 1 try left"
                     : "Incorrect PIN - " + left + " tries left");
-            new Handler(Looper.getMainLooper()).postDelayed(() -> {
-                pinTitle.setTextColor(OT.TEXT_PRIMARY);
-                pinTitle.setText("Enter parent PIN");
-                updateDots.run();
-            }, 1500);
         };
 
         // Submitting is explicit: each attempt costs a strike, so verifying on every
@@ -2097,7 +2142,7 @@ public class AppBlockerModule extends AccessibilityService {
                 // block overlay underneath never flashes through the gap. Each
                 // show* sets pinDialogView to its own window.
                 showDurationPicker(packageName);
-                try { windowManager.removeView(dialogLayout); } catch (Exception ignored) {}
+                try { windowManager.removeView(dialogLayout.getRootView()); } catch (Exception ignored) {}
             } else {
                 vibrate(PATTERN_ERROR);
                 enteredPin[0] = "";
@@ -2108,7 +2153,7 @@ public class AppBlockerModule extends AccessibilityService {
                     // locked — tell the parent the child is guessing.
                     notifyParentPinFailure(packageName, lockMs);
                     showPinLockout(packageName, lockMs);
-                    try { windowManager.removeView(dialogLayout); } catch (Exception ignored) {}
+                    try { windowManager.removeView(dialogLayout.getRootView()); } catch (Exception ignored) {}
                 } else {
                     showError.run();
                 }
@@ -2146,6 +2191,7 @@ public class AppBlockerModule extends AccessibilityService {
                     bsBtn.setLayoutParams(bsP);
                     bsBtn.setBackground(roundedRect(Color.TRANSPARENT, OT.KEY_RADIUS));
                     bsBtn.addView(iconView(ICON_BACKSPACE, 24, OT.TEXT_SECONDARY));
+                    bsBtn.setContentDescription("Delete");
                     bsBtn.setClickable(true);
                     bsBtn.setOnClickListener(v -> {
                         if (!enteredPin[0].isEmpty()) {
@@ -2172,7 +2218,7 @@ public class AppBlockerModule extends AccessibilityService {
                     TextView btn = new TextView(this);
                     btn.setText(digit);
                     btn.setTextColor(OT.TEXT_PRIMARY);
-                    btn.setTextSize(22);
+                    btn.setTextSize(TypedValue.COMPLEX_UNIT_PX, sp(22));
                     btn.setTypeface(getNunitoRegular());
                     btn.setGravity(Gravity.CENTER);
                     LinearLayout.LayoutParams btnP = new LinearLayout.LayoutParams(0, dp(52), 1f);
@@ -2201,7 +2247,7 @@ public class AppBlockerModule extends AccessibilityService {
 
         // Cancel returns to the block screen, which is still attached underneath.
         dialogLayout.addView(makeGhostButton("Cancel", () -> {
-            try { windowManager.removeView(dialogLayout); } catch (Exception ignored) {}
+            try { windowManager.removeView(dialogLayout.getRootView()); } catch (Exception ignored) {}
             pinDialogView = null;
         }));
 
@@ -2215,7 +2261,7 @@ public class AppBlockerModule extends AccessibilityService {
                 PixelFormat.TRANSLUCENT
         );
 
-        windowManager.addView(dialogLayout, dialogParams);
+        windowManager.addView(scrolling(dialogLayout), fullScreen(dialogParams));
         pinDialogView = dialogLayout;
     }
 
@@ -2240,7 +2286,7 @@ public class AppBlockerModule extends AccessibilityService {
         TextView title = new TextView(this);
         title.setText("Too many attempts");
         title.setTextColor(OT.TEXT_PRIMARY);
-        title.setTextSize(20);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_PX, sp(20));
         title.setTypeface(getNunitoSemiBold());
         title.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams titleP = new LinearLayout.LayoutParams(
@@ -2253,7 +2299,7 @@ public class AppBlockerModule extends AccessibilityService {
         final TextView countdown = new TextView(this);
         countdown.setText("Try again in " + formatLockRemaining(remainingMs));
         countdown.setTextColor(OT.TEXT_SECONDARY);
-        countdown.setTextSize(15);
+        countdown.setTextSize(TypedValue.COMPLEX_UNIT_PX, sp(15));
         countdown.setTypeface(getNunitoRegular());
         countdown.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams cdP = new LinearLayout.LayoutParams(
@@ -2270,7 +2316,7 @@ public class AppBlockerModule extends AccessibilityService {
         // Cancel returns to the block screen, still attached underneath.
         dialogLayout.addView(makeGhostButton("Cancel", () -> {
             dismissed[0] = true;
-            try { windowManager.removeView(dialogLayout); } catch (Exception ignored) {}
+            try { windowManager.removeView(dialogLayout.getRootView()); } catch (Exception ignored) {}
             pinDialogView = null;
         }));
 
@@ -2284,7 +2330,7 @@ public class AppBlockerModule extends AccessibilityService {
                 PixelFormat.TRANSLUCENT
         );
 
-        windowManager.addView(dialogLayout, dialogParams);
+        windowManager.addView(scrolling(dialogLayout), fullScreen(dialogParams));
         pinDialogView = dialogLayout;
 
         final Handler handler = new Handler(Looper.getMainLooper());
@@ -2300,7 +2346,7 @@ public class AppBlockerModule extends AccessibilityService {
                 // Re-open the keypad on top before removing the lockout screen so
                 // the block overlay underneath never flashes through the gap.
                 onEnterPin(packageName);
-                try { windowManager.removeView(dialogLayout); } catch (Exception ignored) {}
+                try { windowManager.removeView(dialogLayout.getRootView()); } catch (Exception ignored) {}
                 return;
             }
             countdown.setText("Try again in " + formatLockRemaining(left));
@@ -2327,7 +2373,7 @@ public class AppBlockerModule extends AccessibilityService {
                 // child lands back on the block screen.
                 true,
                 () -> {
-                    try { windowManager.removeView(holder[0]); } catch (Exception ignored) {}
+                    try { windowManager.removeView(holder[0].getRootView()); } catch (Exception ignored) {}
                     pinDialogView = null;
                 });
 
@@ -2340,7 +2386,7 @@ public class AppBlockerModule extends AccessibilityService {
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
                 PixelFormat.TRANSLUCENT
         );
-        windowManager.addView(holder[0], wlp);
+        windowManager.addView(scrolling(holder[0]), fullScreen(wlp));
         pinDialogView = holder[0];
     }
 

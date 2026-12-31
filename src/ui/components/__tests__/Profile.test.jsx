@@ -127,24 +127,24 @@ test('child mode: method picker Cancel link returns to initial idle', () => {
 
 // ── Child mode — error ────────────────────────────────────────────────────────
 
-test('child mode: non-cancel error shows message and retry button', async () => {
+test('child mode: an error opens a pop-up', async () => {
   setupCallBare({ 'qr:scan': new Error('invalid invite') });
 
   render(<Profile mode="child" />);
   openQrFlow();
 
-  expect(await screen.findByText(/invalid invite/i)).toBeInTheDocument();
-  expect(screen.getByText(/try again/i)).toBeInTheDocument();
+  expect(await screen.findByRole('alertdialog')).toHaveTextContent('invalid invite');
 });
 
-test('child mode: Try Again resets to idle', async () => {
+test('child mode: closing the error allows another try', async () => {
   setupCallBare({ 'qr:scan': new Error('invalid invite') });
 
   render(<Profile mode="child" />);
   openQrFlow();
-  await screen.findByText(/try again/i);
+  await screen.findByRole('alertdialog');
 
-  fireEvent.click(screen.getByText(/try again/i));
+  fireEvent.click(screen.getByRole('button', { name: 'OK' }));
+  expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
   expect(screen.getByText(/pair to parent/i)).toBeInTheDocument();
 });
 
@@ -156,8 +156,7 @@ test('child mode: permission denied shows error message', async () => {
   render(<Profile mode="child" />);
   openQrFlow();
 
-  expect(await screen.findByText(/camera permission denied/i)).toBeInTheDocument();
-  expect(screen.getByText(/try again/i)).toBeInTheDocument();
+  expect(await screen.findByRole('alertdialog')).toHaveTextContent(/camera permission denied/i);
 });
 
 // ── Child mode — paste flow ───────────────────────────────────────────────────

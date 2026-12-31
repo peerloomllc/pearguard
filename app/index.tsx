@@ -8,7 +8,7 @@
 //   4. Handle deep links (pearguard://) and forward to join.tsx
 
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { View, StyleSheet, Platform, DeviceEventEmitter, NativeModules, NativeEventEmitter, PermissionsAndroid, StatusBar, Share, AppState, BackHandler } from 'react-native'
+import { View, StyleSheet, Platform, DeviceEventEmitter, NativeModules, NativeEventEmitter, PermissionsAndroid, StatusBar, Share, AppState, BackHandler, PixelRatio, useWindowDimensions } from 'react-native'
 import { WebView } from 'react-native-webview'
 import { Worklet } from 'react-native-bare-kit'
 import b4a from 'b4a'
@@ -29,6 +29,7 @@ import { describeBypassReason } from '../src/bypass-reasons'
 // WebView (re)load so a reloaded context catches up on events it missed.
 import { ReplayBuffer } from '../src/webview-replay'
 import { isInviteLink } from '../src/shell/systemLink'
+import { textPercent } from '../src/rn-text'
 import { pendingInvite } from '../src/shell/pendingInvite'
 import { createLineDecoder } from '../src/line-decoder'
 import { excludeFromBackup } from '../modules/backup-exclusion'
@@ -348,12 +349,14 @@ function buildHtml (appBundleJs: string): string {
     '<html lang="en">',
     '<head>',
     '<meta charset="UTF-8" />',
-    '<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover" />',
+    '<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />',
     '<style>',
     '* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }',
     'input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-select: text; }',
     'button:active, [onclick]:active { opacity: 0.7; transition: opacity 0.05s; }',
-    'html, body, #root { height: 100dvh; width: 100%; overflow: hidden; overflow-x: hidden; touch-action: pan-y; overscroll-behavior-x: none; background: #0D0D0D; }',
+    'html, body, #root { height: 100dvh; width: 100%; overflow: hidden; overflow-x: hidden; touch-action: manipulation; overscroll-behavior-x: none; background: #0D0D0D; }',
+    `body { -webkit-text-size-adjust: ${isAndroid ? 100 : textPercent(PixelRatio.getFontScale())}%; }`,
+    '@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; } }',
     '</style>',
     '</head>',
     '<body>',
@@ -383,6 +386,13 @@ export default function Root () {
   const backTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const webViewGen = useRef(0)
   const router = useRouter()
+
+  // The text follows the phone's text size. Android scales the page's text with
+  // textZoom, iPhone with -webkit-text-size-adjust.
+  const textSize = textPercent(useWindowDimensions().fontScale)
+  useEffect(() => {
+    if (!isAndroid && webViewReady) webViewRef.current?.injectJavaScript(`document.body.style.webkitTextSizeAdjust='${textSize}%';true;`)
+  }, [textSize, webViewReady])
 
   // Keep module-level inject pointer in sync with current WebView ref on every render
   _injectToWebView = (js: string) => webViewRef.current?.injectJavaScript(js)
@@ -1526,7 +1536,8 @@ export default function Root () {
         javaScriptEnabled
         domStorageEnabled
         originWhitelist={['*']}
-        scrollEnabled={false}
+        bounces={false}
+        textZoom={textSize}
         overScrollMode="never"
       />
       <ScannerModal

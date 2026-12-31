@@ -9,6 +9,7 @@ import {
   Nunito_600SemiBold,
   Nunito_700Bold,
 } from '@expo-google-fonts/nunito'
+import { colors } from '../src/rn-theme'
 
 SplashScreen.preventAutoHideAsync().catch(() => {})
 
@@ -27,7 +28,7 @@ export default function RootLayout () {
   if (!loaded && !fontError) return null
 
   return (
-    <Stack screenOptions={{ headerShown: false }}>
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.surface.base } }}>
       <Stack.Screen name="index" />
       <Stack.Screen name="setup" />
       <Stack.Screen name="join" />

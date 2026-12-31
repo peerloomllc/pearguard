@@ -12,7 +12,10 @@
 // No back button (gestureEnabled: false in _layout.tsx).
 
 import { useState, useEffect, useRef } from 'react'
-import { View, Text, TouchableOpacity, StyleSheet, Linking, NativeModules, ActivityIndicator, Share, ScrollView, BackHandler, DeviceEventEmitter } from 'react-native'
+import { View, TouchableOpacity, StyleSheet, Linking, NativeModules, ActivityIndicator, Share, ScrollView, BackHandler, DeviceEventEmitter } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { Text } from '../src/rn-text'
+import ErrorPopup from '../src/rn-error-popup'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import ScannerModal from './QrScannerModal'
 import { SvgXml } from 'react-native-svg'
@@ -106,7 +109,7 @@ function StepHead ({ step, total, config }: { step: number; total: number; confi
           <View key={i} style={[styles.progressSeg, i < step && styles.progressSegDone]} />
         ))}
       </View>
-      <Text style={styles.title}>{config.title}</Text>
+      <Text style={styles.title} accessibilityRole="header">{config.title}</Text>
       <config.Picture />
       <Text style={styles.lead}>{config.lead}</Text>
       {config.description ? <Text style={styles.description}>{config.description}</Text> : null}
@@ -124,6 +127,9 @@ function StepHead ({ step, total, config }: { step: number; total: number; confi
 }
 
 export default function ChildSetupScreen() {
+  // Large text scrolls, but not under the status bar or the navigation bar.
+  const insets = useSafeAreaInsets()
+  const scrollStyle = [styles.scroll, { marginTop: insets.top, marginBottom: insets.bottom }]
   const router = useRouter()
   const { step: stepParam, source } = useLocalSearchParams<{ step?: string; source?: string }>()
   const initialStep = stepParam === '2' ? 2 : stepParam === '3' ? 3 : stepParam === '4' ? 4 : 1
@@ -274,7 +280,7 @@ export default function ChildSetupScreen() {
     const callBare = getBareCaller()
     if (!callBare) {
       setPairState('error')
-      setPairError('App not ready. Please wait a moment and try again.')
+      setPairError('PearGuard is still starting. Please try again in a moment.')
       return
     }
     try {
@@ -292,7 +298,7 @@ export default function ChildSetupScreen() {
     setPairError(null)
     const callBare = getBareCaller()
     if (!callBare) {
-      setPairError('App not ready. Please wait a moment and try again.')
+      setPairError('PearGuard is still starting. Please try again in a moment.')
       return
     }
     setChildInviteLoading(true)
@@ -336,14 +342,14 @@ export default function ChildSetupScreen() {
   if (step === 4) {
     const config = PERMISSION_STEPS[4]
     return (
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.container}>
+      <ScrollView style={scrollStyle} contentContainerStyle={styles.container}>
         <StepHead step={4} total={totalSteps} config={config} />
 
-        <TouchableOpacity style={styles.button} onPress={requestBatteryOpt} activeOpacity={0.8}>
+        <TouchableOpacity accessibilityRole="button" style={styles.button} onPress={requestBatteryOpt} activeOpacity={0.8}>
           <Text style={styles.buttonText}>{config.buttonLabel} →</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.skipButton} onPress={skipBatteryOpt} activeOpacity={0.8}>
+        <TouchableOpacity accessibilityRole="button" style={styles.skipButton} onPress={skipBatteryOpt} activeOpacity={0.8}>
           <Text style={styles.skipButtonText}>Skip for now</Text>
         </TouchableOpacity>
 
@@ -359,10 +365,10 @@ export default function ChildSetupScreen() {
 
   if (step === 5 && childInvite) {
     return (
-      <View style={styles.container}>
+      <ScrollView style={scrollStyle} contentContainerStyle={styles.container}>
         <Text style={styles.stepLabel}>Step 5 of 5</Text>
 
-        <Text style={styles.title}>Pair with your parent</Text>
+        <Text style={styles.title} accessibilityRole="header">Pair with your parent</Text>
         <Text style={styles.description}>
           On the parent's device, open PearGuard, tap "Add Child" on the Dashboard and choose Scan. Then scan this code.
         </Text>
@@ -371,7 +377,7 @@ export default function ChildSetupScreen() {
           <SvgXml xml={childInvite.svg} width={220} height={220} />
         </View>
 
-        <TouchableOpacity style={styles.buttonPair} onPress={shareChildInvite} activeOpacity={0.8}>
+        <TouchableOpacity accessibilityRole="button" style={styles.buttonPair} onPress={shareChildInvite} activeOpacity={0.8}>
           <Text style={styles.buttonPairText}>Share Link Instead</Text>
         </TouchableOpacity>
 
@@ -380,37 +386,33 @@ export default function ChildSetupScreen() {
           <Text style={styles.waitingText}>Waiting for parent to scan... Works once, for 15 minutes.</Text>
         </View>
 
-        <TouchableOpacity style={styles.skipButton} onPress={hideChildInvite} activeOpacity={0.8}>
+        <TouchableOpacity accessibilityRole="button" style={styles.skipButton} onPress={hideChildInvite} activeOpacity={0.8}>
           <Text style={styles.skipButtonText}>Back</Text>
         </TouchableOpacity>
-      </View>
+      </ScrollView>
     )
   }
 
   if (step === 5) {
     return (
-      <View style={styles.container}>
+      <ScrollView style={scrollStyle} contentContainerStyle={styles.container}>
         <Text style={styles.stepLabel}>Step 5 of 5</Text>
 
         <IconPair />
 
-        <Text style={styles.title}>Pair with your parent</Text>
+        <Text style={styles.title} accessibilityRole="header">Pair with your parent</Text>
         <Text style={styles.description}>
           Ask your parent to open PearGuard and tap "Add Child" on their Dashboard. Then scan the QR code they show you.
         </Text>
 
-        {pairError && (
-          <View style={styles.errorBanner}>
-            <Text style={styles.errorText}>{pairError}</Text>
-          </View>
-        )}
+        <ErrorPopup text={pairError} onClose={() => setPairError(null)} />
 
         {pairState === 'connecting' ? (
           <View style={styles.connectingBox}>
             <ActivityIndicator size="large" color={colors.accent} />
             <Text style={styles.connectingText}>Connecting to parent...</Text>
             <Text style={styles.connectingSubText}>This may take up to 30 seconds.</Text>
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button"
               style={styles.skipButton}
               onPress={() => {
                 if (pairPollRef.current) { clearInterval(pairPollRef.current); pairPollRef.current = null }
@@ -423,14 +425,14 @@ export default function ChildSetupScreen() {
           </View>
         ) : (
           <>
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button"
               style={styles.buttonPair}
               onPress={() => { setPairError(null); setShowScanner(true) }}
               activeOpacity={0.8}
             >
               <Text style={styles.buttonPairText}>Scan Parent's QR Code</Text>
             </TouchableOpacity>
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button"
               style={styles.skipButton}
               onPress={showChildInvite}
               disabled={childInviteLoading}
@@ -452,14 +454,14 @@ export default function ChildSetupScreen() {
             setPairError('Camera permission denied. Enable it in Settings or show a code for your parent to scan.')
           }}
         />
-      </View>
+      </ScrollView>
     )
   }
 
   const config = PERMISSION_STEPS[step as 1 | 2 | 3]
 
   return (
-    <ScrollView style={styles.scroll} contentContainerStyle={styles.container}>
+    <ScrollView style={scrollStyle} contentContainerStyle={styles.container}>
 
       {isBypassRecovery && step === 1 && (
         <View style={styles.notifyBanner}>
@@ -469,7 +471,7 @@ export default function ChildSetupScreen() {
 
       <StepHead step={step} total={totalSteps} config={config} />
 
-      <TouchableOpacity style={styles.button} onPress={openSettings} activeOpacity={0.8}>
+      <TouchableOpacity accessibilityRole="button" style={styles.button} onPress={openSettings} activeOpacity={0.8}>
         <Text style={styles.buttonText}>{config.buttonLabel} →</Text>
       </TouchableOpacity>
 
@@ -517,6 +519,4 @@ const styles = StyleSheet.create({
   connectingSubText:{ color: colors.text.muted, fontSize: 13, fontFamily: fontFamily.regular },
   notifyBanner:     { backgroundColor: colors.surface.tintedRed, borderWidth: 1, borderColor: colors.error, borderRadius: radius.md, paddingVertical: spacing.sm, paddingHorizontal: 14, marginBottom: spacing.lg, width: '100%' },
   notifyText:       { color: colors.error, fontSize: 13, fontFamily: fontFamily.regular, textAlign: 'center' },
-  errorBanner:      { backgroundColor: colors.surface.tintedRed, borderWidth: 1, borderColor: colors.error, borderRadius: radius.md, paddingVertical: spacing.sm, paddingHorizontal: 14, marginBottom: spacing.lg, width: '100%' },
-  errorText:        { color: colors.error, fontSize: 13, fontFamily: fontFamily.regular, textAlign: 'center' },
 })

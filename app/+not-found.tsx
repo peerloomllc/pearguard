@@ -4,7 +4,8 @@
 // The module-level Linking listener in index.tsx handles the actual invite URL.
 
 import { useEffect } from 'react'
-import { View, Text, StyleSheet } from 'react-native'
+import { View, StyleSheet } from 'react-native'
+import { Text } from '../src/rn-text'
 import { useRouter } from 'expo-router'
 
 export default function NotFound () {

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useTheme } from '../theme.js';
 import Modal from './primitives/Modal.jsx';
+import { useErrorPopup } from './primitives/ErrorPopup.jsx';
 import Button from './primitives/Button.jsx';
 import { APP_CATEGORIES, CATEGORY_COLORS } from './appCategories.js';
 import AppWindowModal, { summarizeWindow } from './AppWindowModal.jsx';
@@ -89,14 +90,12 @@ function AppRow({ childPublicKey, packageName, appData, onUpdate, onDecide, over
 
   function handleApprove() {
     window.callBare('haptic:tap');
-    window.callBare('app:decide', { childPublicKey, packageName, decision: 'approve' });
-    onDecide(packageName, 'allowed');
+    onDecide(packageName, 'allowed', window.callBare('app:decide', { childPublicKey, packageName, decision: 'approve' }));
   }
 
   function handleDeny() {
     window.callBare('haptic:tap');
-    window.callBare('app:decide', { childPublicKey, packageName, decision: 'deny' });
-    onDecide(packageName, 'blocked');
+    onDecide(packageName, 'blocked', window.callBare('app:decide', { childPublicKey, packageName, decision: 'deny' }));
   }
 
   const isPending = appData.status === 'pending';
@@ -503,6 +502,7 @@ export default function AppsTab({ childPublicKey }) {
   policyRef.current = policy;
   const policyReqIdRef = useRef(0);
   const overridesReqIdRef = useRef(0);
+  const [errorPopup, showError] = useErrorPopup();
 
   const loadPolicy = useCallback(() => {
     const reqId = ++policyReqIdRef.current;
@@ -529,6 +529,11 @@ export default function AppsTab({ childPublicKey }) {
   }, [childPublicKey]);
 
   useEffect(() => { loadPolicy(); loadOverrides(); }, [loadPolicy, loadOverrides]);
+
+  function saveFailed() {
+    showError();
+    loadPolicy();
+  }
 
   useEffect(() => {
     window.callBare('pref:get', { key: 'appsTab:viewMode' })
@@ -572,7 +577,7 @@ export default function AppsTab({ childPublicKey }) {
           const updated = { ...current, apps: newApps };
           policyRef.current = updated;
           setPolicy(updated);
-          window.callBare('policy:update', { childPublicKey, policy: updated }).catch(() => {});
+          window.callBare('policy:update', { childPublicKey, policy: updated }).catch(saveFailed);
         }
         setAnimatingItems(prev => ({ ...prev, [packageName]: { animation: 'pgFadeSlideIn 300ms ease forwards' } }));
         scheduleTimer(() => {
@@ -587,14 +592,15 @@ export default function AppsTab({ childPublicKey }) {
       const newApps = { ...policy.apps, [packageName]: newAppData };
       const newPolicy = { ...policy, apps: newApps };
       setPolicy(newPolicy);
-      window.callBare('policy:update', { childPublicKey, policy: newPolicy });
+      window.callBare('policy:update', { childPublicKey, policy: newPolicy }).catch(saveFailed);
     }
   }
 
   // Updates local state only - used by approve/deny which already send app:decide.
   // Avoids a redundant policy:update P2P alongside app:decision, preventing double
   // notifications on the child device (#68).
-  function handleDecide(packageName, newStatus) {
+  function handleDecide(packageName, newStatus, sent) {
+    sent.catch(saveFailed);
     if (viewMode === 'status') {
       setAnimatingItems(prev => ({ ...prev, [packageName]: { animation: 'pgFadeSlideOut 300ms ease forwards' } }));
       scheduleTimer(() => {
@@ -631,7 +637,7 @@ export default function AppsTab({ childPublicKey }) {
           }
           return { ...prev, apps };
         });
-        window.callBare('apps:decideBatch', { childPublicKey, packageNames, decision });
+        window.callBare('apps:decideBatch', { childPublicKey, packageNames, decision }).catch(saveFailed);
         setAnimatingSection({ phase: 'entering' });
         scheduleTimer(() => {
           setAnimatingSection(null);
@@ -645,7 +651,7 @@ export default function AppsTab({ childPublicKey }) {
         }
         return { ...prev, apps };
       });
-      window.callBare('apps:decideBatch', { childPublicKey, packageNames, decision });
+      window.callBare('apps:decideBatch', { childPublicKey, packageNames, decision }).catch(saveFailed);
     }
   }
 
@@ -655,7 +661,7 @@ export default function AppsTab({ childPublicKey }) {
     const next = updater(current);
     policyRef.current = next;
     setPolicy(next);
-    window.callBare('policy:update', { childPublicKey, policy: next }).catch(() => {});
+    window.callBare('policy:update', { childPublicKey, policy: next }).catch(saveFailed);
   }
 
   function handleCategoryLimit(categoryName, seconds) {
@@ -913,6 +919,7 @@ export default function AppsTab({ childPublicKey }) {
       >
         <div style={{ textAlign: 'center' }}>{confirmDialog?.message}</div>
       </Modal>
+      {errorPopup}
     </div>
   );
 }

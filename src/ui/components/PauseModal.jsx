@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useTheme } from '../theme.js';
 import Modal from './primitives/Modal.jsx';
+import { useErrorPopup } from './primitives/ErrorPopup.jsx';
 import Button from './primitives/Button.jsx';
 
 // Free-time / holiday mode — the inverse of a device lock. Suspends ALL
@@ -36,6 +37,7 @@ function formatUntil(ts) {
 export default function PauseModal({ child, targets, pauseUntil, visible, onClose, onChanged }) {
   const { colors, typography, spacing } = useTheme();
   const [busy, setBusy] = useState(false);
+  const [errorPopup, showError] = useErrorPopup();
 
   const isPaused = pauseUntil && Date.now() < pauseUntil;
 
@@ -49,12 +51,13 @@ export default function PauseModal({ child, targets, pauseUntil, visible, onClos
       onClose();
     } catch (e) {
       console.error('set pause failed:', e);
+      showError();
     } finally {
       setBusy(false);
     }
   }
 
-  return (
+  return (<>
     <Modal
       visible={visible}
       onClose={onClose}
@@ -88,5 +91,6 @@ export default function PauseModal({ child, targets, pauseUntil, visible, onClos
         </>
       )}
     </Modal>
-  );
+    {errorPopup}
+  </>);
 }

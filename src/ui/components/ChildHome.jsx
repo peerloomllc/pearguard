@@ -3,6 +3,7 @@ import ChildRequests from './ChildRequests.jsx'
 import { useTheme } from '../theme.js'
 import Icon from '../icons.js'
 import Modal from './primitives/Modal.jsx'
+import { useErrorPopup } from './primitives/ErrorPopup.jsx'
 import Button from './primitives/Button.jsx'
 
 function greeting(name) {
@@ -189,6 +190,7 @@ function AppLimitsSection({ appLimits, colors, typography, spacing, radius }) {
 function ScreenTimeSection({ hasLimit, pending, exemptAppNames, screenTime, onSubmitted, colors, typography, spacing, radius }) {
   const [choosing, setChoosing] = useState(false)
   const [sending, setSending] = useState(false)
+  const [errorPopup, showError] = useErrorPopup()
 
   // hasLimit comes from the policy; screenTime from native. Early after launch the
   // policy says there's a cap before native has reported one, so trust hasLimit for
@@ -209,6 +211,7 @@ function ScreenTimeSection({ hasLimit, pending, exemptAppNames, screenTime, onSu
       onSubmitted()
     } catch (e) {
       console.error('general time request failed:', e)
+      showError(undefined, 'Request not sent')
     } finally {
       setSending(false)
     }
@@ -286,6 +289,7 @@ function ScreenTimeSection({ hasLimit, pending, exemptAppNames, screenTime, onSu
           Ask for more screen time
         </Button>
       )}
+      {errorPopup}
     </Section>
   )
 }
@@ -381,7 +385,7 @@ export default function ChildHome({ openDetail, openRequestsSeq = 0 }) {
       </h2>
 
       {/* Summary row */}
-      <div data-tour-id="child-home-tiles" style={{ display: 'flex', gap: `${spacing.md}px` }}>
+      <div data-tour-id="child-home-tiles" style={{ display: 'flex', flexWrap: 'wrap', gap: `${spacing.md}px` }}>
         <SummaryTile
           value={homeData.blockedCount}
           label="Blocked"
@@ -456,7 +460,12 @@ export default function ChildHome({ openDetail, openRequestsSeq = 0 }) {
         </Section>
       )}
 
-      <Modal visible={!!detail} onClose={() => setDetail(null)} title={detailTitle}>
+      <Modal
+        visible={!!detail}
+        onClose={() => setDetail(null)}
+        title={detailTitle}
+        footer={<Button variant="secondary" style={{ flex: 1 }} onClick={() => setDetail(null)}>Close</Button>}
+      >
         {detail === 'blocked' && (
           <AppList items={homeData.blockedApps} emptyText="No blocked apps." colors={colors} typography={typography} spacing={spacing} radius={radius} />
         )}

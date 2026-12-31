@@ -2,25 +2,26 @@ import React, { useState } from 'react';
 import { useTheme } from '../theme.js';
 import Button from './primitives/Button.jsx';
 import Modal from './primitives/Modal.jsx';
+import { useErrorPopup } from './primitives/ErrorPopup.jsx';
 
 // Unified modal for exporting and importing a child's rules via clipboard.
 // mode: 'export' | 'import'
 export default function RulesTransferModal({ visible, mode, child, onClose }) {
   const { colors, spacing, typography } = useTheme();
-  const [stage, setStage] = useState('idle'); // idle | working | preview | applied | error
+  const [stage, setStage] = useState('idle'); // idle | working | preview | applied
   const [json, setJson] = useState('');
   const [preview, setPreview] = useState(null);
-  const [error, setError] = useState('');
+  const [errorPopup, showError] = useErrorPopup();
 
   React.useEffect(() => {
     if (!visible) {
-      setStage('idle'); setJson(''); setPreview(null); setError('');
+      setStage('idle'); setJson(''); setPreview(null);
     }
   }, [visible]);
 
   async function handleExport() {
     window.callBare('haptic:tap');
-    setStage('working'); setError('');
+    setStage('working');
     try {
       const res = await window.callBare('rules:export', { childPubKey: child.publicKey });
       const safeName = (child.displayName || 'child').replace(/[^a-z0-9_-]+/gi, '_');
@@ -28,14 +29,14 @@ export default function RulesTransferModal({ visible, mode, child, onClose }) {
       await window.callBare('file:save', { filename, content: res.json });
       setStage('applied');
     } catch (e) {
-      setError(String(e?.message || e));
-      setStage('error');
+      showError(String(e?.message || e));
+      setStage('idle');
     }
   }
 
   async function handlePickAndPreview() {
     window.callBare('haptic:tap');
-    setStage('working'); setError('');
+    setStage('working');
     try {
       const picked = await window.callBare('file:pick');
       if (!picked || picked.canceled) { setStage('idle'); return; }
@@ -49,14 +50,14 @@ export default function RulesTransferModal({ visible, mode, child, onClose }) {
       setPreview(prev);
       setStage('preview');
     } catch (e) {
-      setError(String(e?.message || e));
-      setStage('error');
+      showError(String(e?.message || e));
+      setStage('idle');
     }
   }
 
   async function handleApply() {
     window.callBare('haptic:tap');
-    setStage('working'); setError('');
+    setStage('working');
     try {
       await window.callBare('rules:import:apply', {
         jsonString: json,
@@ -64,15 +65,15 @@ export default function RulesTransferModal({ visible, mode, child, onClose }) {
       });
       setStage('applied');
     } catch (e) {
-      setError(String(e?.message || e));
-      setStage('error');
+      showError(String(e?.message || e));
+      setStage('preview');
     }
   }
 
   const isExport = mode === 'export';
   const title = isExport ? `Export ${child.displayName}'s rules` : `Import rules into ${child.displayName}`;
 
-  return (
+  return (<>
     <Modal
       visible={visible}
       onClose={onClose}
@@ -81,14 +82,12 @@ export default function RulesTransferModal({ visible, mode, child, onClose }) {
     >
       {renderBody()}
     </Modal>
-  );
+    {errorPopup}
+  </>);
 
   function renderBody() {
     if (stage === 'working') {
       return <div style={{ textAlign: 'center', color: colors.text.muted }}>Working...</div>;
-    }
-    if (stage === 'error') {
-      return <div style={{ color: colors.error, ...typography.body }}>{error}</div>;
     }
     if (isExport) {
       if (stage === 'applied') {

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useTheme } from '../theme.js';
 import Icon from '../icons.js';
 import Button from './primitives/Button.jsx';
+import { useErrorPopup } from './primitives/ErrorPopup.jsx';
 import Chip from './primitives/Chip.jsx';
 import Toggle from './primitives/Toggle.jsx';
 import Avatar from './Avatar.jsx';
@@ -173,21 +174,13 @@ function SettingsGroup({ title, children, colors, spacing }) {
   );
 }
 
-// Inline "Saved." / error line for the auto-saving sections. Rendered under the
-// section that changed rather than once at the bottom of the page, so the feedback
-// is where the user is actually looking.
+// Inline "Saved." line for the auto-saving sections. Rendered under the section
+// that changed rather than once at the bottom of the page, so the feedback is where
+// the user is actually looking.
 function SaveStatus({ status, section, colors, spacing }) {
   if (!status || status.section !== section) return null;
-  const isError = status.kind === 'error';
   return (
-    <p
-      role={isError ? 'alert' : 'status'}
-      style={{
-        fontSize: '13px',
-        margin: `${spacing.sm}px 0 0`,
-        color: isError ? colors.error : colors.success,
-      }}
-    >
+    <p role="status" style={{ fontSize: '13px', margin: `${spacing.sm}px 0 0`, color: colors.success }}>
       {status.message}
     </p>
   );
@@ -216,6 +209,8 @@ export default function Settings() {
   const [storageError, setStorageError] = useState(null);
   const [storageModal, setStorageModal] = useState(null); // 'breakdown' | 'analyze' | 'result' | null
 
+  const [errorPopup, showError] = useErrorPopup();
+
   // Profile state
   const [name, setName] = useState('');
   const [savedName, setSavedName] = useState('');
@@ -239,8 +234,7 @@ export default function Settings() {
   // Off means a newly installed app on a child device waits for approval. On means
   // it is allowed straight away and the parent just gets told about it.
   const [autoApproveNewApps, setAutoApproveNewApps] = useState(false);
-  const [autoApproveStatus, setAutoApproveStatus] = useState(null);
-  // { section: 'time'|'warning', kind: 'saved'|'error', message } or null
+  // { section: 'time'|'warning', message } or null
   const [settingsStatus, setSettingsStatus] = useState(null);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const saveTimer = useRef(null);
@@ -309,6 +303,7 @@ export default function Settings() {
       await window.callBare('pref:set', { key: 'relay:enabled', value: checked });
     } catch {
       setRelayEnabled(!checked); // put the switch back if the write failed
+      showError();
     }
   }
 
@@ -339,7 +334,7 @@ export default function Settings() {
       setNameStatus('success');
       setTimeout(() => setNameStatus((s) => (s === 'success' ? null : s)), 2000);
     } catch {
-      setNameStatus('error');
+      showError('Failed to save name.');
     } finally {
       setSavingName(false);
     }
@@ -351,7 +346,7 @@ export default function Settings() {
       await window.callBare('identity:setAvatar', { avatar: newAvatar });
       setAvatar(newAvatar);
     } catch {
-      // silently fail
+      showError();
     }
   }
 
@@ -363,7 +358,7 @@ export default function Settings() {
         await window.callBare('identity:setAvatar', { avatar: av });
         setAvatar(av);
       }
-    } catch { /* cancelled or error */ }
+    } catch (e) { if (!/cancel/i.test(e.message)) showError(); }
     setPhotoLoading(false);
   }
 
@@ -372,7 +367,7 @@ export default function Settings() {
     try {
       await window.callBare('identity:setAvatar', { avatar: null });
       setAvatar(null);
-    } catch { /* error */ }
+    } catch { showError(); }
     setPhotoLoading(false);
   }
 
@@ -380,11 +375,11 @@ export default function Settings() {
     e.preventDefault();
     const pinError = validatePin(newPin);
     if (pinError) {
-      setPinStatus(pinError);
+      showError(pinError);
       return;
     }
     if (newPin !== confirmPin) {
-      setPinStatus('PINs do not match.');
+      showError('PINs do not match.');
       return;
     }
     setPinStatus(null);
@@ -396,7 +391,7 @@ export default function Settings() {
         setCurrentPin(newPin);
       })
       .catch((err) => {
-        setPinStatus(err.message || 'Failed to set PIN. Please try again.');
+        showError(err.message || 'Failed to set PIN. Please try again.');
       });
   }
 
@@ -416,14 +411,11 @@ export default function Settings() {
       saveTimer.current = null;
       try {
         await window.callBare('settings:save', { settings: currentSettings.current });
-        setSettingsStatus({ section, kind: 'saved', message: 'Saved and synced to your children.' });
+        setSettingsStatus({ section, message: 'Saved and synced to your children.' });
         if (statusTimer.current) clearTimeout(statusTimer.current);
-        statusTimer.current = setTimeout(
-          () => setSettingsStatus((s) => (s && s.kind === 'saved' ? null : s)),
-          2500,
-        );
+        statusTimer.current = setTimeout(() => setSettingsStatus(null), 2500);
       } catch {
-        setSettingsStatus({ section, kind: 'error', message: 'Could not save. Your children still have the previous setting.' });
+        showError('Could not save. Your children still have the previous setting.');
       }
     }, SAVE_DEBOUNCE_MS);
   }
@@ -433,7 +425,7 @@ export default function Settings() {
   // child with no options to pick from on the block overlay.
   function handleTimeOptionsChange(v) {
     if (v.length === 0) {
-      setSettingsStatus({ section: 'time', kind: 'error', message: 'Keep at least one option selected.' });
+      showError('Keep at least one option selected.');
       return;
     }
     setTimeRequestMinutes(v);
@@ -442,7 +434,7 @@ export default function Settings() {
 
   function handleWarningChange(v) {
     if (v.length === 0) {
-      setSettingsStatus({ section: 'warning', kind: 'error', message: 'Keep at least one option selected.' });
+      showError('Keep at least one option selected.');
       return;
     }
     setWarningMinutes(v);
@@ -453,14 +445,13 @@ export default function Settings() {
   async function handleAutoApproveToggle(checked) {
     const previous = currentSettings.current.autoApproveNewApps;
     setAutoApproveNewApps(checked);
-    setAutoApproveStatus(null);
     currentSettings.current = { ...currentSettings.current, autoApproveNewApps: checked };
     try {
       await window.callBare('settings:save', { settings: currentSettings.current });
     } catch {
       currentSettings.current = { ...currentSettings.current, autoApproveNewApps: previous };
       setAutoApproveNewApps(previous);
-      setAutoApproveStatus('Failed to save. Try again.');
+      showError('Failed to save. Try again.');
     }
   }
 
@@ -575,7 +566,6 @@ export default function Settings() {
           </label>
           {savingName && <p style={{ color: colors.text.muted, fontSize: '13px', margin: 0 }}>Saving...</p>}
           {!savingName && nameStatus === 'success' && <p style={{ color: colors.success, fontSize: '13px', margin: 0 }}>Saved.</p>}
-          {nameStatus === 'error' && <p style={{ color: colors.error, fontSize: '13px', margin: 0 }}>Failed to save name.</p>}
         </div>
       </SettingsGroup>
 
@@ -630,9 +620,6 @@ export default function Settings() {
               ? 'Apps your child installs are allowed right away. You still get a notification and can block them from the Apps tab.'
               : 'Apps your child installs are blocked until you approve them from the Activity tab.'}
           </p>
-          {autoApproveStatus && (
-            <p role="alert" style={{ fontSize: '13px', color: colors.error, marginTop: `${spacing.sm}px`, marginBottom: 0 }}>{autoApproveStatus}</p>
-          )}
         </Collapsible>
       )}
 
@@ -688,9 +675,6 @@ export default function Settings() {
               maxLength={MAX_PIN_LENGTH}
             />
           </label>
-          {pinStatus && pinStatus !== 'success' && (
-            <p style={{ color: colors.error, fontSize: '13px', margin: 0 }} role="alert">{pinStatus}</p>
-          )}
           {pinStatus === 'success' && (
             <p style={{ color: colors.success, fontSize: '13px', margin: 0 }} role="status">PIN updated successfully.</p>
           )}
@@ -713,7 +697,7 @@ export default function Settings() {
               <Icon name={currentTheme === 'dark' ? 'Moon' : 'SunDim'} size={20} color={colors.text.primary} />
               <span style={{ fontSize: '14px', color: colors.text.primary }}>{currentTheme === 'dark' ? 'Dark mode' : 'Light mode'}</span>
             </div>
-            <Toggle checked={currentTheme === 'dark'} onChange={(checked) => setTheme(checked ? 'dark' : 'light')} />
+            <Toggle checked={currentTheme === 'dark'} onChange={(checked) => setTheme(checked ? 'dark' : 'light')} ariaLabel="Dark mode" />
           </div>
         </Collapsible>
       )}
@@ -791,6 +775,7 @@ export default function Settings() {
       </SettingsGroup>
 
       {/* Modals live outside the groups: they render nothing until opened. */}
+      {errorPopup}
       <DeviceBackupModal
         visible={backupMode !== null}
         mode={backupMode || 'export'}

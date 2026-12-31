@@ -2,6 +2,7 @@ import React, { useEffect, useState, useRef } from 'react';
 import { useTheme } from '../theme.js';
 import Icon from '../icons.js';
 import Button from './primitives/Button.jsx';
+import { useErrorPopup } from './primitives/ErrorPopup.jsx';
 import IconButton from './primitives/IconButton.jsx';
 import QRCode from 'qrcode';
 import { useInviteEnded } from './useInviteEnded.js';
@@ -15,10 +16,9 @@ export default function InviteCard({ onConnected, onDismiss }) {
   const { colors, typography, spacing, radius, shadow } = useTheme();
   const [invite, setInvite] = useState(null);
   const inviteEnded = useInviteEnded(invite);
-  const [error, setError] = useState(null);
+  const [errorPopup, showError] = useErrorPopup();
   const [uiMode, setUiMode] = useState('methodPicker'); // 'methodPicker' | 'showQr' | 'scan' | 'paste'
-  const [scanState, setScanState] = useState('idle'); // 'idle' | 'scanning' | 'connecting' | 'error'
-  const [scanError, setScanError] = useState(null);
+  const [scanState, setScanState] = useState('idle'); // 'idle' | 'scanning' | 'connecting'
   const [pasteUrl, setPasteUrl] = useState('');
   const [sharing, setSharing] = useState(false);
   const canvasRef = useRef(null);
@@ -37,8 +37,8 @@ export default function InviteCard({ onConnected, onDismiss }) {
   useEffect(() => {
     if (scanState !== 'connecting') return;
     const t = setTimeout(() => {
-      setScanState('error');
-      setScanError('Timed out waiting for the child to connect. Make sure the child device is online, then try again.');
+      setScanState('idle');
+      showError('Timed out waiting for the child to connect. Make sure the child device is online, then try again.');
     }, CONNECT_TIMEOUT_MS);
     return () => clearTimeout(t);
   }, [scanState]);
@@ -48,7 +48,7 @@ export default function InviteCard({ onConnected, onDismiss }) {
     if (invite) return;
     window.callBare('invite:generate')
       .then(setInvite)
-      .catch(() => setError('Failed to generate invite. Please try again.'));
+      .catch(() => { setUiMode('methodPicker'); showError('Failed to generate invite. Please try again.'); });
   }, [uiMode, invite]);
 
   useEffect(() => {
@@ -79,14 +79,13 @@ export default function InviteCard({ onConnected, onDismiss }) {
         text: `Tap this link on the child device to pair with PearGuard:\n\n${inv.inviteLink}`,
       });
     } catch {
-      setError('Failed to generate invite. Please try again.');
+      showError('Failed to generate invite. Please try again.');
     } finally {
       setSharing(false);
     }
   }
 
   async function handleScan() {
-    setScanError(null);
     setScanState('scanning');
     try {
       const url = await window.callBare('qr:scan');
@@ -101,8 +100,8 @@ export default function InviteCard({ onConnected, onDismiss }) {
         setScanState('idle');
         setUiMode('methodPicker');
       } else {
-        setScanState('error');
-        setScanError(e.message);
+        setScanState('idle');
+        showError(e.message);
       }
     }
   }
@@ -111,7 +110,6 @@ export default function InviteCard({ onConnected, onDismiss }) {
     const url = pasteUrl.trim();
     if (!url) return;
     window.callBare('haptic:tap');
-    setScanError(null);
     setScanState('connecting');
     try {
       const result = await window.callBare('acceptChildInvite', [url]);
@@ -119,8 +117,8 @@ export default function InviteCard({ onConnected, onDismiss }) {
         onConnected(result);
       }
     } catch (e) {
-      setScanState('error');
-      setScanError(e.message);
+      setScanState('idle');
+      showError(e.message);
     }
   }
 
@@ -154,15 +152,6 @@ export default function InviteCard({ onConnected, onDismiss }) {
     />
   );
 
-  if (error) {
-    return (
-      <div style={cardStyle}>
-        <p style={{ ...typography.body, color: colors.error, margin: 0, marginBottom: `${spacing.md}px` }}>{error}</p>
-        <Button variant="secondary" onClick={onDismiss}>Dismiss</Button>
-      </div>
-    );
-  }
-
   if (uiMode === 'scan') {
     return (
       <div style={cardStyle}>
@@ -170,6 +159,7 @@ export default function InviteCard({ onConnected, onDismiss }) {
           Scan Child's QR Code
         </h3>
         {dismissButton}
+        {errorPopup}
 
         {scanState === 'idle' && (
           <>
@@ -196,18 +186,9 @@ export default function InviteCard({ onConnected, onDismiss }) {
           </p>
         )}
 
-        {scanState === 'error' && (
-          <>
-            <p style={{ color: colors.error, fontSize: '13px', margin: 0, textAlign: 'center' }}>{scanError}</p>
-            <div style={{ display: 'flex', justifyContent: 'center', marginTop: `${spacing.sm}px` }}>
-              <Button onClick={() => { window.callBare('haptic:tap'); setScanState('idle'); }}>Try Again</Button>
-            </div>
-          </>
-        )}
-
         <div style={{ display: 'flex', justifyContent: 'center', marginTop: `${spacing.base}px` }}>
           <button
-            onClick={() => { setScanState('idle'); setScanError(null); setUiMode('methodPicker'); }}
+            onClick={() => { setScanState('idle'); setUiMode('methodPicker'); }}
             style={{ minWidth: '44px', minHeight: '44px', background: 'none', border: 'none', color: colors.text.secondary, fontSize: '13px', cursor: 'pointer', padding: 0 }}
           >
             Back
@@ -224,6 +205,7 @@ export default function InviteCard({ onConnected, onDismiss }) {
           Paste Invite Link
         </h3>
         {dismissButton}
+        {errorPopup}
 
         {scanState === 'idle' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: `${spacing.sm}px` }}>
@@ -247,15 +229,6 @@ export default function InviteCard({ onConnected, onDismiss }) {
             Connecting to child...
           </p>
         )}
-
-        {scanState === 'error' && (
-          <>
-            <p style={{ color: colors.error, fontSize: '13px', margin: 0, textAlign: 'center' }}>{scanError}</p>
-            <div style={{ display: 'flex', justifyContent: 'center', marginTop: `${spacing.sm}px` }}>
-              <Button onClick={() => { window.callBare('haptic:tap'); setScanState('idle'); }}>Try Again</Button>
-            </div>
-          </>
-        )}
       </div>
     );
   }
@@ -267,6 +240,7 @@ export default function InviteCard({ onConnected, onDismiss }) {
           Add a Child Device
         </h3>
         {dismissButton}
+        {errorPopup}
 
         {!invite ? (
           <p style={{ ...typography.caption, color: colors.text.secondary, margin: 0, textAlign: 'center' }}>Generating invite...</p>
@@ -316,6 +290,7 @@ export default function InviteCard({ onConnected, onDismiss }) {
         Add a Child Device
       </h3>
       {dismissButton}
+      {errorPopup}
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: `${spacing.sm}px` }}>
         <div style={{ display: 'flex', gap: `${spacing.sm}px` }}>

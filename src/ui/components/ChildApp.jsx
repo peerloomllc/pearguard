@@ -4,8 +4,8 @@ import TabBar from './TabBar.jsx';
 import ChildHome from './ChildHome.jsx';
 import Profile from './Profile.jsx';
 import InviteLinkPrompt from './InviteLinkPrompt.jsx';
+import Modal from './primitives/Modal.jsx';
 import Button from './primitives/Button.jsx';
-import Icon from '../icons.js';
 import { TourProvider, useTour } from './Tour.jsx';
 import { CHILD_TOUR_AFTER_PAIR_SLIDES } from './childTourSlides.js';
 
@@ -15,34 +15,12 @@ const TABS = [
 ];
 
 function WelcomeCard({ onDismiss }) {
-  const { colors, typography, spacing, radius } = useTheme();
   return (
-    <div style={{
-      position: 'fixed', inset: 0,
-      backgroundColor: 'rgba(0,0,0,0.72)',
-      display: 'flex', alignItems: 'center', justifyContent: 'center',
-      padding: `${spacing.xl}px`, zIndex: 600,
-    }}>
-      <div style={{
-        backgroundColor: colors.surface.card,
-        border: `1px solid ${colors.border}`,
-        borderRadius: `${radius.lg}px`,
-        padding: `${spacing.xxl}px ${spacing.xl}px`,
-        width: '100%', maxWidth: '360px',
-        textAlign: 'center',
-      }}>
-        <Icon name="Shield" size={36} color={colors.primary} />
-        <h2 style={{ ...typography.heading, color: colors.text.primary, marginTop: `${spacing.md}px`, marginBottom: `${spacing.sm}px` }}>
-          Welcome to PearGuard
-        </h2>
-        <p style={{ ...typography.body, color: colors.text.secondary, lineHeight: '1.5', marginTop: 0, marginBottom: `${spacing.xl}px` }}>
-          Your parent uses PearGuard to help manage screen time on this device. Once you pair with them, we'll show you around.
-        </p>
-        <Button onClick={onDismiss} style={{ width: '100%' }}>
-          Got it
-        </Button>
+    <Modal visible onClose={onDismiss} title="Welcome to PearGuard" footer={<Button onClick={onDismiss} style={{ flex: 1 }}>Got it</Button>}>
+      <div style={{ textAlign: 'center' }}>
+        Your parent uses PearGuard to help manage screen time on this device. Once you pair with them, we'll show you around.
       </div>
-    </div>
+    </Modal>
   );
 }
 

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useTheme } from '../theme.js';
 import Modal from './primitives/Modal.jsx';
+import { useErrorPopup } from './primitives/ErrorPopup.jsx';
 import Button from './primitives/Button.jsx';
 import { PRESET_LIST, composePreset } from '../../presets.js';
 
@@ -12,6 +13,7 @@ export default function PresetModal({ childPublicKey, policy, visible, onClose, 
   const [selected, setSelected] = useState(null);
   const [applying, setApplying] = useState(false);
   const [applied, setApplied] = useState(null);
+  const [errorPopup, showError] = useErrorPopup();
 
   function close() {
     setSelected(null);
@@ -30,6 +32,7 @@ export default function PresetModal({ childPublicKey, policy, visible, onClose, 
       onApplied?.();
     } catch (e) {
       console.error('apply preset failed:', e);
+      showError();
     } finally {
       setApplying(false);
     }
@@ -46,7 +49,7 @@ export default function PresetModal({ childPublicKey, policy, visible, onClose, 
   if (applied) title = 'Preset applied';
   else if (selected) title = `Apply the ${selected.label} preset?`;
 
-  return (
+  return (<>
     <Modal
       visible={visible}
       onClose={close}
@@ -90,5 +93,6 @@ export default function PresetModal({ childPublicKey, policy, visible, onClose, 
         </>
       )}
     </Modal>
-  );
+    {errorPopup}
+  </>);
 }

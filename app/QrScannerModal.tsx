@@ -7,7 +7,8 @@
 // WebView keeps its own origin.
 
 import { useEffect, useRef, useState } from 'react'
-import { View, Text, TouchableOpacity, StyleSheet, Modal, Platform, PermissionsAndroid } from 'react-native'
+import { View, TouchableOpacity, StyleSheet, Modal, Platform, PermissionsAndroid } from 'react-native'
+import { Text } from '../src/rn-text'
 import { WebView } from 'react-native-webview'
 import { Asset } from 'expo-asset'
 
@@ -87,7 +88,7 @@ export default function QrScannerModal ({
             style={{ flex: 1, backgroundColor: '#000' }}
           />
           <View style={styles.overlay} pointerEvents="box-none">
-            <TouchableOpacity style={styles.cancelBtn} onPress={onCancel}>
+            <TouchableOpacity accessibilityRole="button" style={styles.cancelBtn} onPress={onCancel}>
               <Text style={styles.cancelText}>Cancel</Text>
             </TouchableOpacity>
           </View>

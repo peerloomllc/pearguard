@@ -6,7 +6,7 @@
 // db/sync/notifs object like PearCal), so fixtures work by installing a fake
 // callBare that dispatches on method name to canned data.
 //
-// Final scene list (all light mode):
+// Final scene list:
 //   1  — Parent dashboard with paired child (Alex)
 //   2  — ChildDetail → Rules (Bedtime + School Hours schedule rules)
 //   3  — ChildDetail → Apps (grouped by category)
@@ -36,6 +36,7 @@ const CHILD_ALEX = {
   pendingApprovals: 2,
   pendingTimeRequests: 1,
   todayScreenTimeSeconds: 2 * 3600 + 17 * 60,
+  screenTime: { limitSeconds: 180 * 60, remainingSeconds: 43 * 60, bonusSeconds: 0 },
   currentApp: 'YouTube',
   currentAppPackage: 'com.google.android.youtube',
   currentAppIcon: null,
@@ -50,6 +51,7 @@ const CHILD_ALEX = {
 const POLICY = {
   version: 7,
   updatedAt: FROZEN_MS - 3600000,
+  dailyScreenTimeLimitSeconds: 180 * 60,
   schedules: [
     {
       label: 'Bedtime',
@@ -253,6 +255,8 @@ const CHILD_HOME = {
   schoolHoursActive: false,
   bedtimeActive: false,
   nextUnlock: null,
+  hasScreenTimeLimit: true,
+  nextSchedule: { active: false, label: 'Bedtime', at: new Date(FROZEN_TODAY + 'T21:00:00').getTime() },
   activeOverrides: [
     { appName: 'YouTube',   source: 'parent-approved', expiresAt: FROZEN_MS + 14 * 60 * 1000 },
     { appName: 'Minecraft', source: 'pin',             expiresAt: FROZEN_MS + 27 * 60 * 1000 },
@@ -268,6 +272,15 @@ const CHILD_HOME = {
   ],
   pendingRequestsList: [
     { id: 'req-1', appName: 'Roblox', packageName: 'com.roblox.client', requestedAt: FROZEN_MS - 6 * 60 * 1000 },
+  ],
+}
+
+// Time left on the child's Home (ChildHome: screentime:status)
+const SCREEN_TIME_STATUS = {
+  screenTime: { limitSeconds: 180 * 60, remainingSeconds: 43 * 60, bonusSeconds: 0 },
+  appLimits: [
+    { packageName: 'com.roblox.client',       appName: 'Roblox',  remainingSeconds: 7 * 60 },
+    { packageName: 'com.netflix.mediaclient', appName: 'Netflix', remainingSeconds: 36 * 60 },
   ],
 }
 
@@ -357,6 +370,7 @@ function makeCallBare (scene) {
 
       // child mode
       case 'child:homeData':       return Promise.resolve(homeData)
+      case 'screentime:status':    return Promise.resolve(SCREEN_TIME_STATUS)
       case 'requests:list':        return Promise.resolve({ requests: homeData.pendingRequestsList || [] })
       case 'requests:clear':       return Promise.resolve(true)
 
@@ -372,11 +386,10 @@ function makeCallBare (scene) {
       })
 
       // preferences / contacts
-      // Scene-scoped: a scene that wants to show a screen behind the first-launch
-      // welcome/tour overlays asks for onboardingSeen. Left null everywhere else so
-      // the App Store scenes (1-10) keep whatever they render today.
+      // The welcome card, the tour and "What's new" count as seen, so they do not cover the scenes.
       case 'pref:get':             return Promise.resolve(
-        scene.onboardingSeen && String(args.key || '').startsWith('onboarding:') ? true : null
+        String(args.key || '').startsWith('onboarding:') ? true
+          : args.key === 'whatsNew:seen' ? window.__pearVersion : null
       )
       case 'pref:set':             return Promise.resolve(true)
       case 'relay:status':         return Promise.resolve({ enabled: true, configured: true, randomized: false, relaying: { attempts: 0, successes: 0, aborts: 0 } })
@@ -415,7 +428,7 @@ export const SCENES = {
   // Not in the App Store screenshot set (ios-screenshots.sh drives 1-10). This one
   // exists to eyeball the parent Settings screen, including the Connection section,
   // on a simulator without hand-driving taps through setup and pairing.
-  11: { mode: 'parent', children: [CHILD_ALEX], parentTab: 'settings', onboardingSeen: true, openSection: 'connection' },
+  11: { mode: 'parent', children: [CHILD_ALEX], parentTab: 'settings', openSection: 'connection' },
 }
 
 export function installFixtures (sceneNum) {

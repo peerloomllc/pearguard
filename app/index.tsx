@@ -1104,6 +1104,27 @@ export default function Root () {
         return
       }
 
+      // Did the phone keep PearGuard off after a restart or an update? (Android only)
+      if (msg.method === 'autostart:status') {
+        const status = isAndroid ? NativeModules.UsageStatsModule.checkAutoStart() : Promise.resolve({ heldBack: false })
+        status.then((s: { heldBack: boolean; maker?: string }) => {
+          webViewRef.current?.injectJavaScript(
+            'window.__pearResponse(' + msg.id + ', ' + JSON.stringify(s) + ');true;'
+          )
+        })
+        return
+      }
+
+      // Hide the hint, and open the setting for it when asked to
+      if (msg.method === 'autostart:hide' || msg.method === 'autostart:open') {
+        NativeModules.UsageStatsModule.hideAutoStartHint()
+        if (msg.method === 'autostart:open') NativeModules.UsageStatsModule.openAutoStartSettings()
+        webViewRef.current?.injectJavaScript(
+          'window.__pearResponse(' + msg.id + ', { ok: true });true;'
+        )
+        return
+      }
+
       if (msg.method === 'clipboard:copy') {
         const { Clipboard: RNClipboard } = require('react-native')
         RNClipboard.setString(msg.args.text)

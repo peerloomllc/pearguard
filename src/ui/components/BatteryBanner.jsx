@@ -5,6 +5,14 @@ import IconButton from './primitives/IconButton.jsx';
 import Icon from '../icons.js';
 import { useTheme } from '../theme.js';
 
+// Where some makers hide the switch
+const MAKERS = [
+  { name: 'Samsung', match: /samsung/i, text: 'Settings > Battery > Background usage limits > remove PearGuard from "Sleeping apps".' },
+  { name: 'Xiaomi / Redmi / POCO', match: /xiaomi|redmi|poco/i, text: 'Settings > Apps > PearGuard > Autostart on, and set Battery saver to "No restrictions".' },
+  { name: 'OnePlus / Oppo / Realme', match: /oneplus|oppo|realme/i, text: 'Settings > Battery > allow background activity / disable "Sleep standby optimization".' },
+  { name: 'Huawei', match: /huawei/i, text: 'Settings > Apps > PearGuard > Battery > turn off "Manage automatically" and allow background.' },
+];
+
 // Generic, manufacturer-agnostic guidance. We deliberately do not deep-link into
 // per-OEM autostart screens (those intents are undocumented and break across OS
 // updates); instead we point the user at the system battery prompt and tell them
@@ -39,25 +47,75 @@ function BatteryHelpModal({ onAllow, onClose }) {
         hand:
       </p>
       <ul style={{ lineHeight: '1.6', margin: 0, paddingLeft: `${spacing.lg}px` }}>
-        <li>Samsung: Settings &gt; Battery &gt; Background usage limits &gt; remove PearGuard from "Sleeping apps".</li>
-        <li>Xiaomi / Redmi / POCO: Settings &gt; Apps &gt; PearGuard &gt; Autostart on, and set Battery saver to "No restrictions".</li>
-        <li>OnePlus / Oppo / Realme: Settings &gt; Battery &gt; allow background activity / disable "Sleep standby optimization".</li>
-        <li>Huawei: Settings &gt; Apps &gt; PearGuard &gt; Battery &gt; turn off "Manage automatically" and allow background.</li>
+        {MAKERS.map((m) => <li key={m.name}>{m.name}: {m.text}</li>)}
       </ul>
     </Modal>
   );
 }
 
+// Shown when the phone kept PearGuard off after a restart or an update.
+function AutoStartHelpModal({ maker, onOpen, onClose }) {
+  const { spacing } = useTheme();
+  const text = { lineHeight: '1.6', margin: `0 0 ${spacing.md}px` };
+  const known = MAKERS.find((m) => m.match.test(maker));
+  return (
+    <Modal
+      visible
+      onClose={onClose}
+      title="Let PearGuard start by itself"
+      footer={<>
+        <Button variant="secondary" onClick={onClose} style={{ flex: 1 }}>Close</Button>
+        <Button onClick={onOpen} style={{ flex: 1 }}>Open settings</Button>
+      </>}
+    >
+      <p style={text}>
+        Your phone only starts the apps you allow. As long as PearGuard is not
+        allowed, you get no alerts after a restart or an update until you open it.
+      </p>
+      <p style={{ ...text, margin: 0 }}>
+        {/tcl/i.test(maker) ? 'TCL: on the page "Auto-launch", first turn off "Automatically manage", then turn on PearGuard in the list.'
+          : known ? `${known.name}: ${known.text}`
+            : 'Look for "Autostart", "Auto-launch" or "Background activity" and turn it on for PearGuard.'}
+      </p>
+    </Modal>
+  );
+}
+
+function Hint({ title, text, onFix, onDismiss }) {
+  const { colors, typography, spacing } = useTheme();
+  return (
+    <div style={{
+      backgroundColor: `${colors.secondary}1A`,
+      borderBottom: `1px solid ${colors.secondary}55`,
+      padding: `${spacing.md}px ${spacing.base}px`,
+      display: 'flex', alignItems: 'center', gap: `${spacing.sm}px`,
+    }}>
+      <Icon name="Warning" size={20} color={colors.secondary} />
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <p style={{ ...typography.body, color: colors.text.primary, margin: 0, fontWeight: '600' }}>
+          {title}
+        </p>
+        <p style={{ ...typography.caption, color: colors.text.secondary, margin: 0 }}>
+          {text}
+        </p>
+      </div>
+      <Button onClick={onFix}>Fix</Button>
+      <IconButton name="X" label="Dismiss" size={16} color={colors.text.secondary} onClick={onDismiss} />
+    </div>
+  );
+}
+
 export default function BatteryBanner() {
-  const { colors, typography, spacing, radius } = useTheme();
   const [whitelisted, setWhitelisted] = useState(true); // assume ok until checked
   const [dismissed, setDismissed] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
+  const [autoStart, setAutoStart] = useState(null); // { heldBack, maker }
 
   const refresh = useCallback(() => {
     window.callBare('battery:status')
       .then((s) => setWhitelisted(s?.whitelisted !== false))
       .catch(() => {});
+    window.callBare('autostart:status').then(setAutoStart).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -78,28 +136,41 @@ export default function BatteryBanner() {
       .catch(() => {});
   }, []);
 
-  if (whitelisted || dismissed) return null;
+  const endAutoStartHint = (method) => {
+    window.callBare(method).catch(() => {});
+    setAutoStart(null);
+    setShowHelp(false);
+  };
+
+  if (whitelisted || dismissed) {
+    if (!autoStart?.heldBack) return null;
+    return (
+      <>
+        <Hint
+          title="PearGuard did not start by itself"
+          text="Your phone kept it off after a restart or an update, so alerts had to wait."
+          onFix={() => setShowHelp(true)}
+          onDismiss={() => endAutoStartHint('autostart:hide')}
+        />
+        {showHelp && (
+          <AutoStartHelpModal
+            maker={autoStart.maker}
+            onOpen={() => endAutoStartHint('autostart:open')}
+            onClose={() => setShowHelp(false)}
+          />
+        )}
+      </>
+    );
+  }
 
   return (
     <>
-      <div style={{
-        backgroundColor: `${colors.secondary}1A`,
-        borderBottom: `1px solid ${colors.secondary}55`,
-        padding: `${spacing.md}px ${spacing.base}px`,
-        display: 'flex', alignItems: 'center', gap: `${spacing.sm}px`,
-      }}>
-        <Icon name="Warning" size={20} color={colors.secondary} />
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <p style={{ ...typography.body, color: colors.text.primary, margin: 0, fontWeight: '600' }}>
-            Battery saver may stop monitoring
-          </p>
-          <p style={{ ...typography.caption, color: colors.text.secondary, margin: 0 }}>
-            Allow PearGuard to run in the background so it keeps reporting.
-          </p>
-        </div>
-        <Button onClick={() => setShowHelp(true)}>Fix</Button>
-        <IconButton name="X" label="Dismiss" size={16} color={colors.text.secondary} onClick={() => setDismissed(true)} />
-      </div>
+      <Hint
+        title="Battery saver may stop monitoring"
+        text="Allow PearGuard to run in the background so it keeps reporting."
+        onFix={() => setShowHelp(true)}
+        onDismiss={() => setDismissed(true)}
+      />
       {showHelp && (
         <BatteryHelpModal
           onAllow={() => { requestAllow(); setShowHelp(false); }}

@@ -131,6 +131,38 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
         promise.resolve(result);
     }
 
+    /** Whether the phone kept PearGuard off after a restart or an update, and who made the phone. */
+    @ReactMethod
+    public void checkAutoStart(Promise promise) {
+        WritableMap result = Arguments.createMap();
+        result.putBoolean("heldBack", AutoStartCheck.wasHeldBack(reactContext));
+        result.putString("maker", Build.MANUFACTURER);
+        promise.resolve(result);
+    }
+
+    /** Hides the hint until the phone keeps PearGuard off again. */
+    @ReactMethod
+    public void hideAutoStartHint() {
+        AutoStartCheck.markSeen(reactContext);
+    }
+
+    /**
+     * Opens the page where the owner allows PearGuard to start by itself. TCL has one
+     * of its own ("Auto-launch"), everywhere else this is PearGuard's page in the settings.
+     */
+    @ReactMethod
+    public void openAutoStartSettings() {
+        try {
+            reactContext.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("smartmanager://appoptimise"))
+                .setPackage("com.tct.onetouchbooster")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (Exception e) {
+            reactContext.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:" + reactContext.getPackageName()))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        }
+    }
+
     /**
      * Returns whether the child-required permissions are granted, plus the last
      * EnforcementService heartbeat timestamp for force-stop detection. "blocking" is

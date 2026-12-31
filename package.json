@@ -13,7 +13,7 @@
     "build:bare:ios": "bare-pack --host ios-arm64 --linked src/bare.js -o assets/bare-ios.bundle",
     "build:bare:ios-sim": "bare-pack --host ios-x64 --linked src/bare.js -o assets/bare-ios-sim.bundle",
     "build:fonts": "node scripts/build-fonts.js",
-    "build:ui": "npm run build:fonts && esbuild src/ui/main.jsx --bundle --format=iife --jsx=automatic --loader:.js=jsx --define:process.env.NODE_ENV=\\\"production\\\" --outfile=assets/app-ui.bundle && esbuild src/ui/qrScannerPage.js --bundle --format=iife --minify --outfile=assets/qr-scanner.bundle",
+    "build:ui": "npm run build:fonts && node scripts/licenses.mjs && esbuild src/ui/main.jsx --bundle --format=iife --jsx=automatic --loader:.js=jsx --define:process.env.NODE_ENV=\\\"production\\\" --outfile=assets/app-ui.bundle && esbuild src/ui/qrScannerPage.js --bundle --format=iife --minify --outfile=assets/qr-scanner.bundle",
     "test": "jest",
     "test:harness": "node test/harness/run.js",
     "lint": "eslint .",

@@ -5,6 +5,7 @@ import BottomSheet from './primitives/BottomSheet.jsx';
 import Collapsible from './primitives/Collapsible.jsx';
 import Icon from '../icons.js';
 import WhatsNew from './WhatsNew.jsx';
+import Licenses from './Licenses.jsx';
 
 const LIGHTNING_ADDRESS = 'peerloomllc@strike.me';
 const STRIKE_TIP_URL = 'https://strike.me/peerloomllc/';
@@ -120,6 +121,7 @@ export default function AboutTab() {
   const [shareOpen, setShareOpen] = useState(false);
   const [contactOpen, setContactOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
+  const [licensesOpen, setLicensesOpen] = useState(false);
 
   // Always open the sheet: it is a chooser, never an auto-fire into the wallet.
   async function handleDonateBTC() {
@@ -224,11 +226,29 @@ export default function AboutTab() {
         </div>
       </Collapsible>
 
+      <button
+        type="button"
+        onClick={() => { window.callBare('haptic:tap'); setLicensesOpen(true); }}
+        style={{
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+          width: '100%', minHeight: '44px', padding: '14px 16px',
+          border: 'none', borderRadius: `${radius.lg}px`, background: colors.surface.elevated, textAlign: 'left', cursor: 'pointer',
+          fontSize: '14px', fontWeight: '600', color: colors.text.primary,
+        }}
+      >
+        <span style={{ display: 'flex', alignItems: 'center', gap: `${spacing.sm}px` }}>
+          <Icon name="Code" size={18} color={colors.text.secondary} />
+          Open source licenses
+        </span>
+        <span aria-hidden="true" style={{ fontSize: '16px', color: colors.text.muted }}>&rsaquo;</span>
+      </button>
+
       <div style={{ textAlign: 'center', fontSize: '12px', color: colors.text.muted, paddingTop: `${spacing.md}px`, paddingBottom: `${spacing.sm}px` }}>
         v{window.__pearVersion || ''} · <button onClick={() => { window.callBare('haptic:tap'); setNotesOpen(true); }} style={{ background: 'none', border: 'none', minHeight: '44px', padding: '8px 4px', color: colors.primary, font: 'inherit', cursor: 'pointer' }}>What's new</button>
       </div>
 
       {notesOpen && <WhatsNew onClose={() => setNotesOpen(false)} />}
+      {licensesOpen && <Licenses onClose={() => setLicensesOpen(false)} />}
 
       {walletModal && (
         <BottomSheet

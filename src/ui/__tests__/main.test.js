@@ -43,6 +43,19 @@ describe('callBare IPC helper', () => {
     }
   });
 
+  test.each(['qr:scan', 'avatar:pickPhoto', 'file:pick', 'file:save'])('%s waits as long as the person needs', async (method) => {
+    jest.useFakeTimers();
+    try {
+      const promise = window.callBare(method);
+      const { id } = JSON.parse(window.ReactNativeWebView.postMessage.mock.calls[0][0]);
+      jest.advanceTimersByTime(10 * 60000);
+      window.__pearResponse(id, 'done');
+      await expect(promise).resolves.toBe('done');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   test('a delivered response clears the timeout (no late rejection)', async () => {
     jest.useFakeTimers();
     try {

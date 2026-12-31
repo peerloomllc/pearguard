@@ -12,6 +12,8 @@ let nextId = 1;
 // Reject a call whose reply never arrives (worklet died, RN dropped the response)
 // so a spinner cannot hang forever. Matches the RN shell's own IPC timeout.
 const CALL_TIMEOUT_MS = 30000;
+// These wait for a person, who may take as long as they like.
+const NO_TIMEOUT = new Set(['qr:scan', 'avatar:pickPhoto', 'file:pick', 'file:save']);
 
 // Called by RN shell when bare responds to a request
 window.__pearResponse = function (id, result, error) {
@@ -74,7 +76,7 @@ window.onBareEvent = function (eventName, handler) {
 window.callBare = function (method, args) {
   return new Promise((resolve, reject) => {
     const id = nextId++;
-    const timer = setTimeout(function () {
+    const timer = !NO_TIMEOUT.has(method) && setTimeout(function () {
       if (pending[id]) {
         delete pending[id];
         reject(new Error('callBare timed out: ' + method));

@@ -1,127 +1,45 @@
 import React, { useState, useEffect } from 'react';
-import { useTheme } from '../theme.js';
 import Button from './primitives/Button.jsx';
 import Modal from './primitives/Modal.jsx';
 import { useErrorPopup } from './primitives/ErrorPopup.jsx';
 
-// mode: 'export' | 'import'
-export default function DeviceBackupModal({ visible, mode, onClose }) {
-  const { colors, spacing, typography } = useTheme();
-  const [stage, setStage] = useState('idle'); // idle | working | done
-  const [summary, setSummary] = useState(null);
+// Settings: save a backup of the parent's children, rules and settings to a file.
+export default function DeviceBackupModal({ visible, onClose }) {
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(null); // number of children in the file
   const [errorPopup, showError] = useErrorPopup();
 
-  useEffect(() => {
-    if (!visible) { setStage('idle'); setSummary(null); }
-  }, [visible]);
+  useEffect(() => { if (!visible) setSaved(null); }, [visible]);
 
-  const isExport = mode === 'export';
-  const title = isExport ? 'Export Device Backup' : 'Import Device Backup';
-
-  async function handleExport() {
+  async function save() {
     window.callBare('haptic:tap');
-    setStage('working');
+    setBusy(true);
     try {
       const res = await window.callBare('backup:export');
-      const filename = `pearguard-backup-${Date.now()}.json`;
-      await window.callBare('file:save', { filename, content: res.json });
-      setSummary({ peerCount: res.peerCount, policyCount: res.policyCount, bytes: res.json.length });
-      setStage('done');
+      await window.callBare('file:save', { filename: `pearguard-backup-${Date.now()}.json`, content: res.json });
+      setSaved(res.peerCount);
     } catch (e) {
       showError(String(e?.message || e));
-      setStage('idle');
     }
-  }
-
-  async function handleImport() {
-    window.callBare('haptic:tap');
-    setStage('working');
-    try {
-      const picked = await window.callBare('file:pick');
-      if (!picked || picked.canceled) { setStage('idle'); return; }
-      const text = picked.content || '';
-      if (!text.trim()) throw new Error('Selected file is empty.');
-      const res = await window.callBare('backup:import', { jsonString: text });
-      setSummary({ paired: res.paired || [] });
-      setStage('done');
-    } catch (e) {
-      showError(String(e?.message || e));
-      setStage('idle');
-    }
+    setBusy(false);
   }
 
   return (<>
     <Modal
       visible={visible}
       onClose={onClose}
-      title={title}
-      footer={renderFooter()}
+      title={saved === null ? 'Save a backup?' : 'Backup saved'}
+      footer={saved === null ? <>
+        <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); onClose(); }} style={{ flex: 1 }}>Cancel</Button>
+        <Button disabled={busy} onClick={save} style={{ flex: 1 }}>Save backup</Button>
+      </> : <Button onClick={onClose} style={{ flex: 1 }}>Done</Button>}
     >
-      {renderBody()}
+      <div style={{ textAlign: 'center' }}>
+        {saved === null
+          ? "The file holds your children, their rules and your settings. Anyone who has it can control your children's devices. Keep it where only you can open it, for example in a password manager. Do not send it by email or chat."
+          : `It holds ${saved} ${saved === 1 ? 'child' : 'children'} and their rules. Anyone who has the file can control their ${saved === 1 ? 'device' : 'devices'}, so keep it where only you can open it.`}
+      </div>
     </Modal>
     {errorPopup}
   </>);
-
-  function renderBody() {
-    if (stage === 'working') return <div style={{ textAlign: 'center', color: colors.text.muted }}>Working...</div>;
-    if (isExport) {
-      if (stage === 'done' && summary) {
-        return (
-          <div style={{ ...typography.body, color: colors.text.primary }}>
-            Backup file saved ({summary.bytes.toLocaleString()} bytes).
-            Includes {summary.peerCount} paired {summary.peerCount === 1 ? 'child' : 'children'} and {summary.policyCount} {summary.policyCount === 1 ? 'policy' : 'policies'}.
-            <div style={{ marginTop: `${spacing.md}px`, color: colors.warning || colors.error }}>
-              ⚠️ This backup contains your parent identity secret key. Treat it like a password - anyone with this file can impersonate you to your children. Store it in a password manager or encrypted location, not email or chat.
-            </div>
-          </div>
-        );
-      }
-      return (
-        <div style={{ ...typography.body, color: colors.text.primary }}>
-          Exports your full parent state: identity, profile, settings, paired children, and all policies.
-          <div style={{ marginTop: `${spacing.md}px`, color: colors.warning || colors.error }}>
-            ⚠️ Contains your identity secret key. Store securely.
-          </div>
-        </div>
-      );
-    }
-    // Import
-    if (stage === 'done' && summary) {
-      return (
-        <div style={{ ...typography.body, color: colors.text.primary }}>
-          Backup imported. Restored {summary.paired.length} paired {summary.paired.length === 1 ? 'child' : 'children'}.
-          <div style={{ marginTop: `${spacing.md}px`, color: colors.text.muted }}>
-            Close and reopen the app to reconnect peers. Children will come online as they join the network.
-          </div>
-        </div>
-      );
-    }
-    return (
-      <div style={{ ...typography.body, color: colors.text.primary }}>
-        Pick a backup JSON file. This replaces this device's identity, children list, and policies.
-        <div style={{ marginTop: `${spacing.md}px`, color: colors.warning || colors.error }}>
-          Only works on a fresh install with no existing identity. If you've already set up this device, clear app data first.
-        </div>
-      </div>
-    );
-  }
-
-  function renderFooter() {
-    if (stage === 'working') return null;
-    if (stage === 'done') return <Button onClick={onClose} style={{ flex: 1 }}>Done</Button>;
-    if (isExport) {
-      return (
-        <>
-          <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); onClose(); }} style={{ flex: 1 }}>Cancel</Button>
-          <Button icon="Export" onClick={handleExport} style={{ flex: 1 }}>Save backup</Button>
-        </>
-      );
-    }
-    return (
-      <>
-        <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); onClose(); }} style={{ flex: 1 }}>Cancel</Button>
-        <Button icon="DownloadSimple" onClick={handleImport} style={{ flex: 1 }}>Import backup</Button>
-      </>
-    );
-  }
 }

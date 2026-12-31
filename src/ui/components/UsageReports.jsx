@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useTheme } from '../theme.js';
+import { clock } from '../time.js';
 import Icon from '../icons.js';
 import Chip from './primitives/Chip.jsx';
 import IconButton from './primitives/IconButton.jsx';
@@ -121,7 +122,7 @@ function HourlyChart({ sessions, colors }) {
           fill={colors.text.muted}
           fontSize="12"
         >
-          {h === 0 ? '12a' : h < 12 ? `${h}a` : h === 12 ? '12p' : `${h - 12}p`}
+          {window.__pear24h ? h : h === 0 ? '12a' : h < 12 ? `${h}a` : h === 12 ? '12p' : `${h - 12}p`}
         </text>
       ))}
     </svg>
@@ -565,10 +566,9 @@ function AppDrillDown({ childPublicKey, colors, spacing, radius }) {
                     {appSessions.map((s, i) => {
                       const start = new Date(s.startedAt);
                       const end = s.endedAt ? new Date(s.endedAt) : null;
-                      const fmt = (d) => d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
                       return (
                         <div key={i} style={{ display: 'flex', justifyContent: 'space-between', padding: '3px 0', fontSize: '13px' }}>
-                          <span style={{ color: colors.text.secondary }}>{fmt(start)} - {end ? fmt(end) : 'now'}</span>
+                          <span style={{ color: colors.text.secondary }}>{clock(start)} - {end ? clock(end) : 'now'}</span>
                           <span style={{ color: colors.text.muted }}>{formatSeconds(s.durationSeconds)}</span>
                         </div>
                       );

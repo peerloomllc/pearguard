@@ -65,7 +65,7 @@ export default function PresetModal({ childPublicKey, policy, visible, onClose, 
     >
       {applied ? (
         <div style={{ textAlign: 'center', ...typography.body, color: colors.text.primary }}>
-          The <strong>{applied.label}</strong> preset is now active. Fine-tune limits, bedtime and per-app approvals any time from Rules and Apps.
+          The <strong>{applied.label}</strong> rules are on. You can change them in Rules and Apps.
         </div>
       ) : selected ? (
         <div style={{ ...typography.body, color: colors.text.secondary }}>
@@ -73,13 +73,13 @@ export default function PresetModal({ childPublicKey, policy, visible, onClose, 
           <p style={{ ...typography.caption, color: colors.text.muted }}>
             {selected.id === 'allowlist'
               ? 'This blocks every app now and clears limits and bedtime. You then approve the apps you want in the Apps tab.'
-              : 'This replaces the daily limit, category limits and bedtime with the preset. Your per-app approvals are kept.'}
+              : 'This replaces the daily limit, the category limits and bedtime. Apps you approved stay approved.'}
           </p>
         </div>
       ) : (
         <>
           <div style={{ ...typography.caption, color: colors.text.secondary, marginBottom: `${spacing.md}px` }}>
-            Start from a sensible baseline, then adjust. You can re-apply or change everything later.
+            Choose an age. You can change everything later.
           </div>
           {PRESET_LIST.map((preset) => (
             <button key={preset.id} style={cardStyle} onClick={() => { window.callBare('haptic:tap'); setSelected(preset); }}>

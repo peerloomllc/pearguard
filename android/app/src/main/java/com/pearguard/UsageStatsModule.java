@@ -1441,8 +1441,8 @@ public class UsageStatsModule extends ReactContextBaseJavaModule {
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(reactContext, REQUEST_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle(childName + " used PIN override")
-                .setContentText(childName + " bypassed " + appName + " using the PIN")
+                .setContentTitle(childName + " used the parent PIN")
+                .setContentText(childName + " opened " + appName + " with the PIN")
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setAutoCancel(true)
                 .setContentIntent(pi);

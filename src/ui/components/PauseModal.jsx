@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useTheme } from '../theme.js';
+import { clock } from '../time.js';
 import Modal from './primitives/Modal.jsx';
 import { useErrorPopup } from './primitives/ErrorPopup.jsx';
 import Button from './primitives/Button.jsx';
@@ -25,7 +26,7 @@ function formatUntil(ts) {
   try {
     const d = new Date(ts);
     const sameDay = d.toDateString() === new Date().toDateString();
-    const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    const time = clock(ts);
     return sameDay ? time : `${d.toLocaleDateString([], { weekday: 'short' })} ${time}`;
   } catch {
     return '';
@@ -67,7 +68,7 @@ export default function PauseModal({ child, targets, pauseUntil, visible, onClos
       {isPaused ? (
         <>
           <div style={{ textAlign: 'center', marginBottom: `${spacing.md}px`, ...typography.body, color: colors.text.primary }}>
-            All limits, schedules and blocks are suspended until <strong>{formatUntil(pauseUntil)}</strong>.
+            No limits and no blocked apps until <strong>{formatUntil(pauseUntil)}</strong>.
           </div>
           <Button variant="danger" icon="LockSimple" disabled={busy} onClick={() => setPause(0)} style={{ width: '100%' }}>
             Resume protection now
@@ -76,7 +77,7 @@ export default function PauseModal({ child, targets, pauseUntil, visible, onClos
       ) : (
         <>
           <div style={{ textAlign: 'center', marginBottom: `${spacing.md}px`, ...typography.caption, color: colors.text.secondary }}>
-            Temporarily allow every app - no limits, schedules or blocks - for a sick day, trip or reward. Protection resumes automatically.
+            Every app opens, without limits or blocked times, for example on a sick day or a trip. Protection comes back by itself.
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: `${spacing.sm}px` }}>
             {DURATIONS.map((d) => (

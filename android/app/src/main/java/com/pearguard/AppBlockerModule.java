@@ -1125,24 +1125,20 @@ public class AppBlockerModule extends AccessibilityService {
             }
 
             if ("block".equals(mode)) {
-                return inWindow ? "Blocked from " + fmt12(start) + " to " + fmt12(end) + "." : null;
+                return inWindow ? "Blocked from " + clock(start) + " to " + clock(end) + "." : null;
             }
             // allow: blocked whenever we're outside the window.
-            return inWindow ? null : "Allowed only " + fmt12(start) + " to " + fmt12(end) + ".";
+            return inWindow ? null : "Allowed only " + clock(start) + " to " + clock(end) + ".";
         } catch (Exception ignored) {}
         return null;
     }
 
-    /** Format "HH:MM" (24h) as a 12-hour clock time, e.g. "16:00" -> "4:00 PM". */
-    private String fmt12(String hhmm) {
+    /** "16:00" the way this phone shows times: 4:00 PM or 16:00. */
+    private String clock(String hhmm) {
         try {
             String[] p = hhmm.split(":");
-            int h = Integer.parseInt(p[0]);
-            int m = Integer.parseInt(p[1]);
-            String ap = h < 12 ? "AM" : "PM";
-            int h12 = h % 12;
-            if (h12 == 0) h12 = 12;
-            return h12 + ":" + String.format("%02d", m) + " " + ap;
+            Calendar c = new java.util.GregorianCalendar(2000, 0, 1, Integer.parseInt(p[0]), Integer.parseInt(p[1]));
+            return android.text.format.DateFormat.getTimeFormat(this).format(c.getTime());
         } catch (Exception e) {
             return hhmm;
         }
@@ -1843,7 +1839,7 @@ public class AppBlockerModule extends AccessibilityService {
             Toast.makeText(this, "Request sent to parent", Toast.LENGTH_SHORT).show();
         } else {
             TimeRequestQueueHelper.enqueue(this, packageName, getAppName(packageName), "approval", 0);
-            Toast.makeText(this, "Request queued — will sync to parent shortly", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "Request saved. Your parent gets it soon.", Toast.LENGTH_LONG).show();
         }
         // Track that a request was sent — suppresses the overlay from re-appearing
         // over the home screen while waiting for the parent's response.
@@ -1994,7 +1990,7 @@ public class AppBlockerModule extends AccessibilityService {
                     } else {
                         TimeRequestQueueHelper.enqueue(this, packageName, getAppName(packageName),
                                 requestType, durationSeconds, deviceScope ? "device" : null);
-                        Toast.makeText(this, "Request queued — will sync to parent shortly", Toast.LENGTH_LONG).show();
+                        Toast.makeText(this, "Request saved. Your parent gets it soon.", Toast.LENGTH_LONG).show();
                     }
                     pendingRequestPackages.add(packageName);
 

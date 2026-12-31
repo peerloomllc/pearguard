@@ -1,15 +1,26 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
-import AppWindowModal, { summarizeWindow, fmt12 } from '../components/AppWindowModal.jsx';
+import AppWindowModal, { summarizeWindow } from '../components/AppWindowModal.jsx';
+import { clockOf } from '../time.js';
 
 beforeEach(() => { window.callBare = jest.fn(); });
 
-describe('summarizeWindow / fmt12', () => {
-  test('fmt12 converts 24h to 12h', () => {
-    expect(fmt12('16:00')).toBe('4:00 PM');
-    expect(fmt12('08:05')).toBe('8:05 AM');
-    expect(fmt12('00:30')).toBe('12:30 AM');
-    expect(fmt12('12:00')).toBe('12:00 PM');
+describe('summarizeWindow and clockOf', () => {
+  afterEach(() => { delete window.__pear24h; });
+
+  test('times follow the phone: 12 hours', () => {
+    window.__pear24h = false;
+    expect(clockOf('16:00')).toBe('4:00 PM');
+    expect(clockOf('08:05')).toBe('8:05 AM');
+    expect(clockOf('00:30')).toBe('12:30 AM');
+    expect(clockOf('12:00')).toBe('12:00 PM');
+  });
+
+  test('times follow the phone: 24 hours', () => {
+    window.__pear24h = true;
+    expect(clockOf('16:00')).toBe('16:00');
+    expect(clockOf('00:30')).toBe('00:30');
+    expect(summarizeWindow({ mode: 'block', days: [1], start: '08:00', end: '15:00' })).toBe('Blocked 08:00-15:00');
   });
 
   test('summarizeWindow labels allow vs block', () => {

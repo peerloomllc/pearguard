@@ -27,6 +27,9 @@ export function setBareCaller (fn: (method: string, args: any) => Promise<any>) 
 
 export function getBareCaller() { return _callBare }
 
+let _stopEngine = () => {}
+export function setEngineStopper (fn: () => void) { _stopEngine = fn }
+
 export default function SetupScreen () {
   // Large text scrolls, but not under the status bar or the navigation bar.
   const insets = useSafeAreaInsets()
@@ -62,6 +65,8 @@ export default function SetupScreen () {
       await _callBare('backup:import', { jsonString: content, allowOverwrite: true })
       setLoading(false)
       setStep('restored')
+      _stopEngine()
+      setTimeout(() => router.replace('/'), 2500)
     } catch (e: any) {
       setError(e?.message || 'Failed to restore backup.')
       setLoading(false)
@@ -125,9 +130,7 @@ export default function SetupScreen () {
         </View>
         <Text style={styles.title} accessibilityRole="header">Backup restored</Text>
         <Text style={styles.subtitle}>
-          Your parent identity, paired children, and policies have been restored.
-          {'\n\n'}
-          Please force-close PearGuard and reopen it to finish loading the restored state.
+          Your children and their rules are back. PearGuard is starting again.
         </Text>
       </View>
     )
@@ -182,7 +185,7 @@ export default function SetupScreen () {
           <View style={[styles.iconCircle, styles.iconCircleGreen]}>
             <NativeIcon name="LockSimple" size={32} color={colors.primaryLight} />
           </View>
-          <Text style={styles.title} accessibilityRole="header">Set Override PIN</Text>
+          <Text style={styles.title} accessibilityRole="header">Set a parent PIN</Text>
           <Text style={styles.subtitle}>
             This PIN is for you. Type it on your child's phone to open a blocked app for a
             short time. Keep it to yourself: it can also remove supervision. You can change it later in Settings.

@@ -59,7 +59,7 @@ describe('backup / device-backup', () => {
     const env = JSON.parse(json)
     env.payload.exportedAt = 0
     expect(() => parseAndVerify(JSON.stringify(env), KIND_BACKUP))
-      .toThrow(/signature/)
+      .toThrow(/not from PearGuard/)
   })
 
   test('swapped signer rejected', () => {
@@ -76,17 +76,17 @@ describe('backup / device-backup', () => {
     const json = buildBackup({ identity, peers: [], policies: {} })
     const env = JSON.parse(json)
     env.payload.version = 999
-    expect(() => parseAndVerify(JSON.stringify(env), KIND_BACKUP)).toThrow(/version/)
+    expect(() => parseAndVerify(JSON.stringify(env), KIND_BACKUP)).toThrow(/newer PearGuard/)
   })
 
   test('wrong kind rejected when gated', () => {
     const identity = hexIdentity()
     const json = buildRulesExport(samplePolicy(), 'bb'.repeat(32), identity)
-    expect(() => parseAndVerify(json, KIND_BACKUP)).toThrow(/expected/)
+    expect(() => parseAndVerify(json, KIND_BACKUP)).toThrow(/different kind/)
   })
 
   test('malformed JSON rejected', () => {
-    expect(() => parseAndVerify('not json', KIND_BACKUP)).toThrow(/invalid JSON/)
+    expect(() => parseAndVerify('not json', KIND_BACKUP)).toThrow(/not from PearGuard/)
   })
 })
 

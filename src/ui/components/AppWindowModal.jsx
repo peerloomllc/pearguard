@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useTheme } from '../theme.js';
+import { clockOf } from '../time.js';
 import Modal from './primitives/Modal.jsx';
 import { useErrorPopup } from './primitives/ErrorPopup.jsx';
 import Button from './primitives/Button.jsx';
@@ -11,19 +12,10 @@ import Chip from './primitives/Chip.jsx';
 
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-export function fmt12(hhmm) {
-  try {
-    const [h, m] = String(hhmm).split(':').map(Number);
-    const ap = h < 12 ? 'AM' : 'PM';
-    const h12 = h % 12 === 0 ? 12 : h % 12;
-    return `${h12}:${String(m).padStart(2, '0')} ${ap}`;
-  } catch { return hhmm; }
-}
-
 // Short label for the row button, e.g. "Only 4:00 PM-6:00 PM" or "Blocked 8:00 AM-3:00 PM".
 export function summarizeWindow(win) {
   if (!win || (win.mode !== 'allow' && win.mode !== 'block') || !win.days || !win.days.length) return null;
-  const range = `${fmt12(win.start)}-${fmt12(win.end)}`;
+  const range = `${clockOf(win.start)}-${clockOf(win.end)}`;
   return win.mode === 'allow' ? `Only ${range}` : `Blocked ${range}`;
 }
 
@@ -73,7 +65,7 @@ export default function AppWindowModal({ appName, window: win, visible, onClose,
     <Modal
       visible={visible}
       onClose={onClose}
-      title={`Time window - ${appName}`}
+      title={`App hours for ${appName}`}
       footer={<>
         <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); onClose(); }} style={{ flex: 1 }}>Cancel</Button>
         <Button onClick={() => { window.callBare('haptic:tap'); save(); }} style={{ flex: 1 }}>Save</Button>
@@ -85,8 +77,8 @@ export default function AppWindowModal({ appName, window: win, visible, onClose,
       </div>
       <div style={{ ...typography.caption, color: colors.text.secondary, marginBottom: `${spacing.md}px` }}>
         {mode === 'allow'
-          ? `${appName} is blocked except during this window.`
-          : `${appName} is blocked during this window.`}
+          ? `${appName} only opens during these hours.`
+          : `${appName} is blocked during these hours.`}
       </div>
 
       <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: `${spacing.xs}px`, marginBottom: `${spacing.md}px` }}>

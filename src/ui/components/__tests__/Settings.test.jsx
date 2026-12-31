@@ -113,7 +113,7 @@ test('display name input onBlur calls identity:setName', async () => {
 // child make itself unreachable to the parent on exactly the networks where the
 // relay is the only thing keeping enforcement working.
 
-const RELAY_LABEL = 'Use the relay when a direct connection fails';
+const RELAY_LABEL = 'Use our relay when the devices cannot connect directly';
 
 function mockBare(overrides = {}) {
   window.callBare = jest.fn((method) => {
@@ -352,3 +352,43 @@ test('flipping the toggle while a chip save is pending is not undone by it', asy
   const last = savesOf()[1][1].settings
   expect(last).toEqual({ timeRequestMinutes: [15, 30, 60], warningMinutes: [5, 10], autoApproveNewApps: true })
 })
+
+describe('Free up space', () => {
+  function answer(methods) {
+    window.callBare.mockImplementation((method) => {
+      if (method in methods) return typeof methods[method] === 'function' ? methods[method]() : Promise.resolve(methods[method]);
+      if (method === 'settings:get') return Promise.resolve({ timeRequestMinutes: [15, 30], warningMinutes: [5] });
+      return Promise.resolve(null);
+    });
+  }
+  async function ask() {
+    render(<Settings />);
+    fireEvent.click(await screen.findByRole('button', { name: /^Free up space/ }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Free up space' }).pop());
+    return screen.findByText(/Free up about/);
+  }
+
+  test('asks first and deletes only after Delete', async () => {
+    answer({ 'storage:analyze': { reclaimableBytes: 12 * 1024 * 1024 }, 'storage:rebuild': { freed: 11 * 1024 * 1024 } });
+    await ask();
+    expect(window.callBare).not.toHaveBeenCalledWith('storage:rebuild');
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(await screen.findByText(/ freed$/)).toBeInTheDocument();
+    expect(screen.queryByText(/Free up about/)).toBeNull();
+  });
+
+  test('Cancel deletes nothing', async () => {
+    answer({ 'storage:analyze': { reclaimableBytes: 5000 } });
+    await ask();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByText(/Free up about/)).toBeNull();
+    expect(window.callBare).not.toHaveBeenCalledWith('storage:rebuild');
+  });
+
+  test('says so when it did not work', async () => {
+    answer({ 'storage:analyze': { reclaimableBytes: 5000 }, 'storage:rebuild': () => Promise.reject(new Error('disk')) });
+    await ask();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(await screen.findByText('That did not work')).toBeInTheDocument();
+  });
+});

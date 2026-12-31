@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useTheme } from '../theme.js';
+import { dateAndClock } from '../time.js';
 import Icon from '../icons.js';
 import Card from './primitives/Card.jsx';
 import Button from './primitives/Button.jsx';
@@ -20,7 +21,7 @@ const TYPE_META = {
   time_request:    { label: 'Time Request',     icon: 'Clock' },
   app_installed:   { label: 'App Installed',    icon: 'Plus' },
   app_uninstalled: { label: 'App Uninstalled',  icon: 'Trash' },
-  pin_override:    { label: 'PIN Override',     icon: 'LockSimpleOpen' },
+  pin_override:    { label: 'Opened with PIN',    icon: 'LockSimpleOpen' },
   pin_failure:     { label: 'PIN Guessing',     icon: 'Warning' },
   grant_undelivered: { label: 'Time Not Delivered', icon: 'Clock' },
   parent_added:    { label: 'Parent Added',     icon: 'User' },
@@ -47,7 +48,7 @@ function typeColor(type, colors) {
 }
 
 function formatTime(ts) {
-  try { return new Date(ts).toLocaleString(); } catch { return ts; }
+  try { return dateAndClock(ts); } catch { return ts; }
 }
 
 function formatSeconds(s) {

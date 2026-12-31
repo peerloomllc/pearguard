@@ -98,7 +98,7 @@ function PinSetupOverlay({ onDone }) {
         marginBottom: `${spacing.xxl}px`,
       }}>
         <h2 style={{ ...typography.heading, color: colors.text.primary, marginBottom: `${spacing.sm}px`, marginTop: 0 }}>
-          Set Override PIN
+          Set a parent PIN
         </h2>
         <p style={{ ...typography.caption, color: colors.text.secondary, marginBottom: `${spacing.xl}px`, marginTop: 0 }}>
           This PIN is for you. Type it on your child's phone to open a blocked app for a short time. Keep it to yourself: it can also remove supervision.

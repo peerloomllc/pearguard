@@ -31,7 +31,7 @@ export const PARENT_TOUR_SLIDES = [
   },
   {
     title: 'Set quiet hours',
-    body: 'The Rules tab lets you block apps during specific times like bedtime or school. Pick days and times, then choose any apps that stay allowed during the window.',
+    body: 'The Rules tab lets you block apps during specific times like bedtime or school. Pick days and times, then choose any apps that still open during that time.',
     targetId: 'child-tab-rules',
     navigate: nav('child:rules'),
   },
@@ -42,7 +42,7 @@ export const PARENT_TOUR_SLIDES = [
     navigate: nav('child:activity'),
   },
   {
-    title: 'Optional: set an Override PIN',
+    title: 'Optional: set a parent PIN',
     body: "This PIN is for you. Type it on your child's phone to open a blocked app for a short time. Keep it to yourself: it can also remove supervision. Each use shows up in your Activity log.",
     targetId: 'settings-override-pin',
     navigate: nav('settings'),

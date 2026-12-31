@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react'
 import { useTheme } from '../theme.js'
+import { clock } from '../time.js'
 import Button from './primitives/Button.jsx'
 import { useErrorPopup } from './primitives/ErrorPopup.jsx'
 
@@ -114,7 +115,7 @@ export default function ChildRequests({ embedded = false } = {}) {
                 {req.packageName === 'general' ? 'More screen time' : (req.appName || req.packageName)}
               </div>
               <div style={{ ...typography.caption, color: colors.text.muted, marginTop: `${spacing.xs}px` }}>
-                {new Date(req.requestedAt).toLocaleTimeString()}
+                {clock(req.requestedAt)}
               </div>
               {req.status === 'denied' && req.denyNote && (
                 <div style={{ ...typography.caption, color: colors.text.secondary, marginTop: `${spacing.xs}px`, fontStyle: 'italic' }}>

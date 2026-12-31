@@ -2,6 +2,19 @@
 
 Per-app decision log for PearGuard. Append-only, newest on top. See `/home/tim/peerloomllc/CONSTITUTION.md` §4 for the entry format.
 
+## 2026-12-31 - on Android the engine also starts without a page
+
+Tier: T2
+Context: the engine that connects the phones started together with the page. After a restart, an update or when Android had ended the app, a phone stayed disconnected until PearGuard opened. A parent's phone may not open the app by itself, and behind a lock screen a page does not start completely.
+Choice:
+- The services start the engine through a React Native background task (`EngineStarter.java`, `index.js`), as PearCircle does. PearGuard no longer opens itself.
+- One start at a time for the page and the task (`startEngine` in `app/index.tsx`), because the data may only be opened once. A page that opens later joins the running engine.
+- The task ends when the engine is ready, at the latest after 60 seconds. There is no wake lock.
+- An update of the app starts the service too (`MY_PACKAGE_REPLACED`).
+Alternatives: a notification "Tap to connect again". Rejected because a parent would have to notice and tap it every time. A service of its own for the task, as in PearCircle: not needed, the running services keep the process alive.
+Limits: some phone makers hold back the restart and update signals until the owner allows PearGuard to start automatically (seen on a TCL). On a child's phone the accessibility service starts PearGuard anyway.
+Compat: no message or data changes. iPhone uses the same `startEngine`, always with a page.
+
 ## 2026-12-30 - a blocked program on a PC is closed, and the PC knows its own programs better
 
 Tier: T2

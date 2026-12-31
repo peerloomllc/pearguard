@@ -1,7 +1,6 @@
 package com.pearguard;
 
 import android.content.Context;
-import android.content.Intent;
 import android.content.SharedPreferences;
 
 import androidx.annotation.NonNull;
@@ -21,10 +20,9 @@ import org.json.JSONArray;
  *     a duration on the block overlay while the RN bridge is detached)
  *
  * Bridge alive → emits onUsageFlush / onTimeRequestDrain so JS sends the
- * payloads to bare. Bridge dead → MainActivity is launched (no animation,
- * moveTaskToBack 10 s later) to restart the RN lifecycle. A pending time
- * request bypasses the 30-min usage staleness gate so the kid's request
- * does not sit on disk for half an hour.
+ * payloads to bare. Bridge dead → EngineStarter starts it without opening
+ * the app. A pending time request bypasses the 30-min usage staleness gate so
+ * the kid's request does not sit on disk for half an hour.
  */
 public class UsageFlushWorker extends Worker {
 
@@ -82,13 +80,7 @@ public class UsageFlushWorker extends Worker {
             }
         }
 
-        // Launch MainActivity to restart full RN lifecycle.
-        // FLAG_ACTIVITY_NO_ANIMATION minimizes visual disruption to the child.
-        Intent intent = new Intent(ctx, MainActivity.class);
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
-                | Intent.FLAG_ACTIVITY_NO_ANIMATION);
-        intent.putExtra("usage_flush_wake", true);
-        ctx.startActivity(intent);
+        EngineStarter.start(ctx);
 
         return Result.success();
     }

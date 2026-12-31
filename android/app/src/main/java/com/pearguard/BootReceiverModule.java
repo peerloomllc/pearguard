@@ -7,10 +7,10 @@ import android.content.SharedPreferences;
 import android.os.Build;
 
 /**
- * Listens for BOOT_COMPLETED (and QUICKBOOT_POWERON for some OEMs).
- * Starts the foreground service matching this device's role so monitoring
- * (parent) or enforcement (child) resumes immediately after the device
- * reboots — without requiring the user to open the app.
+ * Listens for BOOT_COMPLETED (and QUICKBOOT_POWERON for some OEMs) and for an update
+ * of the app, which ends it. Starts the foreground service matching this device's role
+ * so monitoring (parent) or enforcement (child) resumes immediately - without requiring
+ * the user to open the app.
  *
  * The role is read from the "pearguard_mode" SharedPreferences entry, which
  * is persisted by UsageStatsModule.startParentService() (parent) and
@@ -24,7 +24,8 @@ public class BootReceiverModule extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         String action = intent.getAction();
         if (!Intent.ACTION_BOOT_COMPLETED.equals(action) &&
-            !"android.intent.action.QUICKBOOT_POWERON".equals(action)) {
+            !"android.intent.action.QUICKBOOT_POWERON".equals(action) &&
+            !Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
             return;
         }
 

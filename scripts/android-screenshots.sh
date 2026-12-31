@@ -23,7 +23,7 @@ APK_PATH="${APK_PATH:-$REPO_ROOT/android/app/build/outputs/apk/debug/app-debug.a
 
 OUT_DIR="${OUT_DIR:-$REPO_ROOT/metadata/android/screenshots}"
 SCENES=(1 2 3 4 5 6 7 8 9 10)
-APPEARANCES=(light)
+APPEARANCES=(dark)
 
 # AVDs from ANDROID_SCREENSHOT_AVDS (space-separated, set in scripts/app.conf)
 # or fall back to a single phone. Play Store requires at least one phone.
@@ -68,7 +68,7 @@ enable_demo_mode() {
   "$ADB" -s "$serial" shell am broadcast -a com.android.systemui.demo -e command clock -e hhmm 0941 >/dev/null
   "$ADB" -s "$serial" shell am broadcast -a com.android.systemui.demo -e command battery -e level 100 -e plugged false >/dev/null
   "$ADB" -s "$serial" shell am broadcast -a com.android.systemui.demo -e command network -e wifi show -e level 4 >/dev/null
-  "$ADB" -s "$serial" shell am broadcast -a com.android.systemui.demo -e command network -e mobile show -e datatype none -e level 4 >/dev/null
+  "$ADB" -s "$serial" shell am broadcast -a com.android.systemui.demo -e command network -e mobile hide >/dev/null
   "$ADB" -s "$serial" shell am broadcast -a com.android.systemui.demo -e command notifications -e visible false >/dev/null
 }
 
@@ -117,6 +117,8 @@ for avd in "${AVDS[@]}"; do
     "$ADB" -s "$SERIAL" shell pm grant "$APP_ID" "$perm" >/dev/null 2>&1 || true
   done
   enable_demo_mode "$SERIAL"
+  # The size of the phone frame's screen, so nothing is cut off or shrunk
+  "$ADB" -s "$SERIAL" shell wm size 1080x2340 >/dev/null
 
   # Warm up: first cold launch is slow (Bare worklet bundle load). Run once
   # and wait so subsequent scene launches start from a warm filesystem cache.
@@ -167,6 +169,7 @@ for avd in "${AVDS[@]}"; do
 
   "$ADB" -s "$SERIAL" shell am force-stop "$APP_ID" >/dev/null || true
   disable_demo_mode "$SERIAL"
+  "$ADB" -s "$SERIAL" shell wm size reset >/dev/null || true
   "$ADB" -s "$SERIAL" emu kill >/dev/null 2>&1 || true
   wait $EMU_PID 2>/dev/null || true
 done

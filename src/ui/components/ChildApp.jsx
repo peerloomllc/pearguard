@@ -86,6 +86,8 @@ function ChildAppInner() {
   return (
     <div style={{
       display: 'flex', flexDirection: 'column', height: '100vh',
+      // The Android shell leaves this room itself.
+      paddingTop: window.__pearPlatform === 'ios' ? 'env(safe-area-inset-top, 0px)' : 0,
       backgroundColor: colors.surface.base, ...typography.body,
     }}>
       <div style={{ flex: 1, overflowY: 'auto' }}>

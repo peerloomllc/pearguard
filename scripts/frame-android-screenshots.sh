@@ -26,8 +26,8 @@ for avd in "${AVDS[@]}"; do
     for src in "$src_dir/$mode"/scene-*.png; do
       dst="$dst_dir/$mode/$(basename "$src")"
       magick "$FRAME" \
-        \( "$src" -resize 1080x -gravity center -crop 1080x2340+0+0 +repage \) \
-        -geometry -7+6 -compose DstOver -composite \
+        \( "$src" -resize 1080x2340 -gravity center -background black -extent 1080x2340 \) \
+        -gravity northwest -geometry +58+58 -compose DstOver -composite \
         "$dst"
       echo "  framed $dst"
     done

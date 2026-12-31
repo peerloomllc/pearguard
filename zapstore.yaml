@@ -40,16 +40,16 @@ license: MIT
 website: https://github.com/peerloomllc/pearguard
 
 images:
-  - metadata/zapstore/01-light-scene-1.webp
-  - metadata/zapstore/02-light-scene-2.webp
-  - metadata/zapstore/03-light-scene-3.webp
-  - metadata/zapstore/04-light-scene-4.webp
-  - metadata/zapstore/05-light-scene-5.webp
-  - metadata/zapstore/06-light-scene-6.webp
-  - metadata/zapstore/07-light-scene-7.webp
-  - metadata/zapstore/08-light-scene-8.webp
-  - metadata/zapstore/09-light-scene-9.webp
-  - metadata/zapstore/10-light-scene-10.webp
+  - metadata/zapstore/01-scene-1.webp
+  - metadata/zapstore/02-scene-2.webp
+  - metadata/zapstore/03-scene-3.webp
+  - metadata/zapstore/04-scene-4.webp
+  - metadata/zapstore/05-scene-5.webp
+  - metadata/zapstore/06-scene-6.webp
+  - metadata/zapstore/07-scene-7.webp
+  - metadata/zapstore/08-scene-8.webp
+  - metadata/zapstore/09-scene-9.webp
+  - metadata/zapstore/10-scene-10.webp
 
 metadata_sources:
   - github

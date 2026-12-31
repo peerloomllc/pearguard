@@ -51,8 +51,6 @@ import com.facebook.react.bridge.Arguments;
 import com.facebook.react.bridge.ReactContext;
 import com.facebook.react.bridge.WritableMap;
 import com.facebook.react.modules.core.DeviceEventManagerModule;
-import com.goterl.lazysodium.LazySodiumAndroid;
-import com.goterl.lazysodium.SodiumAndroid;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -609,8 +607,6 @@ public class AppBlockerModule extends AccessibilityService {
     private long dismissedAt = 0;
     private static final long DISMISS_COOLDOWN_MS = 800;
 
-    private LazySodiumAndroid lazySodium;
-
     // --- Lifecycle ---
 
     @Override
@@ -624,7 +620,6 @@ public class AppBlockerModule extends AccessibilityService {
         setServiceInfo(info);
 
         windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
-        lazySodium = new LazySodiumAndroid(new SodiumAndroid());
 
         registerScreenStateReceiver();
         createBypassNotificationChannel();
@@ -2441,10 +2436,7 @@ public class AppBlockerModule extends AccessibilityService {
 
         try {
             byte[] passwordBytes = enteredPin.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-            final int HASH_BYTES = 32; // crypto_generichash_BYTES
-            byte[] computedHash = new byte[HASH_BYTES];
-            lazySodium.getSodium().crypto_generichash(
-                    computedHash, HASH_BYTES, passwordBytes, passwordBytes.length, null, 0);
+            byte[] computedHash = Blake2b256.hash(passwordBytes);
 
             // Check per-parent pinHashes map
             JSONObject pinHashes = policy.optJSONObject("pinHashes");

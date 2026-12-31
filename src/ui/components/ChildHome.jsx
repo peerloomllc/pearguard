@@ -349,7 +349,7 @@ export default function ChildHome({ openDetail, openRequestsSeq = 0 }) {
     detail === 'requests' ? 'Your requests' : ''
 
   return (
-    <div style={{ padding: `${spacing.xl}px`, paddingTop: `calc(${spacing.xl}px + env(safe-area-inset-top, 0px))` }}>
+    <div style={{ padding: `${spacing.xl}px` }}>
       {homeData.locked && (
         <div style={{
           display: 'flex', alignItems: 'center', gap: `${spacing.sm}px`,

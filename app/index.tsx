@@ -8,8 +8,9 @@
 //   4. Handle deep links (pearguard://) and forward to join.tsx
 
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { View, StyleSheet, Platform, DeviceEventEmitter, NativeModules, NativeEventEmitter, PermissionsAndroid, StatusBar, Share, AppState, BackHandler, PixelRatio, useWindowDimensions } from 'react-native'
+import { View, StyleSheet, Platform, DeviceEventEmitter, NativeModules, NativeEventEmitter, PermissionsAndroid, Share, AppState, BackHandler, PixelRatio, useWindowDimensions } from 'react-native'
 import { WebView } from 'react-native-webview'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Worklet } from 'react-native-bare-kit'
 import b4a from 'b4a'
 import { Asset } from 'expo-asset'
@@ -1014,6 +1015,8 @@ export default function Root () {
   // The text follows the phone's text size. Android scales the page's text with
   // textZoom, iPhone with -webkit-text-size-adjust.
   const textSize = textPercent(useWindowDimensions().fontScale)
+  // StatusBar.currentHeight stays 0 when PearGuard was started in the background.
+  const insets = useSafeAreaInsets()
   useEffect(() => {
     if (!isAndroid && webViewReady) webViewRef.current?.injectJavaScript(`document.body.style.webkitTextSizeAdjust='${textSize}%';true;`)
   }, [textSize, webViewReady])
@@ -1536,7 +1539,7 @@ export default function Root () {
   }
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, Platform.OS === 'android' && { paddingTop: insets.top }]}>
       <WebView
         key={webViewKey}
         ref={webViewRef}
@@ -1643,7 +1646,7 @@ export default function Root () {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#111', paddingTop: StatusBar.currentHeight ?? 0 },
+  container: { flex: 1, backgroundColor: '#111' },
   webview:   { flex: 1, backgroundColor: '#111' },
   loading:   { flex: 1, backgroundColor: '#111' },
 })

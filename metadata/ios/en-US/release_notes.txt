@@ -1,13 +1,26 @@
 ## What's Changed
 
 New features
-  - After an update, PearGuard now shows parents what's new. You can read it again any time under About.
+  - Pairing now asks first. Opening an invite link shows a question, and nothing is connected until you agree. An invite works for one device and for 15 minutes.
+  - Adding a second parent now needs the PIN of a parent who is already paired, and the other parents get an alert.
+  - On a child's PC, a program you blocked is now closed. Unsaved work in it is lost. Time limits, bedtime and lock still only cover programs.
+  - PearGuard can now be protected from being uninstalled on your child's Android phone, and you get an alert when someone switches that off. Open PearGuard once on that phone to turn it on.
 
 Improvements
-  - Videos in a small floating window now count toward your child's time limits and close when the app is blocked.
-  - Apps in split screen or in a floating app window now count toward time limits too. A blocked app is covered, even while your child uses something else.
-  - When an app gets blocked, its sound now stops as well.
-  - On a parent's iPhone, PearGuard now goes to sleep when you leave it, so iOS no longer closes it after half a minute.
+  - The phones connect again by themselves after a restart or an update, without anyone opening PearGuard.
+  - The dashboard keeps alerts and requests until you have read or answered them, and says which protection is off.
+  - Text is easier to read, buttons are larger, and PearGuard follows your phone's text size. You can also zoom with two fingers.
+  - Lock, unlock and bonus time ask before they change anything.
+  - Plainer words, and times in your phone's own 12 or 24 hour format.
+  - Your family's data stays on your own phones. It's no longer copied into iCloud or Google backups, and unpairing a child deletes their history from your phone. To move to a new phone, use PearGuard's own backup in Settings.
+  - On a PC, PearGuard checks that an update really comes from PeerLoom before it installs it.
+  - About lists the open source packages PearGuard is built with.
 
 Bug fixes
-  - The "minutes left" warning on your child's phone no longer comes too early. It used to count time on the home screen.
+  - An app that is removed and installed again gets its old rules back.
+  - A request your child sends right after the phone starts now reaches you.
+  - A new app shows you one alert instead of two.
+  - Scanning a code no longer gives up after 30 seconds.
+  - On iPhones with a notch, "Add Child" can be tapped again.
+  - On iPhone, PearGuard no longer stays white after it was in the background for a long time.
+  - While the block screen shows, typing no longer reaches the app underneath.

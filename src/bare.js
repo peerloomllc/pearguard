@@ -25,6 +25,7 @@ const { describeBypassReason } = require('./bypass-reasons')
 const { RELAY_PUBLIC_KEY, RELAY_PREF_KEY, relayEnabledFromPref, relayThroughFor, relayingDht, lastDirectFailure, relayDialCount } = require('./relay')
 const { signMessage, verifyMessage } = require('./message')
 const { createLineDecoder } = require('./line-decoder')
+const { t, setLocale } = require('./i18n.js')
 
 // Hyperswarm can swap a working connection for a dead one; see src/hyperswarmDupPatch.js.
 require('./hyperswarmDupPatch').applyDupFix(Hyperswarm)
@@ -94,6 +95,7 @@ BareKit.IPC.on('data', chunk => {
       continue
     }
     if (msg.method === 'init') {
+      setLocale(msg.locale)
       // The host owns the debug decision (__DEV__ on RN, !app.isPackaged on
       // Electron). Absent flag => stay quiet, so a host that forgets to pass it
       // fails safe into production behaviour rather than shipping verbose logs.
@@ -744,7 +746,7 @@ async function onPeerConnection (conn, info) {
       const profileRaw = await db.get('profile')
       if (profileRaw) profile = profileRaw.value
     } catch { profile = {} }
-    const displayName = profile.displayName || 'Child Device'
+    const displayName = profile.displayName || t('Child Device')
     const avatarThumb = profile.avatar
       ? (profile.avatar.type === 'preset' ? 'preset:' + profile.avatar.id
         : profile.avatar.mime ? 'mime:' + profile.avatar.mime + ';' + (profile.avatar.base64 || profile.avatar.thumb64 || '')
@@ -855,7 +857,7 @@ async function _handlePeerMessage (msg, conn, remoteKeyHex) {
     parentPeers.set(msg.from, {
       conn,
       remoteKeyHex,
-      displayName: (storedPeer.value && storedPeer.value.displayName) || 'Parent',
+      displayName: (storedPeer.value && storedPeer.value.displayName) || t('Parent'),
       topicHex: peer.topicHex || null,
     })
     await flushPendingMessages(conn)
@@ -877,13 +879,13 @@ async function _handlePeerMessage (msg, conn, remoteKeyHex) {
           }
           await db.put('leavePending:' + msg.from, { effectiveAt, requestedAt, at: Date.now() })
           const peerRec = await db.get('peers:' + msg.from).catch(() => null)
-          const childDisplayName = peerRec?.value?.displayName || 'Your child'
+          const childDisplayName = peerRec?.value?.displayName || t('Your child')
           const nowMs = Date.now()
           await db.put('alert:' + msg.from + ':' + nowMs, {
             id: 'leave_scheduled:' + nowMs,
             type: 'leave_scheduled',
             timestamp: nowMs,
-            appDisplayName: childDisplayName + ' asked to remove supervision',
+            appDisplayName: t('{name} asked to remove supervision', { name: childDisplayName }),
             childPublicKey: msg.from,
             childDisplayName,
             effectiveAt,
@@ -916,7 +918,7 @@ async function _handlePeerMessage (msg, conn, remoteKeyHex) {
       // anyway, so it comes back as a new peer.
       if (mode === 'parent') {
         const peerRec = await db.get('peers:' + msg.from).catch(() => null)
-        const childDisplayName = peerRec?.value?.displayName || 'Your child'
+        const childDisplayName = peerRec?.value?.displayName || t('Your child')
         const nowMs = Date.now()
         knownPeerKeys.delete(msg.from)
         await forgetChild(db, msg.from)
@@ -924,7 +926,7 @@ async function _handlePeerMessage (msg, conn, remoteKeyHex) {
           id: 'leave_committed:' + nowMs,
           type: 'leave_committed',
           timestamp: nowMs,
-          appDisplayName: childDisplayName + ' removed supervision',
+          appDisplayName: t('{child} removed supervision', { child: childDisplayName }),
           childPublicKey: msg.from,
           childDisplayName,
         })
@@ -993,7 +995,7 @@ async function _handlePeerMessage (msg, conn, remoteKeyHex) {
         }
       }
       // A request from the home screen has no app, only the 'general' sentinel.
-      const label = packageName === 'general' ? 'more screen time' : (appName || packageName || 'the app')
+      const label = packageName === 'general' ? t('more screen time') : (appName || packageName || t('the app'))
       // notified: the native:showDecisionNotification below already posts it, and
       // the shell would otherwise post a second copy from this event. The desktop
       // shell only acts on the native call, so that one has to stay.
@@ -1142,7 +1144,7 @@ async function _handlePeerMessage (msg, conn, remoteKeyHex) {
     case 'heartbeat': {
       const childPublicKey = msg.from
       const peerRecord = await db.get('peers:' + childPublicKey).catch(() => null)
-      const childDisplayName = peerRecord?.value?.displayName || 'Child'
+      const childDisplayName = peerRecord?.value?.displayName || t('Child')
       let currentAppIcon = null
       // The dashboard card renders currentApp verbatim, and the desktop child
       // sends whatever name its tracker has — a slug, once names are lost to a
@@ -1163,7 +1165,7 @@ async function _handlePeerMessage (msg, conn, remoteKeyHex) {
       const childPublicKey = msg.from
       const { reason, detectedAt } = msg.payload
       const peerRecord = await db.get('peers:' + childPublicKey).catch(() => null)
-      const childDisplayName = peerRecord?.value?.displayName || 'Child'
+      const childDisplayName = peerRecord?.value?.displayName || t('Child')
       // The Activity row used to be labelled from a hardcoded map of the five
       // Android reasons, so every desktop reason fell through to the raw string
       // and the parent read a literal "linux:extension-not-loaded". Worse, all
@@ -1204,7 +1206,7 @@ async function _handlePeerMessage (msg, conn, remoteKeyHex) {
       const childPublicKey = msg.from
       const { packageName, appName, grantedAt, expiresAt } = msg.payload
       const peerRecord = await db.get('peers:' + childPublicKey).catch(() => null)
-      const childDisplayName = peerRecord?.value?.displayName || 'Your child'
+      const childDisplayName = peerRecord?.value?.displayName || t('Your child')
       // The child re-sends every PIN use from the last 7 days on each
       // reconnect. A copy we already stored is a replay, not a new PIN use:
       // emitting it again posted a fresh notification every time the phones
@@ -1245,15 +1247,15 @@ async function _handlePeerMessage (msg, conn, remoteKeyHex) {
       if (_seenBypassAlerts.has(alertKey) || await db.get(alertKey).catch(() => null)) break
       _seenBypassAlerts.add(alertKey)
       const peerRecord = await db.get('peers:' + childPublicKey).catch(() => null)
-      const childDisplayName = peerRecord?.value?.displayName || 'Your child'
-      const parentName = String(msg.payload.displayName || 'Someone').slice(0, 40)
+      const childDisplayName = peerRecord?.value?.displayName || t('Your child')
+      const parentName = String(msg.payload.displayName || t('Someone')).slice(0, 40)
       const alertEntry = {
         id: 'parent_added:' + addedAt,
         type: 'parent_added',
         timestamp: addedAt,
         receivedAt: Date.now(),
-        appDisplayName: parentName + " was added as a parent on " + childDisplayName + "'s device",
-        body: parentName + ' can now see and change everything there. Not agreed? Change your PIN and check the device.',
+        appDisplayName: t('{name} was added as a parent on {child}\'s device', { name: parentName, child: childDisplayName }),
+        body: t('They can now see and change everything there. Not agreed? Change your PIN and check the device.'),
         childPublicKey,
         childDisplayName,
       }
@@ -1267,7 +1269,7 @@ async function _handlePeerMessage (msg, conn, remoteKeyHex) {
       const childPublicKey = msg.from
       const { packageName, appName, failedAt, failCount, lockoutMs } = msg.payload
       const peerRecord = await db.get('peers:' + childPublicKey).catch(() => null)
-      const childDisplayName = peerRecord?.value?.displayName || 'Your child'
+      const childDisplayName = peerRecord?.value?.displayName || t('Your child')
       const alertEntry = {
         id: 'pin_failure:' + failedAt,
         type: 'pin_failure',
@@ -1643,7 +1645,7 @@ async function handleHello (msg, conn, remoteKeyHex) {
   const peerRecord = {
     ...(existingRecord ? existingRecord.value : {}),
     publicKey:   peerIdentityKeyHex,
-    displayName: displayName ?? 'Unknown',
+    displayName: displayName ?? t('Unknown'),
     avatarThumb: avatarThumb || (existingRecord ? existingRecord.value.avatarThumb : null) || null,
     pairedAt:    existingRecord ? existingRecord.value.pairedAt : Date.now(),
     lastSeen:    Date.now(),
@@ -1690,7 +1692,7 @@ async function handleHello (msg, conn, remoteKeyHex) {
   const peer = peers.get(remoteKeyHex)
   if (peer) {
     peer.identityKey = peerIdentityKeyHex
-    peer.displayName = displayName ?? 'Unknown'
+    peer.displayName = displayName ?? t('Unknown')
   }
 
   const isFirstPairing = !existingRecord
@@ -1708,7 +1710,7 @@ async function handleHello (msg, conn, remoteKeyHex) {
     const myIdentityHex = b4a.toString(identity.publicKey, 'hex')
     const profileRaw = await db.get('profile').catch(() => null)
     const myProfile = profileRaw ? profileRaw.value : {}
-    const myDisplayName = myProfile.displayName || 'PearGuard Device'
+    const myDisplayName = myProfile.displayName || t('PearGuard Device')
     const myAvatarThumb = myProfile.avatar
       ? (myProfile.avatar.type === 'preset' ? 'preset:' + myProfile.avatar.id
         : myProfile.avatar.mime ? 'mime:' + myProfile.avatar.mime + ';' + (myProfile.avatar.base64 || myProfile.avatar.thumb64 || '')
@@ -1823,7 +1825,7 @@ async function handleHello (msg, conn, remoteKeyHex) {
     parentPeers.set(peerIdentityKeyHex, {
       conn,
       remoteKeyHex,
-      displayName: displayName ?? 'Parent',
+      displayName: displayName ?? t('Parent'),
       topicHex,
     })
     if (isFirstPairing) await announceNewParent(peerRecord)

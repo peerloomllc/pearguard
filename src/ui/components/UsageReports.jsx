@@ -4,6 +4,7 @@ import { clock } from '../time.js';
 import Icon from '../icons.js';
 import Chip from './primitives/Chip.jsx';
 import IconButton from './primitives/IconButton.jsx';
+import { t, locale } from '../../i18n.js'
 
 // Return YYYY-MM-DD in local time (not UTC) so date queries
 // match the user's calendar day regardless of timezone.
@@ -13,10 +14,10 @@ function localDateStr(d) {
 }
 
 const VIEWS = [
-  { key: 'daily', label: 'Daily' },
-  { key: 'trends', label: 'Trends' },
-  { key: 'apps', label: 'App Activity' },
-  { key: 'categories', label: 'Categories' },
+  { key: 'daily', label: t('Daily') },
+  { key: 'trends', label: t('Trends') },
+  { key: 'apps', label: t('App Activity') },
+  { key: 'categories', label: t('Categories') },
 ];
 
 // Filter out system-level packages that aren't user-facing apps
@@ -56,9 +57,9 @@ function formatDate(dateStr) {
   const yesterday = new Date(today);
   yesterday.setDate(yesterday.getDate() - 1);
   const yesterdayStr = localDateStr(yesterday);
-  if (dateStr === todayStr) return 'Today';
-  if (dateStr === yesterdayStr) return 'Yesterday';
-  return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  if (dateStr === todayStr) return t('Today');
+  if (dateStr === yesterdayStr) return t('Yesterday');
+  return d.toLocaleDateString(locale() === 'en' ? 'en-US' : locale(), { weekday: 'short', month: 'short', day: 'numeric' });
 }
 
 function dateOffset(dateStr, offset) {
@@ -73,10 +74,10 @@ function HourlyChart({ sessions, colors }) {
   const [animated, setAnimated] = useState(false);
   useEffect(() => {
     setAnimated(false);
-    const t = requestAnimationFrame(() => {
+    const timer = requestAnimationFrame(() => {
       requestAnimationFrame(() => setAnimated(true));
     });
-    return () => cancelAnimationFrame(t);
+    return () => cancelAnimationFrame(timer);
   }, [sessions]);
 
   const hours = new Array(24).fill(0);
@@ -144,7 +145,7 @@ function TopApps({ sessions, colors, spacing }) {
 
   return (
     <div style={{ marginTop: `${spacing.base}px` }}>
-      <div style={{ fontSize: '13px', fontWeight: '600', color: colors.text.secondary, marginBottom: `${spacing.sm}px` }}>Top Apps</div>
+      <div style={{ fontSize: '13px', fontWeight: '600', color: colors.text.secondary, marginBottom: `${spacing.sm}px` }}>{t('Top Apps')}</div>
       {sorted.map((app, i) => (
         <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: `${spacing.xs}px 0` }}>
           <span style={{ fontSize: '14px', color: colors.text.primary }}>{app.displayName}</span>
@@ -215,28 +216,28 @@ function DailySummary({ childPublicKey, colors, spacing, radius }) {
     }}>
       {/* Day selector */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: `${spacing.md}px`, marginBottom: `${spacing.base}px` }}>
-        <IconButton name="CaretLeft" label="Previous day" color={colors.text.primary} disabled={!canGoBack} onClick={() => { window.callBare('haptic:tap'); navigate(-1); }} style={{ opacity: canGoBack ? 1 : 0.3 }} />
+        <IconButton name="CaretLeft" label={t('Previous day')} color={colors.text.primary} disabled={!canGoBack} onClick={() => { window.callBare('haptic:tap'); navigate(-1); }} style={{ opacity: canGoBack ? 1 : 0.3 }} />
         <span style={{ fontSize: '15px', fontWeight: '600', color: colors.text.primary, minWidth: '140px', textAlign: 'center' }}>
           {formatDate(date)}
         </span>
-        <IconButton name="CaretRight" label="Next day" color={colors.text.primary} disabled={!canGoForward} onClick={() => { window.callBare('haptic:tap'); navigate(1); }} style={{ opacity: canGoForward ? 1 : 0.3 }} />
+        <IconButton name="CaretRight" label={t('Next day')} color={colors.text.primary} disabled={!canGoForward} onClick={() => { window.callBare('haptic:tap'); navigate(1); }} style={{ opacity: canGoForward ? 1 : 0.3 }} />
       </div>
 
       {loading ? (
-        <div style={{ textAlign: 'center', color: colors.text.muted, fontSize: '14px', padding: `${spacing.lg}px 0` }}>Loading...</div>
+        <div style={{ textAlign: 'center', color: colors.text.muted, fontSize: '14px', padding: `${spacing.lg}px 0` }}>{t('Loading...')}</div>
       ) : sessions.length === 0 ? (
-        <div style={{ textAlign: 'center', color: colors.text.muted, fontSize: '14px', padding: `${spacing.lg}px 0` }}>No usage data for this day.</div>
+        <div style={{ textAlign: 'center', color: colors.text.muted, fontSize: '14px', padding: `${spacing.lg}px 0` }}>{t('No usage data for this day.')}</div>
       ) : (
         <>
           {/* Summary stats */}
           <div style={{ display: 'flex', justifyContent: 'center', gap: `${spacing.xl}px`, marginBottom: `${spacing.base}px` }}>
             <div style={{ textAlign: 'center' }}>
               <div style={{ fontSize: '24px', fontWeight: '700', color: colors.text.primary }}>{formatSeconds(totalSeconds)}</div>
-              <div style={{ fontSize: '12px', color: colors.text.muted }}>Screen Time</div>
+              <div style={{ fontSize: '12px', color: colors.text.muted }}>{t('Screen Time')}</div>
             </div>
             <div style={{ textAlign: 'center' }}>
               <div style={{ fontSize: '24px', fontWeight: '700', color: colors.text.primary }}>{sessionCount}</div>
-              <div style={{ fontSize: '12px', color: colors.text.muted }}>Sessions</div>
+              <div style={{ fontSize: '12px', color: colors.text.muted }}>{t('Sessions')}</div>
             </div>
           </div>
 
@@ -293,7 +294,7 @@ function WeeklyTrends({ childPublicKey, colors, spacing, radius }) {
     return unsub;
   }, [childPublicKey, period, fetchTrends]);
 
-  if (loading) return <div style={{ textAlign: 'center', color: colors.text.muted, fontSize: '14px', padding: `${spacing.lg}px 0` }}>Loading...</div>;
+  if (loading) return <div style={{ textAlign: 'center', color: colors.text.muted, fontSize: '14px', padding: `${spacing.lg}px 0` }}>{t('Loading...')}</div>;
 
   const maxSeconds = Math.max(...summaries.map((s) => s.totalSeconds), 1);
   const activeDays = summaries.filter((s) => s.totalSeconds > 0);
@@ -314,7 +315,7 @@ function WeeklyTrends({ childPublicKey, colors, spacing, radius }) {
       <div style={{ display: 'flex', justifyContent: 'center', gap: `${spacing.xs}px`, marginBottom: `${spacing.base}px` }}>
         {[7, 30].map((p) => (
           <Chip key={p} active={period === p} onClick={() => { window.callBare('haptic:tap'); setPeriod(p); }}>
-            {p} days
+            {t('{n} days', { n: p })}
           </Chip>
         ))}
       </div>
@@ -323,14 +324,14 @@ function WeeklyTrends({ childPublicKey, colors, spacing, radius }) {
       <div style={{ display: 'flex', justifyContent: 'center', gap: `${spacing.xl}px`, marginBottom: `${spacing.base}px` }}>
         <div style={{ textAlign: 'center' }}>
           <div style={{ fontSize: '20px', fontWeight: '700', color: colors.text.primary }}>{formatSeconds(Math.round(avgSeconds))}</div>
-          <div style={{ fontSize: '12px', color: colors.text.muted }}>Daily Average</div>
+          <div style={{ fontSize: '12px', color: colors.text.muted }}>{t('Daily Average')}</div>
         </div>
         {changePct !== null && (
           <div style={{ textAlign: 'center' }}>
             <div style={{ fontSize: '20px', fontWeight: '700', color: changePct > 0 ? colors.error : colors.success }}>
               {changePct > 0 ? '+' : ''}{changePct}%
             </div>
-            <div style={{ fontSize: '12px', color: colors.text.muted }}>vs Previous</div>
+            <div style={{ fontSize: '12px', color: colors.text.muted }}>{t('vs Previous')}</div>
           </div>
         )}
       </div>
@@ -371,7 +372,7 @@ function WeeklyTrends({ childPublicKey, colors, spacing, radius }) {
               fill={colors.text.muted}
               fontSize="12"
             >
-              {new Date(s.date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'short' }).slice(0, 2)}
+              {new Date(s.date + 'T00:00:00').toLocaleDateString(locale() === 'en' ? 'en-US' : locale(), { weekday: 'short' }).slice(0, 2)}
             </text>
           )) : [0, Math.floor(summaries.length / 4), Math.floor(summaries.length / 2), Math.floor(3 * summaries.length / 4), summaries.length - 1]
             .filter((idx, pos, arr) => idx >= 0 && idx < summaries.length && arr.indexOf(idx) === pos)
@@ -384,14 +385,14 @@ function WeeklyTrends({ childPublicKey, colors, spacing, radius }) {
               fill={colors.text.muted}
               fontSize="12"
             >
-              {new Date(summaries[idx].date + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+              {new Date(summaries[idx].date + 'T00:00:00').toLocaleDateString(locale() === 'en' ? 'en-US' : locale(), { month: 'short', day: 'numeric' })}
             </text>
           ))}
         </svg>
       )}
 
       {summaries.length === 0 && (
-        <div style={{ textAlign: 'center', color: colors.text.muted, fontSize: '14px', padding: `${spacing.lg}px 0` }}>No trend data available yet.</div>
+        <div style={{ textAlign: 'center', color: colors.text.muted, fontSize: '14px', padding: `${spacing.lg}px 0` }}>{t('No trend data available yet.')}</div>
       )}
 
     </div>
@@ -485,17 +486,17 @@ function AppDrillDown({ childPublicKey, colors, spacing, radius }) {
     <div>
       {/* Day selector */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: `${spacing.md}px`, marginBottom: `${spacing.base}px` }}>
-        <IconButton name="CaretLeft" label="Previous day" color={colors.text.primary} disabled={!canGoBack} onClick={() => { window.callBare('haptic:tap'); setDate(dateOffset(date, -1)); }} style={{ opacity: canGoBack ? 1 : 0.3 }} />
+        <IconButton name="CaretLeft" label={t('Previous day')} color={colors.text.primary} disabled={!canGoBack} onClick={() => { window.callBare('haptic:tap'); setDate(dateOffset(date, -1)); }} style={{ opacity: canGoBack ? 1 : 0.3 }} />
         <span style={{ fontSize: '15px', fontWeight: '600', color: colors.text.primary, minWidth: '140px', textAlign: 'center' }}>
           {formatDate(date)}
         </span>
-        <IconButton name="CaretRight" label="Next day" color={colors.text.primary} disabled={!canGoForward} onClick={() => { window.callBare('haptic:tap'); setDate(dateOffset(date, 1)); }} style={{ opacity: canGoForward ? 1 : 0.3 }} />
+        <IconButton name="CaretRight" label={t('Next day')} color={colors.text.primary} disabled={!canGoForward} onClick={() => { window.callBare('haptic:tap'); setDate(dateOffset(date, 1)); }} style={{ opacity: canGoForward ? 1 : 0.3 }} />
       </div>
 
       {loading ? (
-        <div style={{ textAlign: 'center', color: colors.text.muted, fontSize: '14px', padding: `${spacing.lg}px 0` }}>Loading...</div>
+        <div style={{ textAlign: 'center', color: colors.text.muted, fontSize: '14px', padding: `${spacing.lg}px 0` }}>{t('Loading...')}</div>
       ) : apps.length === 0 ? (
-        <div style={{ textAlign: 'center', color: colors.text.muted, fontSize: '14px', padding: `${spacing.lg}px 0` }}>No app usage for this day.</div>
+        <div style={{ textAlign: 'center', color: colors.text.muted, fontSize: '14px', padding: `${spacing.lg}px 0` }}>{t('No app usage for this day.')}</div>
       ) : (
         apps.map((app) => {
           const isExpanded = expanded === app.packageName;
@@ -539,15 +540,15 @@ function AppDrillDown({ childPublicKey, colors, spacing, radius }) {
                   {/* Stats */}
                   <div style={{ display: 'flex', gap: `${spacing.md}px`, padding: `${spacing.sm}px 0`, flexWrap: 'wrap' }}>
                     <div>
-                      <div style={{ fontSize: '12px', color: colors.text.muted }}>Sessions</div>
+                      <div style={{ fontSize: '12px', color: colors.text.muted }}>{t('Sessions')}</div>
                       <div style={{ fontSize: '14px', fontWeight: '600', color: colors.text.primary }}>{appSessions.length}</div>
                     </div>
                     <div>
-                      <div style={{ fontSize: '12px', color: colors.text.muted }}>Longest</div>
+                      <div style={{ fontSize: '12px', color: colors.text.muted }}>{t('Longest')}</div>
                       <div style={{ fontSize: '14px', fontWeight: '600', color: colors.text.primary }}>{formatSeconds(longestSession)}</div>
                     </div>
                     <div>
-                      <div style={{ fontSize: '12px', color: colors.text.muted }}>Average</div>
+                      <div style={{ fontSize: '12px', color: colors.text.muted }}>{t('Average')}</div>
                       <div style={{ fontSize: '14px', fontWeight: '600', color: colors.text.primary }}>{formatSeconds(avgSession)}</div>
                     </div>
                   </div>
@@ -555,14 +556,14 @@ function AppDrillDown({ childPublicKey, colors, spacing, radius }) {
                   {/* Sparkline */}
                   {sparkData[app.packageName] && (
                     <div style={{ padding: `${spacing.xs}px 0` }}>
-                      <div style={{ fontSize: '12px', color: colors.text.muted, marginBottom: '4px' }}>Last 7 days</div>
+                      <div style={{ fontSize: '12px', color: colors.text.muted, marginBottom: '4px' }}>{t('Last 7 days')}</div>
                       <Sparkline data={sparkData[app.packageName]} colors={colors} />
                     </div>
                   )}
 
                   {/* Session list */}
                   <div style={{ marginTop: `${spacing.sm}px` }}>
-                    <div style={{ fontSize: '12px', color: colors.text.muted, marginBottom: '4px' }}>Sessions</div>
+                    <div style={{ fontSize: '12px', color: colors.text.muted, marginBottom: '4px' }}>{t('Sessions')}</div>
                     {appSessions.map((s, i) => {
                       const start = new Date(s.startedAt);
                       const end = s.endedAt ? new Date(s.endedAt) : null;
@@ -602,10 +603,10 @@ function DonutChart({ categories, colors, totalSeconds }) {
   const [animated, setAnimated] = useState(false);
   useEffect(() => {
     setAnimated(false);
-    const t = requestAnimationFrame(() => {
+    const timer = requestAnimationFrame(() => {
       requestAnimationFrame(() => setAnimated(true));
     });
-    return () => cancelAnimationFrame(t);
+    return () => cancelAnimationFrame(timer);
   }, [categories]);
 
   const size = 160;
@@ -650,7 +651,7 @@ function DonutChart({ categories, colors, totalSeconds }) {
         {formatSeconds(totalSeconds)}
       </text>
       <text x={cx} y={cy + 10} textAnchor="middle" fill={colors.text.muted} fontSize="12">
-        Total
+        {t('Total')}
       </text>
     </svg>
   );
@@ -696,7 +697,7 @@ function CategoryBreakdown({ childPublicKey, colors, spacing, radius }) {
     <div>
       {/* Period toggle */}
       <div style={{ display: 'flex', justifyContent: 'center', gap: `${spacing.xs}px`, marginBottom: `${spacing.base}px` }}>
-        {[{ value: 1, label: 'Today' }, { value: 7, label: '7 days' }, { value: 30, label: '30 days' }].map((p) => (
+        {[{ value: 1, label: t('Today') }, { value: 7, label: '7 days' }, { value: 30, label: '30 days' }].map((p) => (
           <Chip key={p.value} active={period === p.value} onClick={() => { window.callBare('haptic:tap'); setPeriod(p.value); }}>
             {p.label}
           </Chip>
@@ -704,9 +705,9 @@ function CategoryBreakdown({ childPublicKey, colors, spacing, radius }) {
       </div>
 
       {loading ? (
-        <div style={{ textAlign: 'center', color: colors.text.muted, fontSize: '14px', padding: `${spacing.lg}px 0` }}>Loading...</div>
+        <div style={{ textAlign: 'center', color: colors.text.muted, fontSize: '14px', padding: `${spacing.lg}px 0` }}>{t('Loading...')}</div>
       ) : categories.length === 0 ? (
-        <div style={{ textAlign: 'center', color: colors.text.muted, fontSize: '14px', padding: `${spacing.lg}px 0` }}>No category data for this day.</div>
+        <div style={{ textAlign: 'center', color: colors.text.muted, fontSize: '14px', padding: `${spacing.lg}px 0` }}>{t('No category data for this day.')}</div>
       ) : (
         <>
           <DonutChart categories={categories} colors={colors} totalSeconds={totalSeconds} />
@@ -735,7 +736,7 @@ function CategoryBreakdown({ childPublicKey, colors, spacing, radius }) {
                       backgroundColor: CATEGORY_COLORS[cat.category] || CATEGORY_COLORS['Other'],
                       flexShrink: 0,
                     }} />
-                    <span style={{ fontSize: '14px', fontWeight: '500', color: colors.text.primary, flex: 1, textAlign: 'left' }}>{cat.category}</span>
+                    <span style={{ fontSize: '14px', fontWeight: '500', color: colors.text.primary, flex: 1, textAlign: 'left' }}>{t(cat.category)}</span>
                     <span style={{ fontSize: '13px', color: colors.text.muted }}>{formatSeconds(cat.totalSeconds)} ({pct}%)</span>
                     <Icon name={isExpanded ? 'CaretUp' : 'CaretDown'} size={14} color={colors.text.muted} />
                   </button>
@@ -775,8 +776,8 @@ export default function UsageReports({ childPublicKey, onBack }) {
         borderBottom: `1px solid ${colors.border}`,
         backgroundColor: colors.surface.card,
       }}>
-        <IconButton name="CaretLeft" label="Back" color={colors.primary} onClick={() => { window.callBare('haptic:tap'); onBack(); }} />
-        <span style={{ ...typography.subheading, color: colors.text.primary, fontWeight: '600' }}>Usage Reports</span>
+        <IconButton name="CaretLeft" label={t('Back')} color={colors.primary} onClick={() => { window.callBare('haptic:tap'); onBack(); }} />
+        <span style={{ ...typography.subheading, color: colors.text.primary, fontWeight: '600' }}>{t('Usage Reports')}</span>
       </div>
 
       {/* Pill selector */}

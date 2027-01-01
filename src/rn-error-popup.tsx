@@ -2,6 +2,7 @@
 import { Modal, View, TouchableOpacity, ScrollView, StyleSheet } from 'react-native'
 import { Text } from './rn-text'
 import { colors, spacing, radius, typography, fontFamily } from './rn-theme'
+import { t } from './rn-i18n'
 
 export default function ErrorPopup ({ text, onClose }: { text: string | null; onClose: () => void }) {
   return (
@@ -9,11 +10,11 @@ export default function ErrorPopup ({ text, onClose }: { text: string | null; on
       <View style={styles.back}>
         <View style={styles.card} accessibilityViewIsModal accessibilityRole="alert">
           <ScrollView alwaysBounceVertical={false}>
-            <Text style={styles.title}>That did not work</Text>
+            <Text style={styles.title}>{t('That did not work')}</Text>
             <Text style={styles.text}>{text}</Text>
           </ScrollView>
           <TouchableOpacity style={styles.button} onPress={onClose} accessibilityRole="button">
-            <Text style={styles.buttonText}>OK</Text>
+            <Text style={styles.buttonText}>{t('OK')}</Text>
           </TouchableOpacity>
         </View>
       </View>

@@ -1,5 +1,6 @@
 'use strict'
 
+const { t } = require('./i18n.js')
 function isPhoneOrMessagingApp(packageName) {
   const knownPackages = [
     'com.android.dialer',
@@ -184,7 +185,7 @@ function nextScheduleWindow(schedules, now) {
     // Overnight window entered yesterday ends today; otherwise it ends today too,
     // unless start === end which isScheduleActive already rejected.
     const endsToday = start == null || end > start || now.getHours() * 60 + now.getMinutes() < end
-    return { active: true, label: s.label || 'Bedtime', at: atMinutes(now, endsToday ? 0 : 1, end) }
+    return { active: true, label: s.label || t('Bedtime'), at: atMinutes(now, endsToday ? 0 : 1, end) }
   }
 
   // Otherwise the soonest upcoming start within the next week.
@@ -196,7 +197,7 @@ function nextScheduleWindow(schedules, now) {
       const candidate = atMinutes(now, offset, start)
       if (candidate <= now) continue
       if (!s.days.includes(candidate.getDay())) continue
-      if (!best || candidate < best.at) best = { active: false, label: s.label || 'Bedtime', at: candidate }
+      if (!best || candidate < best.at) best = { active: false, label: s.label || t('Bedtime'), at: candidate }
       break
     }
   }

@@ -6,6 +6,7 @@
 // That makes it unit-testable without any Windows process state. Wiring lives
 // in main/index.js.
 
+const { t } = require('../i18n')
 const SYSTEM_EXEMPT_BASENAMES = new Set([
   // Always-allow shells so a device-wide lock can never trap the child in a
   // black screen. Mirror Android's PHONE_PACKAGES + system-overlay exemption.
@@ -142,7 +143,7 @@ function evaluate({
   // the moment passes, and waiting for a fresh policy would leave the child
   // locked out of their own machine.
   if (policy.locked && (typeof policy.lockUntil !== 'number' || now < policy.lockUntil)) {
-    const msg = (policy.lockMessage && String(policy.lockMessage).trim()) || 'Device is locked by your parent.'
+    const msg = (policy.lockMessage && String(policy.lockMessage).trim()) || t('Device is locked by your parent.')
     return { reason: msg, category: 'lock' }
   }
 
@@ -187,10 +188,10 @@ function evaluate({
   if (!appPolicy) return null  // unknown app — allow (Android default)
 
   if (appPolicy.status === 'blocked') {
-    return { reason: 'Not approved by your parent.', category: 'status', close: true }
+    return { reason: t('Not approved by your parent.'), category: 'status', close: true }
   }
   if (appPolicy.status === 'pending') {
-    return { reason: 'Needs parent approval.', category: 'status' }
+    return { reason: t('Needs parent approval.'), category: 'status' }
   }
 
   // Step 3.5: Per-app time-of-day window (allow-only or block-during).
@@ -203,7 +204,7 @@ function evaluate({
     const used = safeUsage(getUsageSeconds, packageName)
     if (used >= limit) {
       return {
-        reason: 'Daily limit reached (' + Math.floor(limit / 60) + ' min/day).',
+        reason: t('Daily limit reached ({minutes} min/day).', { minutes: Math.floor(limit / 60) }),
         category: 'daily_limit',
       }
     }
@@ -263,7 +264,7 @@ function getScreenTimeBlockReason(policy, getUsageSeconds, bonusSeconds = 0, get
     }
   }
   if (total >= limit) {
-    return 'Screen time limit reached (' + Math.floor(limit / 60) + ' min/day).'
+    return t('Screen time limit reached ({minutes} min/day).', { minutes: Math.floor(limit / 60) })
   }
   return null
 }
@@ -299,8 +300,8 @@ function getScheduleBlockReason(policy, packageName, now) {
         || (schedule.days.includes(yesterday) && nowMinutes < end)
 
     if (inBlackout) {
-      const label = schedule.label || 'scheduled time'
-      return 'Blocked during "' + label + '".'
+      const label = schedule.label || t('scheduled time')
+      return t('Blocked during "{label}".', { label })
     }
   }
   return null
@@ -331,9 +332,9 @@ function getAppWindowBlockReason(appPolicy, now) {
   }
 
   if (w.mode === 'block') {
-    return inWindow ? 'Blocked from ' + clock(w.start) + ' to ' + clock(w.end) + '.' : null
+    return inWindow ? t('Blocked from {start} to {end}.', { start: clock(w.start), end: clock(w.end) }) : null
   }
-  return inWindow ? null : 'Allowed only ' + clock(w.start) + ' to ' + clock(w.end) + '.'
+  return inWindow ? null : t('Allowed only {start} to {end}.', { start: clock(w.start), end: clock(w.end) })
 }
 
 // 4:00 PM or 16:00, like the region set on the computer. main/index.js sets it.
@@ -366,7 +367,7 @@ function getCategoryLimitReason(policy, apps, appPolicy, getUsageSeconds) {
     if (total >= limit) break
   }
   if (total >= limit) {
-    return category + ' limit reached (' + Math.floor(limit / 60) + ' min/day).'
+    return t('{category} limit reached ({minutes} min/day).', { category, minutes: Math.floor(limit / 60) })
   }
   return null
 }

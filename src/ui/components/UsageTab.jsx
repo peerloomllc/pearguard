@@ -5,16 +5,17 @@ import Button from './primitives/Button.jsx';
 import IconButton from './primitives/IconButton.jsx';
 import Icon from '../icons.js';
 import { useLocalDate } from '../useLocalDate.js';
+import { t } from '../../i18n.js'
 
 function timeAgo(timestamp) {
-  if (!timestamp) return 'Never';
+  if (!timestamp) return t('Never');
   const diffMs = Date.now() - new Date(timestamp).getTime();
   const mins = Math.floor(diffMs / 60000);
-  if (mins < 1) return 'Just now';
-  if (mins < 60) return `${mins}m ago`;
+  if (mins < 1) return t('Just now');
+  if (mins < 60) return t('{n}m ago', { n: mins });
   const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  return `${Math.floor(hrs / 24)}d ago`;
+  if (hrs < 24) return t('{n}h ago', { n: hrs });
+  return t('{n}d ago', { n: Math.floor(hrs / 24) });
 }
 
 function formatSeconds(s) {
@@ -45,11 +46,11 @@ function UsageBar({ appName, todaySeconds, weekSeconds, dailyLimitSeconds, index
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <div style={{ fontSize: '14px', fontWeight: '600', color: colors.text.primary }}>{appName}</div>
         {onHide && (
-          <IconButton name="EyeSlash" label={`Hide ${appName} from usage`} size={18} color={colors.text.muted} title="Hide from usage" onClick={onHide} />
+          <IconButton name="EyeSlash" label={t('Hide {app} from usage', { app: appName })} size={18} color={colors.text.muted} title={t('Hide from usage')} onClick={onHide} />
         )}
       </div>
       <div>
-        <div style={{ fontSize: '12px', color: colors.text.secondary, marginBottom: '3px' }}>Today: {formatSeconds(todaySeconds)}{dailyLimitSeconds ? ` of ${formatSeconds(dailyLimitSeconds)}` : ''}</div>
+        <div style={{ fontSize: '12px', color: colors.text.secondary, marginBottom: '3px' }}>{t('Today: {time}', { time: formatSeconds(todaySeconds) })}{dailyLimitSeconds ? ' ' + t('of {limit}', { limit: formatSeconds(dailyLimitSeconds) }) : ''}</div>
         <div style={{ height: '8px', backgroundColor: colors.surface.elevated, borderRadius: `${radius.sm}px`, overflow: 'hidden' }}>
           <div
             style={{
@@ -61,7 +62,7 @@ function UsageBar({ appName, todaySeconds, weekSeconds, dailyLimitSeconds, index
             }}
           />
         </div>
-        <div style={{ fontSize: '12px', color: colors.text.secondary, marginBottom: '3px', marginTop: '6px' }}>Last 7 days: {formatSeconds(weekSeconds)}</div>
+        <div style={{ fontSize: '12px', color: colors.text.secondary, marginBottom: '3px', marginTop: '6px' }}>{t('Last 7 days: {time}', { time: formatSeconds(weekSeconds) })}</div>
         <div style={{ height: '8px', backgroundColor: colors.surface.elevated, borderRadius: `${radius.sm}px`, overflow: 'hidden' }}>
           <div
             style={{
@@ -143,7 +144,7 @@ export default function UsageTab({ childPublicKey, onShowReports }) {
       .catch((e) => { console.error('[UsageTab] unhide failed:', e); showError(); });
   }, [childPublicKey, refreshHidden]);
 
-  if (loading) return <div style={{ padding: `${spacing.base}px`, color: colors.text.muted, fontSize: '14px' }}>Loading usage data...</div>;
+  if (loading) return <div style={{ padding: `${spacing.base}px`, color: colors.text.muted, fontSize: '14px' }}>{t('Loading usage data...')}</div>;
 
   const apps = report && Array.isArray(report.apps) ? report.apps : [];
   const hasApps = apps.length > 0;
@@ -153,14 +154,14 @@ export default function UsageTab({ childPublicKey, onShowReports }) {
       {errorPopup}
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: `${spacing.xs}px`, marginBottom: `${spacing.base}px` }}>
         {onShowReports && (
-          <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); onShowReports(); }}>See Reports</Button>
+          <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); onShowReports(); }}>{t('See Reports')}</Button>
         )}
-        {report && <p style={{ fontSize: '12px', color: colors.text.muted, margin: 0 }}>Last synced: {timeAgo(report.lastSynced || report.timestamp)}</p>}
+        {report && <p style={{ fontSize: '12px', color: colors.text.muted, margin: 0 }}>{t('Last synced: {time}', { time: timeAgo(report.lastSynced || report.timestamp) })}</p>}
       </div>
 
       {!hasApps && (
         <div style={{ color: colors.text.muted, fontSize: '14px', textAlign: 'center', marginBottom: `${spacing.base}px` }}>
-          No usage data yet. Data syncs every 15 minutes.
+          {t('No usage data yet. Data syncs every 15 minutes.')}
         </div>
       )}
 
@@ -183,7 +184,7 @@ export default function UsageTab({ childPublicKey, onShowReports }) {
             style={{ background: 'none', border: 'none', minHeight: '44px', padding: 0, cursor: 'pointer', color: colors.text.secondary, fontSize: '13px', display: 'flex', alignItems: 'center', gap: '6px' }}
           >
             <Icon name={showHidden ? 'Eye' : 'EyeSlash'} size={16} />
-            {hidden.length} hidden {hidden.length === 1 ? 'app' : 'apps'}
+            {t(hidden.length === 1 ? '1 hidden app' : '{n} hidden apps', { n: hidden.length })}
           </button>
           {showHidden && (
             <div style={{ marginTop: `${spacing.sm}px`, display: 'flex', flexDirection: 'column', gap: `${spacing.xs}px` }}>
@@ -191,7 +192,7 @@ export default function UsageTab({ childPublicKey, onShowReports }) {
                 <div key={h.packageName} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: `${spacing.xs}px ${spacing.sm}px`, backgroundColor: colors.surface.elevated, borderRadius: `${radius.sm}px` }}>
                   <span style={{ fontSize: '13px', color: colors.text.primary }}>{h.displayName}</span>
                   <Button variant="secondary" onClick={() => handleUnhide(h.packageName)}>
-                    Unhide
+                    {t('Unhide')}
                   </Button>
                 </div>
               ))}

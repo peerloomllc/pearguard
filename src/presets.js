@@ -12,6 +12,7 @@
 //
 // Category names MUST match APP_CATEGORIES in src/ui/components/appCategories.js.
 
+const { t } = require('./i18n.js')
 const MIN = 60
 const HOUR = 60 * 60
 
@@ -20,36 +21,36 @@ const HOUR = 60 * 60
 const PRESETS = {
   young: {
     id: 'young',
-    label: 'Young child',
-    ageHint: 'Around 5-8',
-    description: 'Tight limits and an early bedtime. A gentle starting point you can loosen later.',
+    label: t('Young child'),
+    ageHint: t('Around 5-8'),
+    description: t('Tight limits and an early bedtime. A gentle starting point you can loosen later.'),
     dailyScreenTimeLimitSeconds: 1 * HOUR,
     categories: { Games: 30 * MIN, Social: 15 * MIN, 'Video & Music': 30 * MIN },
     bedtime: { start: '19:30', end: '07:00' },
   },
   preteen: {
     id: 'preteen',
-    label: 'Pre-teen',
-    ageHint: 'Around 9-12',
-    description: 'Moderate limits and a school-night bedtime.',
+    label: t('Pre-teen'),
+    ageHint: t('Around 9-12'),
+    description: t('Moderate limits and a school-night bedtime.'),
     dailyScreenTimeLimitSeconds: 2 * HOUR,
     categories: { Games: 60 * MIN, Social: 45 * MIN, 'Video & Music': 60 * MIN },
     bedtime: { start: '20:30', end: '07:00' },
   },
   teen: {
     id: 'teen',
-    label: 'Teen',
-    ageHint: 'Around 13-17',
-    description: 'Lighter limits and a later bedtime.',
+    label: t('Teen'),
+    ageHint: t('Around 13-17'),
+    description: t('Lighter limits and a later bedtime.'),
     dailyScreenTimeLimitSeconds: 4 * HOUR,
     categories: { Games: 2 * HOUR, Social: 90 * MIN },
     bedtime: { start: '22:00', end: '06:30' },
   },
   allowlist: {
     id: 'allowlist',
-    label: 'Allowlist only',
-    ageHint: 'Block by default',
-    description: 'Blocks every app. You then approve just the handful you want to allow.',
+    label: t('Allowlist only'),
+    ageHint: t('Block by default'),
+    description: t('Blocks every app. You then approve just the handful you want to allow.'),
     blockAll: true,
   },
 }
@@ -87,7 +88,7 @@ function composePreset (presetId, policy) {
     next.categories[cat] = { dailyLimitSeconds: secs }
   }
   next.schedules = [{
-    label: 'Bedtime',
+    label: t('Bedtime'),
     days: ALL_DAYS.slice(),
     start: preset.bedtime.start,
     end: preset.bedtime.end,

@@ -10,6 +10,7 @@ const { nextScheduleWindow } = require('./policy')
 const { validatePin } = require('./pin-rules')
 const { describeBypassReason } = require('./bypass-reasons')
 const { pendingUninstalls } = require('./package-reconcile')
+const { t } = require('./i18n.js')
 
 // One write at a time per child's policy record on the parent.
 //
@@ -324,7 +325,7 @@ function createDispatch (ctx) {
   // they are on, and post the notification saying they can ask again.
   function announceExpired (request) {
     ctx.send({ type: 'event', event: 'request:updated', data: { requestId: request.id, packageName: request.packageName, appName: request.appName, status: 'expired' } })
-    ctx.send({ method: 'native:showDecisionNotification', args: { appName: request.appName || request.packageName || 'the app', decision: 'expired' } })
+    ctx.send({ method: 'native:showDecisionNotification', args: { appName: request.appName || request.packageName || t('the app'), decision: 'expired' } })
   }
 
   // childPublicKey -> when alerts:list last asked that child to resend its
@@ -540,7 +541,7 @@ function createDispatch (ctx) {
           const peerForName = await ctx.db.get('peers:' + childPublicKey).catch(() => null)
           await ctx.db.put('policyArchive:' + Date.now() + ':' + childPublicKey, {
             childPublicKey,
-            displayName: (peerForName && peerForName.value && peerForName.value.displayName) || 'Child',
+            displayName: (peerForName && peerForName.value && peerForName.value.displayName) || t('Child'),
             archivedAt: Date.now(),
             policy: stripAppIcons(outgoingPolicy.value),
           })
@@ -714,7 +715,7 @@ function createDispatch (ctx) {
         const parsed = parseInviteLink(args[0])
         if (!parsed.ok) throw new Error('invalid invite: ' + parsed.error)
         if (parsed.role === 'c') {
-          throw new Error('This is a child device QR code. Use the Add Child → Scan option on the parent device.')
+          throw new Error(t('This is a child device QR code. Use the Add Child → Scan option on the parent device.'))
         }
 
         const { parentPublicKey, swarmTopic } = parsed
@@ -723,7 +724,7 @@ function createDispatch (ctx) {
         // back in child mode so the swarm connection sends its proactive hello.
         const liveMode = ctx.getMode ? ctx.getMode() : ctx.mode
         if (liveMode === 'parent') {
-          throw new Error("This link is for your child's device. Open it there.")
+          throw new Error(t('This link is for your child\'s device. Open it there.'))
         }
 
         const existing = await ctx.db.get('peers:' + parentPublicKey)
@@ -768,7 +769,7 @@ function createDispatch (ctx) {
         const parsed = parseInviteLink(args[0])
         if (!parsed.ok) throw new Error('invalid invite: ' + parsed.error)
         if (parsed.role !== 'c') {
-          throw new Error('This is a parent device QR code. Use Profile → Pair to Parent on the child device.')
+          throw new Error(t('This is a parent device QR code. Use Profile → Pair to Parent on the child device.'))
         }
 
         const { childPublicKey, swarmTopic } = parsed
@@ -907,7 +908,7 @@ function createDispatch (ctx) {
 
       case 'pin:verify': {
         const { pin, packageName } = args
-        const checked = await checkParentPin(ctx, pin, 'the PIN screen')
+        const checked = await checkParentPin(ctx, pin, t('the PIN screen'))
         if (!checked.ok) {
           const { reason } = checked
           if (reason === 'wrong-pin' || reason === 'locked') {
@@ -1159,7 +1160,7 @@ function createDispatch (ctx) {
         // The child device asks to be freed. Only makes sense on a child, and
         // only with a PIN one of its parents set.
         if (ctx.getMode && ctx.getMode() !== 'child') throw new Error('leave:request is child-only')
-        const checked = await checkParentPin(ctx, (args || {}).pin, 'Remove supervision')
+        const checked = await checkParentPin(ctx, (args || {}).pin, t('Remove supervision'))
         if (!checked.ok) {
           const { reason, failCount, lockedForMs } = checked
           if (reason === 'no-policy') return { ok: false, reason: 'not-paired' }
@@ -1183,7 +1184,7 @@ function createDispatch (ctx) {
         // Cancelling from the child needs the PIN too, so a child cannot undo a
         // parent's cancel and re-arm without knowing it.
         if (ctx.getMode && ctx.getMode() !== 'child') throw new Error('leave:cancel is child-only')
-        const checked = await checkParentPin(ctx, (args || {}).pin, 'Keep supervision')
+        const checked = await checkParentPin(ctx, (args || {}).pin, t('Keep supervision'))
         if (!checked.ok && checked.reason !== 'no-policy') {
           return { ok: false, reason: checked.reason, lockedForMs: checked.lockedForMs || 0 }
         }
@@ -2074,7 +2075,7 @@ function createDispatch (ctx) {
           const appInfo = policyApps[pkg]
           // Skip apps not in policy (system apps that slipped through)
           if (!appInfo) continue
-          const category = appInfo.category || 'Other'
+          const category = appInfo.category || t('Other')
           if (!categories[category]) {
             categories[category] = { category, totalSeconds: 0, apps: {} }
           }
@@ -2502,7 +2503,7 @@ function createDispatch (ctx) {
           if (!value || !value.policy) continue
           archives.push({
             key,
-            displayName: value.displayName || 'Child',
+            displayName: value.displayName || t('Child'),
             archivedAt: value.archivedAt || 0,
             appCount: Object.keys(value.policy.apps || {}).length,
             scheduleCount: Array.isArray(value.policy.schedules) ? value.policy.schedules.length : 0,
@@ -2964,16 +2965,16 @@ async function lapseUndeliveredGrants (db, now) {
     const grant = lapsed[i]
     if (!grant.childPublicKey) continue
     const peer = await db.get('peers:' + grant.childPublicKey).catch(() => null)
-    const childDisplayName = (peer && peer.value && peer.value.displayName) || 'Your child'
+    const childDisplayName = (peer && peer.value && peer.value.displayName) || t('Your child')
     const minutes = Math.max(1, Math.round((grant.extraSeconds || 0) / 60))
     // A child on an older build never confirms extra screen time, so that
     // wording stays hedged; per-app grants have always been confirmed.
     const title = grant.packageName
-      ? minutes + ' min for ' + (grant.appName || grant.packageName) + " never reached " + childDisplayName + "'s phone"
-      : minutes + " min of extra screen time may not have reached " + childDisplayName + "'s phone"
+      ? t("{minutes} min for {app} never reached {child}'s phone", { minutes, app: grant.appName || grant.packageName, child: childDisplayName })
+      : t("{minutes} min of extra screen time may not have reached {child}'s phone", { minutes, child: childDisplayName })
     const body = grant.packageName
-      ? 'The phone did not pick it up within a day, so it was cancelled. Approve it again if it is still needed.'
-      : 'The phone did not pick it up before the day ended, so it was cancelled.'
+      ? t('The phone did not pick it up within a day, so it was cancelled. Approve it again if it is still needed.')
+      : t('The phone did not pick it up before the day ended, so it was cancelled.')
     // Distinct timestamps keep two grants lapsing together from sharing a key.
     const timestamp = now + i
     const entry = {
@@ -3316,7 +3317,7 @@ async function handleIncomingAppInstalledUnlocked (payload, childPublicKey, db, 
     await putAppIcon(db, childPublicKey, packageName, iconBase64)
 
     const peerRecord = await db.get('peers:' + childPublicKey).catch(() => null)
-    const childDisplayName = peerRecord?.value?.displayName || 'Your child'
+    const childDisplayName = peerRecord?.value?.displayName || t('Your child')
 
     // Push updated policy to child so overlay fires immediately when they open the new app
     if (sendToPeer) {
@@ -3604,7 +3605,7 @@ async function checkAddParent (ctx, pin) {
     const raw = await ctx.db.get('policy').catch(() => null)
     return { ok: false, reason: hasParentPin(raw && raw.value) ? 'pin-required' : 'no-pin' }
   }
-  const { ok, reason, lockedForMs } = await checkParentPin(ctx, pin, 'Add another parent')
+  const { ok, reason, lockedForMs } = await checkParentPin(ctx, pin, t('Add another parent'))
   if (ok) return { ok }
   return { ok, reason: reason === 'no-policy' ? 'no-pin' : reason, lockedForMs: lockedForMs || 0 }
 }
@@ -3905,7 +3906,7 @@ async function handleIncomingAppsSyncUnlocked (payload, childPublicKey, db, send
   }
 
   const peerRecord = await db.get('peers:' + childPublicKey).catch(() => null)
-  const childDisplayName = peerRecord?.value?.displayName || 'Your child'
+  const childDisplayName = peerRecord?.value?.displayName || t('Your child')
 
   let newCount = 0
   let iconUpdateCount = 0
@@ -4003,7 +4004,7 @@ async function handleIncomingTimeRequest (payload, childPublicKey, db, send) {
 
   // Look up child display name; prefer app name from payload (sent by child) over policy cache
   const peerRecord = await db.get('peers:' + childPublicKey).catch(() => null)
-  const childDisplayName = peerRecord ? (peerRecord.value.displayName || 'Child') : 'Child'
+  const childDisplayName = peerRecord ? (peerRecord.value.displayName || t('Child')) : t('Child')
   const childPolicyRaw = await db.get('policy:' + childPublicKey).catch(() => null)
   const policyAppName = childPolicyRaw && childPolicyRaw.value.apps && childPolicyRaw.value.apps[packageName]
     ? childPolicyRaw.value.apps[packageName].appName
@@ -4064,7 +4065,7 @@ async function handleIncomingAppUninstalledUnlocked (payload, childPublicKey, db
   await db.put('policy:' + childPublicKey, policy)
 
   const peerRecord = await db.get('peers:' + childPublicKey).catch(() => null)
-  const childDisplayName = peerRecord?.value?.displayName || 'Your child'
+  const childDisplayName = peerRecord?.value?.displayName || t('Your child')
 
   // Write an informational alert entry so it appears in the parent's Alerts tab
   const now = Date.now()
@@ -4128,7 +4129,7 @@ async function handleRequestResolved (payload, db, send, childPublicKey) {
     // Create a minimal entry so the activity list shows the resolved request (#122).
     // Include childPublicKey so alerts:list can filter by child.
     const peerRecord = childPublicKey ? await db.get('peers:' + childPublicKey).catch(() => null) : null
-    const childDisplayName = peerRecord?.value?.displayName || 'Child'
+    const childDisplayName = peerRecord?.value?.displayName || t('Child')
     log('[bare] request:resolved creating missing entry for', requestId, 'child:', childPublicKey?.slice(0, 8))
     await db.put('request:' + requestId, {
       id: requestId,

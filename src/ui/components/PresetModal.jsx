@@ -4,6 +4,8 @@ import Modal from './primitives/Modal.jsx';
 import { useErrorPopup } from './primitives/ErrorPopup.jsx';
 import Button from './primitives/Button.jsx';
 import { PRESET_LIST, composePreset } from '../../presets.js';
+import { t } from '../../i18n.js'
+import { tx } from '../tx.js';
 
 // Onboarding setup presets. Composes a starting policy (daily cap + category
 // limits + bedtime by age, or a strict allowlist-only mode) and pushes it over
@@ -45,9 +47,9 @@ export default function PresetModal({ childPublicKey, policy, visible, onClose, 
     marginBottom: `${spacing.sm}px`,
   };
 
-  let title = 'Quick setup';
-  if (applied) title = 'Preset applied';
-  else if (selected) title = `Apply the ${selected.label} preset?`;
+  let title = t('Quick setup');
+  if (applied) title = t('Preset applied');
+  else if (selected) title = t('Apply the {label} preset?', { label: selected.label });
 
   return (<>
     <Modal
@@ -55,31 +57,31 @@ export default function PresetModal({ childPublicKey, policy, visible, onClose, 
       onClose={close}
       title={title}
       footer={applied
-        ? <Button onClick={() => { window.callBare('haptic:tap'); close(); }} style={{ flex: 1 }}>Done</Button>
+        ? <Button onClick={() => { window.callBare('haptic:tap'); close(); }} style={{ flex: 1 }}>{t('Done')}</Button>
         : selected
           ? <>
-              <Button variant="secondary" disabled={applying} onClick={() => { window.callBare('haptic:tap'); setSelected(null); }} style={{ flex: 1 }}>Back</Button>
-              <Button disabled={applying} onClick={() => apply(selected)} style={{ flex: 1 }}>Apply</Button>
+              <Button variant="secondary" disabled={applying} onClick={() => { window.callBare('haptic:tap'); setSelected(null); }} style={{ flex: 1 }}>{t('Back')}</Button>
+              <Button disabled={applying} onClick={() => apply(selected)} style={{ flex: 1 }}>{t('Apply')}</Button>
             </>
-          : <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); close(); }} style={{ flex: 1 }}>Cancel</Button>}
+          : <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); close(); }} style={{ flex: 1 }}>{t('Cancel')}</Button>}
     >
       {applied ? (
         <div style={{ textAlign: 'center', ...typography.body, color: colors.text.primary }}>
-          The <strong>{applied.label}</strong> rules are on. You can change them in Rules and Apps.
+          {tx('The {label} rules are on. You can change them in Rules and Apps.', { label: <strong>{applied.label}</strong> })}
         </div>
       ) : selected ? (
         <div style={{ ...typography.body, color: colors.text.secondary }}>
           <p style={{ marginTop: 0 }}>{selected.description}</p>
           <p style={{ ...typography.caption, color: colors.text.muted }}>
             {selected.id === 'allowlist'
-              ? 'This blocks every app now and clears limits and bedtime. You then approve the apps you want in the Apps tab.'
-              : 'This replaces the daily limit, the category limits and bedtime. Apps you approved stay approved.'}
+              ? t('This blocks every app now and clears limits and bedtime. You then approve the apps you want in the Apps tab.')
+              : t('This replaces the daily limit, the category limits and bedtime. Apps you approved stay approved.')}
           </p>
         </div>
       ) : (
         <>
           <div style={{ ...typography.caption, color: colors.text.secondary, marginBottom: `${spacing.md}px` }}>
-            Choose an age. You can change everything later.
+            {t('Choose an age. You can change everything later.')}
           </div>
           {PRESET_LIST.map((preset) => (
             <button key={preset.id} style={cardStyle} onClick={() => { window.callBare('haptic:tap'); setSelected(preset); }}>

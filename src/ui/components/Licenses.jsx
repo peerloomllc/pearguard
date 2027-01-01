@@ -7,6 +7,7 @@ import Button from './primitives/Button.jsx';
 import BottomSheet from './primitives/BottomSheet.jsx';
 import Icon from '../icons.js';
 import LICENSES from '../../../licenses.json';
+import { t } from '../../i18n.js'
 
 export default function Licenses({ onClose }) {
   const { colors, typography, spacing } = useTheme();
@@ -15,8 +16,8 @@ export default function Licenses({ onClose }) {
   return (
     <BottomSheet
       onClose={onClose}
-      title="Open source licenses"
-      footer={(close) => <Button style={{ width: '100%' }} onClick={() => { window.callBare('haptic:tap'); close(); }}>OK</Button>}
+      title={t('Open source licenses')}
+      footer={(close) => <Button style={{ width: '100%' }} onClick={() => { window.callBare('haptic:tap'); close(); }}>{t('OK')}</Button>}
     >
       {LICENSES.map(({ license, texts }) => {
         const on = shown === license;

@@ -9,6 +9,7 @@ import { useEffect } from 'react'
 import { View, StyleSheet, DeviceEventEmitter } from 'react-native'
 import { Text } from '../src/rn-text'
 import { useLocalSearchParams, useRouter } from 'expo-router'
+import { t } from '../src/rn-i18n'
 
 export default function JoinRoute () {
   const params = useLocalSearchParams<{ t?: string }>()
@@ -38,7 +39,7 @@ export default function JoinRoute () {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.text}>Opening…</Text>
+      <Text style={styles.text}>{t('Opening…')}</Text>
     </View>
   )
 }

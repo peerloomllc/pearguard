@@ -5,6 +5,7 @@ import Modal from './primitives/Modal.jsx';
 import { useErrorPopup } from './primitives/ErrorPopup.jsx';
 import Button from './primitives/Button.jsx';
 import Input from './primitives/Input.jsx';
+import { t } from '../../i18n.js'
 
 // Asks for the PIN of a parent who is already paired before another one is added.
 //   reason   - why the worklet asked: 'pin-required' or 'no-pin'
@@ -36,30 +37,30 @@ export default function ParentPinModal({ reason, onSubmit, onClose }) {
 
   if (reason === 'no-pin') {
     return (
-      <Modal visible onClose={onClose} title="Add another parent?" footer={<Button style={{ flex: 1 }} onClick={onClose}>OK</Button>}>
+      <Modal visible onClose={onClose} title={t('Add another parent?')} footer={<Button style={{ flex: 1 }} onClick={onClose}>{t('OK')}</Button>}>
         <p style={{ margin: 0, textAlign: 'center' }}>{pinErrorMessage({ reason })}</p>
       </Modal>
     );
   }
 
   return (<>
-    <Modal visible atTop onClose={onClose} title="Add another parent?">
+    <Modal visible atTop onClose={onClose} title={t('Add another parent?')}>
       <form onSubmit={submit}>
         <p style={{ margin: 0, marginBottom: `${spacing.base}px`, textAlign: 'center' }}>
-          The new parent can see and change everything. A parent who is already paired must enter their PIN here. All parents are told.
+          {t('The new parent can see and change everything. A parent who is already paired must enter their PIN here. All parents are told.')}
         </p>
         <Input
           type="password"
           inputMode="numeric"
           value={pin}
           onChange={(e) => setPin(e.target.value)}
-          placeholder="Parent PIN"
-          aria-label="Parent PIN"
+          placeholder={t('Parent PIN')}
+          aria-label={t('Parent PIN')}
           autoFocus
         />
         <div style={{ display: 'flex', gap: `${spacing.sm}px`, marginTop: `${spacing.base}px` }}>
-          <Button type="button" variant="secondary" style={{ flex: 1 }} onClick={onClose}>Cancel</Button>
-          <Button type="submit" style={{ flex: 1 }} disabled={!pin.trim() || busy}>Continue</Button>
+          <Button type="button" variant="secondary" style={{ flex: 1 }} onClick={onClose}>{t('Cancel')}</Button>
+          <Button type="submit" style={{ flex: 1 }} disabled={!pin.trim() || busy}>{t('Continue')}</Button>
         </div>
       </form>
     </Modal>

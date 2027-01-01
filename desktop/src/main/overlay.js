@@ -1,5 +1,9 @@
 const path = require('path')
 const { EventEmitter } = require('events')
+const { dictionary, locale } = require('../i18n')
+
+// The overlay page cannot require(), so another language travels with the payload.
+const localized = (payload) => (locale() === 'en' ? payload : { ...payload, texts: dictionary() })
 
 // Accelerators that would dismiss / inspect / minimize the overlay. We
 // disable them at two layers: a window-local before-input-event filter and
@@ -103,7 +107,7 @@ class OverlayManager extends EventEmitter {
     } else {
       for (const win of this._wins.values()) {
         if (win.isDestroyed()) continue
-        win.webContents.send('overlay:payload', payload)
+        win.webContents.send('overlay:payload', localized(payload))
         win.show()
       }
     }
@@ -178,7 +182,7 @@ class OverlayManager extends EventEmitter {
     })
     win.webContents.once('did-finish-load', () => {
       if (this._currentPayload && !win.isDestroyed()) {
-        win.webContents.send('overlay:payload', this._currentPayload)
+        win.webContents.send('overlay:payload', localized(this._currentPayload))
       }
     })
 

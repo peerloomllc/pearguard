@@ -6,6 +6,7 @@ import { useErrorPopup } from './primitives/ErrorPopup.jsx';
 import IconButton from './primitives/IconButton.jsx';
 import QRCode from 'qrcode';
 import { useInviteEnded } from './useInviteEnded.js';
+import { t } from '../../i18n.js'
 
 // Fall back out of the "Connecting..." state if the child:connected event never
 // arrives (child went offline mid-pair, DHT never bridged) so the card can't pin on
@@ -36,11 +37,11 @@ export default function InviteCard({ onConnected, onDismiss }) {
   // clears this via cleanup; a real connect therefore never trips it).
   useEffect(() => {
     if (scanState !== 'connecting') return;
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       setScanState('idle');
-      showError('Timed out waiting for the child to connect. Make sure the child device is online, then try again.');
+      showError(t('Timed out waiting for the child to connect. Make sure the child device is online, then try again.'));
     }, CONNECT_TIMEOUT_MS);
-    return () => clearTimeout(t);
+    return () => clearTimeout(timer);
   }, [scanState]);
 
   useEffect(() => {
@@ -145,7 +146,7 @@ export default function InviteCard({ onConnected, onDismiss }) {
   const dismissButton = (
     <IconButton
       name="X"
-      label="Dismiss invite"
+      label={t('Dismiss invite')}
       color={colors.text.muted}
       onClick={onDismiss}
       style={{ position: 'absolute', top: `${spacing.xs}px`, right: `${spacing.xs}px` }}
@@ -156,7 +157,7 @@ export default function InviteCard({ onConnected, onDismiss }) {
     return (
       <div style={cardStyle}>
         <h3 style={{ ...typography.subheading, color: colors.text.primary, fontWeight: '600', margin: 0, marginBottom: `${spacing.sm}px`, textAlign: 'center' }}>
-          Scan Child's QR Code
+          {t('Scan Child\'s QR Code')}
         </h3>
         {dismissButton}
         {errorPopup}
@@ -164,11 +165,11 @@ export default function InviteCard({ onConnected, onDismiss }) {
         {scanState === 'idle' && (
           <>
             <p style={{ ...typography.caption, color: colors.text.secondary, margin: 0, marginBottom: `${spacing.base}px`, textAlign: 'center' }}>
-              Ask your child to open PearGuard and tap "Show My QR Code", then scan it here.
+              {t('Ask your child to open PearGuard and tap "Show My QR Code", then scan it here.')}
             </p>
             <div style={{ display: 'flex', justifyContent: 'center', marginBottom: `${spacing.sm}px` }}>
               <Button icon="QrCode" onClick={() => { window.callBare('haptic:tap'); handleScan(); }}>
-                Scan QR Code
+                {t('Scan QR Code')}
               </Button>
             </div>
           </>
@@ -176,13 +177,13 @@ export default function InviteCard({ onConnected, onDismiss }) {
 
         {scanState === 'scanning' && (
           <p style={{ color: colors.text.muted, fontSize: '14px', textAlign: 'center', margin: 0 }}>
-            Opening camera...
+            {t('Opening camera...')}
           </p>
         )}
 
         {scanState === 'connecting' && (
           <p style={{ color: colors.text.muted, fontSize: '14px', textAlign: 'center', margin: 0 }}>
-            Connecting to child...
+            {t('Connecting to child...')}
           </p>
         )}
 
@@ -191,7 +192,7 @@ export default function InviteCard({ onConnected, onDismiss }) {
             onClick={() => { setScanState('idle'); setUiMode('methodPicker'); }}
             style={{ minWidth: '44px', minHeight: '44px', background: 'none', border: 'none', color: colors.text.secondary, fontSize: '13px', cursor: 'pointer', padding: 0 }}
           >
-            Back
+            {t('Back')}
           </button>
         </div>
       </div>
@@ -202,7 +203,7 @@ export default function InviteCard({ onConnected, onDismiss }) {
     return (
       <div style={cardStyle}>
         <h3 style={{ ...typography.subheading, color: colors.text.primary, fontWeight: '600', margin: 0, marginBottom: `${spacing.sm}px`, textAlign: 'center' }}>
-          Paste Invite Link
+          {t('Paste Invite Link')}
         </h3>
         {dismissButton}
         {errorPopup}
@@ -218,15 +219,15 @@ export default function InviteCard({ onConnected, onDismiss }) {
               autoFocus
             />
             <div style={{ display: 'flex', gap: `${spacing.sm}px` }}>
-              <Button style={{ flex: 1 }} variant="secondary" onClick={() => { setUiMode('methodPicker'); setPasteUrl(''); }}>Cancel</Button>
-              <Button style={{ flex: 1 }} onClick={handlePasteAndPair} disabled={!pasteUrl.trim()}>Pair</Button>
+              <Button style={{ flex: 1 }} variant="secondary" onClick={() => { setUiMode('methodPicker'); setPasteUrl(''); }}>{t('Cancel')}</Button>
+              <Button style={{ flex: 1 }} onClick={handlePasteAndPair} disabled={!pasteUrl.trim()}>{t('Pair')}</Button>
             </div>
           </div>
         )}
 
         {scanState === 'connecting' && (
           <p style={{ color: colors.text.muted, fontSize: '14px', textAlign: 'center', margin: 0 }}>
-            Connecting to child...
+            {t('Connecting to child...')}
           </p>
         )}
       </div>
@@ -237,24 +238,24 @@ export default function InviteCard({ onConnected, onDismiss }) {
     return (
       <div style={cardStyle}>
         <h3 style={{ ...typography.subheading, color: colors.text.primary, fontWeight: '600', margin: 0, marginBottom: `${spacing.sm}px`, textAlign: 'center' }}>
-          Add a Child Device
+          {t('Add a Child Device')}
         </h3>
         {dismissButton}
         {errorPopup}
 
         {!invite ? (
-          <p style={{ ...typography.caption, color: colors.text.secondary, margin: 0, textAlign: 'center' }}>Generating invite...</p>
+          <p style={{ ...typography.caption, color: colors.text.secondary, margin: 0, textAlign: 'center' }}>{t('Generating invite...')}</p>
         ) : inviteEnded ? (
           <>
-            <p style={{ ...typography.body, color: colors.text.primary, margin: 0, marginBottom: `${spacing.md}px`, textAlign: 'center' }}>This code has ended.</p>
+            <p style={{ ...typography.body, color: colors.text.primary, margin: 0, marginBottom: `${spacing.md}px`, textAlign: 'center' }}>{t('This code has ended.')}</p>
             <div style={{ display: 'flex', justifyContent: 'center' }}>
-              <Button onClick={() => { window.callBare('haptic:tap'); setInvite(null); }}>New code</Button>
+              <Button onClick={() => { window.callBare('haptic:tap'); setInvite(null); }}>{t('New code')}</Button>
             </div>
           </>
         ) : (
           <>
             <p style={{ ...typography.caption, color: colors.text.secondary, margin: 0, marginBottom: `${spacing.base}px`, textAlign: 'center' }}>
-              Scan this QR code on the child's device.
+              {t('Scan this QR code on the child\'s device.')}
             </p>
 
             <div style={{
@@ -266,7 +267,7 @@ export default function InviteCard({ onConnected, onDismiss }) {
             </div>
 
             <p style={{ ...typography.caption, color: colors.text.muted, fontStyle: 'italic', margin: 0, marginBottom: `${spacing.sm}px`, textAlign: 'center' }}>
-              Waiting for child to connect... Works once, for 15 minutes.
+              {t('Waiting for child to connect... Works once, for 15 minutes.')}
             </p>
           </>
         )}
@@ -276,7 +277,7 @@ export default function InviteCard({ onConnected, onDismiss }) {
             onClick={() => setUiMode('methodPicker')}
             style={{ minWidth: '44px', minHeight: '44px', background: 'none', border: 'none', color: colors.text.secondary, fontSize: '13px', cursor: 'pointer', padding: 0 }}
           >
-            Back
+            {t('Back')}
           </button>
         </div>
       </div>
@@ -287,7 +288,7 @@ export default function InviteCard({ onConnected, onDismiss }) {
   return (
     <div style={cardStyle}>
       <h3 style={{ ...typography.subheading, color: colors.text.primary, fontWeight: '600', margin: 0, marginBottom: `${spacing.base}px`, textAlign: 'center' }}>
-        Add a Child Device
+        {t('Add a Child Device')}
       </h3>
       {dismissButton}
       {errorPopup}
@@ -295,10 +296,10 @@ export default function InviteCard({ onConnected, onDismiss }) {
       <div style={{ display: 'flex', flexDirection: 'column', gap: `${spacing.sm}px` }}>
         <div style={{ display: 'flex', gap: `${spacing.sm}px` }}>
           <Button style={{ flex: 1 }} icon="QrCode" onClick={() => { window.callBare('haptic:tap'); setUiMode('scan'); setScanState('idle'); handleScan(); }}>
-            Scan QR Code
+            {t('Scan QR Code')}
           </Button>
           <Button style={{ flex: 1 }} icon="QrCode" onClick={() => { window.callBare('haptic:tap'); setUiMode('showQr'); }}>
-            Show QR Code
+            {t('Show QR Code')}
           </Button>
         </div>
         <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: `${spacing.sm}px`, marginTop: `${spacing.xs}px` }}>
@@ -307,21 +308,21 @@ export default function InviteCard({ onConnected, onDismiss }) {
             disabled={sharing}
             style={{ minWidth: '44px', minHeight: '44px', background: 'none', border: 'none', color: colors.primary, fontSize: '13px', cursor: sharing ? 'wait' : 'pointer', padding: 0, opacity: sharing ? 0.6 : 1 }}
           >
-            {sharing ? 'Generating...' : 'Share Link'}
+            {sharing ? t('Generating...') : t('Share Link')}
           </button>
           <span style={{ color: colors.text.muted, fontSize: '13px' }}>·</span>
           <button
             onClick={() => { window.callBare('haptic:tap'); setUiMode('paste'); setScanState('idle'); }}
             style={{ minWidth: '44px', minHeight: '44px', background: 'none', border: 'none', color: colors.primary, fontSize: '13px', cursor: 'pointer', padding: 0 }}
           >
-            Paste Link
+            {t('Paste Link')}
           </button>
         </div>
         <button
           onClick={onDismiss}
           style={{ minWidth: '44px', minHeight: '44px', background: 'none', border: 'none', color: colors.text.secondary, fontSize: '13px', cursor: 'pointer', padding: 0, alignSelf: 'center' }}
         >
-          Cancel
+          {t('Cancel')}
         </button>
       </div>
     </div>

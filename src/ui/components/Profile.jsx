@@ -13,6 +13,7 @@ import ChildInviteCard from './ChildInviteCard.jsx'
 import ParentPinModal from './ParentPinModal.jsx'
 import { NO_ANSWER_TEXT, NO_ANSWER_TIMEOUT_MS } from './InviteLinkPrompt.jsx'
 import { waitMessage, pinErrorMessage } from './pinMessages.js'
+import { t } from '../../i18n.js'
 
 export default function Profile({ mode }) {
   const { colors, typography, spacing, radius } = useTheme()
@@ -122,7 +123,7 @@ export default function Profile({ mode }) {
       setStatus('success')
       setTimeout(() => setStatus((s) => (s === 'success' ? null : s)), 2000)
     } catch {
-      showError('Failed to save name.')
+      showError(t('Failed to save name.'))
     } finally {
       setSaving(false)
     }
@@ -166,7 +167,7 @@ export default function Profile({ mode }) {
   function settleAfterAcceptInvite(result) {
     if (result && result.alreadyPaired) {
       setPairState('idle')
-      setPairedBanner('Already paired with this parent.')
+      setPairedBanner(t('Already paired with this parent.'))
       setTimeout(() => setPairedBanner((m) => (m === 'Already paired with this parent.' ? null : m)), 3000)
       return
     }
@@ -260,8 +261,8 @@ export default function Profile({ mode }) {
     }
   }
 
-  const label = mode === 'parent' ? 'Parent Name' : 'Your Name'
-  const placeholder = mode === 'parent' ? 'e.g. Mom' : 'e.g. Alex'
+  const label = mode === 'parent' ? t('Parent Name') : t('Your Name')
+  const placeholder = mode === 'parent' ? t('e.g. Mom') : 'e.g. Alex'
 
   const inputStyle = {
     padding: '10px',
@@ -276,17 +277,17 @@ export default function Profile({ mode }) {
 
   return (
     <div style={{ padding: `${spacing.base}px` }}>
-      <h2 style={{ ...typography.heading, color: colors.text.primary, marginBottom: `${spacing.xl}px`, textAlign: 'center' }}>Profile</h2>
+      <h2 style={{ ...typography.heading, color: colors.text.primary, marginBottom: `${spacing.xl}px`, textAlign: 'center' }}>{t('Profile')}</h2>
 
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginBottom: `${spacing.xl}px` }}>
         <Avatar avatar={avatar} name={savedName} size={80} onClick={() => setShowPicker(true)} />
         <div style={{ display: 'flex', gap: '8px', marginTop: `${spacing.sm}px` }}>
           <Button variant="secondary" icon="ImageSquare" disabled={photoLoading} onClick={() => { window.callBare('haptic:tap'); handlePickPhoto(); }}>
-            Photo
+            {t('Photo')}
           </Button>
           {avatar && avatar.type === 'custom' && (
             <Button variant="danger" disabled={photoLoading} onClick={() => { window.callBare('haptic:tap'); handleRemovePhoto(); }}>
-              Remove
+              {t('Remove')}
             </Button>
           )}
         </div>
@@ -314,14 +315,14 @@ export default function Profile({ mode }) {
           />
         </label>
 
-        {saving && <p style={{ color: colors.text.muted, fontSize: '13px', margin: 0 }}>Saving...</p>}
-        {!saving && status === 'success' && <p style={{ color: colors.success, fontSize: '13px', margin: 0 }}>Saved.</p>}
+        {saving && <p style={{ color: colors.text.muted, fontSize: '13px', margin: 0 }}>{t('Saving...')}</p>}
+        {!saving && status === 'success' && <p style={{ color: colors.success, fontSize: '13px', margin: 0 }}>{t('Saved.')}</p>}
       </div>
 
       {mode === 'child' && (
         <div style={{ marginTop: `${spacing.xl}px` }}>
           <Collapsible
-            title="Paired Parents"
+            title={t('Paired Parents')}
             icon="User"
             open={parentsOpen}
             onToggle={() => setParentsOpen((o) => !o)}
@@ -338,8 +339,8 @@ export default function Profile({ mode }) {
                   }}>
                     <Avatar avatar={p.avatarThumb} name={p.displayName || 'Parent'} size={32} />
                     <StatusDot online={p.isOnline} />
-                    <span style={{ fontSize: '15px', fontWeight: '500', flex: 1, color: colors.text.primary }}>{p.displayName || 'Parent Device'}</span>
-                    <span style={{ fontSize: '12px', color: colors.text.muted }}>{p.isOnline ? 'Connected' : 'Offline'}</span>
+                    <span style={{ fontSize: '15px', fontWeight: '500', flex: 1, color: colors.text.primary }}>{p.displayName || t('Parent Device')}</span>
+                    <span style={{ fontSize: '12px', color: colors.text.muted }}>{p.isOnline ? t('Connected') : t('Offline')}</span>
                   </div>
                 ))}
               </div>
@@ -348,7 +349,7 @@ export default function Profile({ mode }) {
             {pairState === 'idle' && pairUiMode === 'initial' && (
               <div style={{ display: 'flex', justifyContent: 'center' }}>
                 <Button onClick={() => { window.callBare('haptic:tap'); setPairUiMode('methodPicker'); }}>
-                  {parents.length > 0 ? 'Pair Another Parent' : 'Pair to Parent'}
+                  {parents.length > 0 ? t('Pair Another Parent') : t('Pair to Parent')}
                 </Button>
               </div>
             )}
@@ -357,10 +358,10 @@ export default function Profile({ mode }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: `${spacing.sm}px` }}>
                 <div style={{ display: 'flex', gap: `${spacing.sm}px` }}>
                   <Button style={{ flex: 1 }} icon="QrCode" onClick={() => { window.callBare('haptic:tap'); setPairUiMode('initial'); handlePair(); }}>
-                    Scan QR Code
+                    {t('Scan QR Code')}
                   </Button>
                   <Button style={{ flex: 1 }} icon="QrCode" onClick={handleShowQr}>
-                    Show QR Code
+                    {t('Show QR Code')}
                   </Button>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: `${spacing.sm}px`, marginTop: `${spacing.xs}px` }}>
@@ -369,21 +370,21 @@ export default function Profile({ mode }) {
                     disabled={sharingLink}
                     style={{ minWidth: '44px', minHeight: '44px', background: 'none', border: 'none', color: colors.primary, fontSize: '13px', cursor: sharingLink ? 'wait' : 'pointer', padding: 0, opacity: sharingLink ? 0.6 : 1 }}
                   >
-                    {sharingLink ? 'Generating...' : 'Share Link'}
+                    {sharingLink ? t('Generating...') : t('Share Link')}
                   </button>
                   <span style={{ color: colors.text.muted, fontSize: '13px' }}>·</span>
                   <button
                     onClick={() => { window.callBare('haptic:tap'); setPairUiMode('paste'); }}
                     style={{ minWidth: '44px', minHeight: '44px', background: 'none', border: 'none', color: colors.primary, fontSize: '13px', cursor: 'pointer', padding: 0 }}
                   >
-                    Paste Link
+                    {t('Paste Link')}
                   </button>
                 </div>
                 <button
                   onClick={() => setPairUiMode('initial')}
                   style={{ minWidth: '44px', minHeight: '44px', background: 'none', border: 'none', color: colors.text.secondary, fontSize: '13px', cursor: 'pointer', padding: 0, alignSelf: 'center' }}
                 >
-                  Cancel
+                  {t('Cancel')}
                 </button>
               </div>
             )}
@@ -408,23 +409,23 @@ export default function Profile({ mode }) {
                   autoFocus
                 />
                 <div style={{ display: 'flex', gap: `${spacing.sm}px` }}>
-                  <Button style={{ flex: 1 }} variant="secondary" onClick={() => { setPairUiMode('methodPicker'); setPasteUrl(''); }}>Cancel</Button>
-                  <Button style={{ flex: 1 }} onClick={() => { window.callBare('haptic:tap'); handlePasteAndPair(); }} disabled={!pasteUrl.trim()}>Pair</Button>
+                  <Button style={{ flex: 1 }} variant="secondary" onClick={() => { setPairUiMode('methodPicker'); setPasteUrl(''); }}>{t('Cancel')}</Button>
+                  <Button style={{ flex: 1 }} onClick={() => { window.callBare('haptic:tap'); handlePasteAndPair(); }} disabled={!pasteUrl.trim()}>{t('Pair')}</Button>
                 </div>
               </div>
             )}
 
             {pairState === 'connecting' && (
-              <p style={{ color: colors.text.muted, fontSize: '14px', textAlign: 'center' }}>Connecting to parent...</p>
+              <p style={{ color: colors.text.muted, fontSize: '14px', textAlign: 'center' }}>{t('Connecting to parent...')}</p>
             )}
 
             {pairState === 'success' && (
-              <p style={{ color: colors.success, fontSize: '13px', margin: 0, textAlign: 'center' }}>Pairing in progress...</p>
+              <p style={{ color: colors.success, fontSize: '13px', margin: 0, textAlign: 'center' }}>{t('Pairing in progress...')}</p>
             )}
           </Collapsible>
 
           <Collapsible
-            title="Remove supervision"
+            title={t('Remove supervision')}
             icon="SignOut"
             open={leaveOpen}
             onToggle={() => setLeaveOpen((o) => !o)}
@@ -435,17 +436,15 @@ export default function Profile({ mode }) {
             {leaveState ? (
               <div>
                 <p style={{ fontSize: '13px', color: colors.text.secondary, marginTop: 0 }}>
-                  This device will stop being supervised on{' '}
-                  {dayAndClock(leaveState.effectiveAt)}.
-                  Your parent has been told and can stop it.
+                  {t('This device will stop being supervised on {time}. Your parent has been told and can stop it.', { time: dayAndClock(leaveState.effectiveAt) })}
                 </p>
                 <input
                   type="password"
                   inputMode="numeric"
                   value={leavePin}
                   onChange={(e) => setLeavePin(e.target.value)}
-                  placeholder="Parent PIN"
-                  aria-label="Parent PIN to keep supervision"
+                  placeholder={t('Parent PIN')}
+                  aria-label={t('Parent PIN to keep supervision')}
                   style={{
                     width: '100%', minHeight: '44px', padding: `${spacing.sm}px`, borderRadius: `${radius.md}px`, fontSize: '16px',
                     border: `1px solid ${colors.edge}`, backgroundColor: colors.surface.input,
@@ -462,23 +461,21 @@ export default function Profile({ mode }) {
                     else showError(pinErrorMessage(res))
                   }}
                 >
-                  Keep supervision
+                  {t('Keep supervision')}
                 </Button>
               </div>
             ) : (
               <div>
                 <p style={{ fontSize: '13px', color: colors.text.secondary, marginTop: 0 }}>
-                  This is for when a parent's phone is lost for good and nobody can unpair this
-                  device. It needs a parent's PIN, your parent is told straight away, and nothing
-                  changes for a day so they can stop it.
+                  {t('This is for when a parent\'s phone is lost for good and nobody can unpair this device. It needs a parent\'s PIN, your parent is told straight away, and nothing changes for a day so they can stop it.')}
                 </p>
                 <input
                   type="password"
                   inputMode="numeric"
                   value={leavePin}
                   onChange={(e) => setLeavePin(e.target.value)}
-                  placeholder="Parent PIN"
-                  aria-label="Parent PIN to remove supervision"
+                  placeholder={t('Parent PIN')}
+                  aria-label={t('Parent PIN to remove supervision')}
                   style={{
                     width: '100%', minHeight: '44px', padding: `${spacing.sm}px`, borderRadius: `${radius.md}px`, fontSize: '16px',
                     border: `1px solid ${colors.edge}`, backgroundColor: colors.surface.input,
@@ -493,12 +490,12 @@ export default function Profile({ mode }) {
                     window.callBare('haptic:tap')
                     const res = await window.callBare('leave:request', { pin: leavePin }).catch(() => ({ ok: false, reason: 'failed' }))
                     if (res && res.ok) { setLeaveState(res); setLeavePin('') }
-                    else if (res && res.reason === 'no-pin') showError('No parent PIN is set on this device.')
+                    else if (res && res.reason === 'no-pin') showError(t('No parent PIN is set on this device.'))
                     else if (res && res.lockedForMs > 0) showError(waitMessage(res.lockedForMs))
-                    else showError('That PIN is not right.')
+                    else showError(t('That PIN is not right.'))
                   }}
                 >
-                  Start removing supervision
+                  {t('Start removing supervision')}
                 </Button>
               </div>
             )}

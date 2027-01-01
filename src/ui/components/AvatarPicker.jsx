@@ -4,6 +4,7 @@ import Modal from './primitives/Modal.jsx'
 import Button from './primitives/Button.jsx'
 import { PRESETS, PRESET_IDS } from './presetAvatars.js'
 import Avatar from './Avatar.jsx'
+import { t } from '../../i18n.js'
 
 export default function AvatarPicker({ currentAvatar, name, onSave, onCancel }) {
   const { colors, spacing } = useTheme()
@@ -20,10 +21,10 @@ export default function AvatarPicker({ currentAvatar, name, onSave, onCancel }) 
     <Modal
       visible
       onClose={onCancel}
-      title="Choose Avatar"
+      title={t('Choose Avatar')}
       footer={<>
-        <Button variant="secondary" style={{ flex: 1 }} onClick={onCancel}>Cancel</Button>
-        <Button style={{ flex: 1 }} onClick={() => onSave(selected)} disabled={!selected}>Save</Button>
+        <Button variant="secondary" style={{ flex: 1 }} onClick={onCancel}>{t('Cancel')}</Button>
+        <Button style={{ flex: 1 }} onClick={() => onSave(selected)} disabled={!selected}>{t('Save')}</Button>
       </>}
     >
       <div style={{ display: 'flex', justifyContent: 'center', marginBottom: `${spacing.base}px` }}>

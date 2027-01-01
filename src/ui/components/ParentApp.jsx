@@ -15,6 +15,7 @@ import { useTheme } from '../theme.js';
 import { validatePin, MAX_PIN_LENGTH } from '../../pin-rules.js';
 import { TourProvider, useTour } from './Tour.jsx';
 import { PARENT_TOUR_SLIDES, PARENT_TOUR_AFTER_PAIR_SLIDES } from './parentTourSlides.js';
+import { t } from '../../i18n.js'
 
 const TWO_WEEKS = 14 * 24 * 60 * 60 * 1000;
 
@@ -23,36 +24,35 @@ function DonationReminderModal({ onDonate, onDismiss }) {
     <Modal
       visible
       onClose={onDismiss}
-      title="Enjoying PearGuard?"
+      title={t('Enjoying PearGuard?')}
       footer={<>
-        <Button variant="secondary" onClick={onDismiss} style={{ flex: 1 }}>Not now</Button>
-        <Button icon="Lightning" onClick={onDonate} style={{ flex: 1 }}>Donate</Button>
+        <Button variant="secondary" onClick={onDismiss} style={{ flex: 1 }}>{t('Not now')}</Button>
+        <Button icon="Lightning" onClick={onDonate} style={{ flex: 1 }}>{t('Donate')}</Button>
       </>}
     >
       <div style={{ textAlign: 'center' }}>
-        PearGuard is free and open source with no ads or subscriptions.
-        If you've received value from it, consider returning value to support development.
+        {t('PearGuard is free and open source with no ads or subscriptions. If you\'ve received value from it, consider returning value to support development.')}
       </div>
     </Modal>
   );
 }
 
 const TABS = [
-  { key: 'dashboard', label: 'Dashboard', icon: 'House', Component: Dashboard },
-  { key: 'settings', label: 'Settings', icon: 'GearSix', Component: Settings },
-  { key: 'about', label: 'About', icon: 'Info', Component: AboutTab },
+  { key: 'dashboard', label: t('Dashboard'), icon: 'House', Component: Dashboard },
+  { key: 'settings', label: t('Settings'), icon: 'GearSix', Component: Settings },
+  { key: 'about', label: t('About'), icon: 'Info', Component: AboutTab },
 ];
 
 function WelcomeCard({ onDismiss }) {
   const { spacing } = useTheme();
   return (
-    <Modal visible onClose={onDismiss} title="Welcome to PearGuard" footer={<Button onClick={onDismiss} style={{ flex: 1 }}>Got it</Button>}>
+    <Modal visible onClose={onDismiss} title={t('Welcome to PearGuard')} footer={<Button onClick={onDismiss} style={{ flex: 1 }}>{t('Got it')}</Button>}>
       <div style={{ textAlign: 'center' }}>
         <p style={{ margin: `0 0 ${spacing.md}px` }}>
-          A private parental control app that runs peer-to-peer between your device and your child's. No servers, no accounts, no data collected.
+          {t('A private parental control app that runs peer-to-peer between your device and your child\'s. No servers, no accounts, no data collected.')}
         </p>
         <p style={{ margin: 0 }}>
-          Pair your first child to get started. We'll walk you through the rest right after.
+          {t('Pair your first child to get started. We\'ll walk you through the rest right after.')}
         </p>
       </div>
     </Modal>
@@ -69,10 +69,10 @@ function PinSetupOverlay({ onDone }) {
     e.preventDefault();
     const pinError = validatePin(pin);
     if (pinError) { showError(pinError); return; }
-    if (pin !== confirmPin) { showError('PINs do not match.'); setConfirmPin(''); return; }
+    if (pin !== confirmPin) { showError(t('PINs do not match.')); setConfirmPin(''); return; }
     window.callBare('pin:set', { pin })
       .then(onDone)
-      .catch((err) => showError(err.message || 'Failed to set PIN. Please try again.'));
+      .catch((err) => showError(err.message || t('Failed to set PIN. Please try again.')));
   }
 
   return (
@@ -98,35 +98,35 @@ function PinSetupOverlay({ onDone }) {
         marginBottom: `${spacing.xxl}px`,
       }}>
         <h2 style={{ ...typography.heading, color: colors.text.primary, marginBottom: `${spacing.sm}px`, marginTop: 0 }}>
-          Set a parent PIN
+          {t('Set a parent PIN')}
         </h2>
         <p style={{ ...typography.caption, color: colors.text.secondary, marginBottom: `${spacing.xl}px`, marginTop: 0 }}>
-          This PIN is for you. Type it on your child's phone to open a blocked app for a short time. Keep it to yourself: it can also remove supervision.
+          {t('This PIN is for you. Type it on your child\'s phone to open a blocked app for a short time. Keep it to yourself: it can also remove supervision.')}
         </p>
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: `${spacing.base}px` }}>
           <Input
-            label={`Set PIN (4 to ${MAX_PIN_LENGTH} digits)`}
+            label={t('Set PIN (4 to {max} digits)', { max: MAX_PIN_LENGTH })}
             value={pin}
             onChange={(e) => {
               setPin(e.target.value);
             }}
-            placeholder="e.g. 1234"
+            placeholder={t('e.g. 1234')}
             inputMode="numeric"
             maxLength={MAX_PIN_LENGTH}
-            aria-label="Set PIN"
+            aria-label={t('Set PIN')}
           />
           <Input
             id="pin-confirm-input"
-            label="Confirm PIN"
+            label={t('Confirm PIN')}
             value={confirmPin}
             onChange={(e) => setConfirmPin(e.target.value)}
-            placeholder="Repeat PIN"
+            placeholder={t('Repeat PIN')}
             inputMode="numeric"
             maxLength={MAX_PIN_LENGTH}
-            aria-label="Confirm PIN"
+            aria-label={t('Confirm PIN')}
           />
-          <Button type="submit" variant="primary" aria-label="Save PIN" style={{ width: '100%', padding: `${spacing.md}px` }}>
-            Save PIN
+          <Button type="submit" variant="primary" aria-label={t('Save PIN')} style={{ width: '100%', padding: `${spacing.md}px` }}>
+            {t('Save PIN')}
           </Button>
         </form>
       </div>

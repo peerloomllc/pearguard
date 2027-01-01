@@ -4,6 +4,8 @@ import { clock } from '../time.js';
 import Modal from './primitives/Modal.jsx';
 import { useErrorPopup } from './primitives/ErrorPopup.jsx';
 import Button from './primitives/Button.jsx';
+import { t } from '../../i18n.js'
+import { tx } from '../tx.js';
 
 // Free-time / holiday mode — the inverse of a device lock. Suspends ALL
 // enforcement (schedules, limits, blocks) until a chosen time. Synced to the
@@ -62,22 +64,22 @@ export default function PauseModal({ child, targets, pauseUntil, visible, onClos
     <Modal
       visible={visible}
       onClose={onClose}
-      title={isPaused ? `${child?.displayName} is on free time` : `Pause protection for ${child?.displayName}?`}
-      footer={<Button variant="secondary" disabled={busy} onClick={() => { window.callBare('haptic:tap'); onClose(); }} style={{ flex: 1 }}>Close</Button>}
+      title={isPaused ? t('{name} is on free time', { name: child?.displayName }) : t('Pause protection for {name}?', { name: child?.displayName })}
+      footer={<Button variant="secondary" disabled={busy} onClick={() => { window.callBare('haptic:tap'); onClose(); }} style={{ flex: 1 }}>{t('Close')}</Button>}
     >
       {isPaused ? (
         <>
           <div style={{ textAlign: 'center', marginBottom: `${spacing.md}px`, ...typography.body, color: colors.text.primary }}>
-            No limits and no blocked apps until <strong>{formatUntil(pauseUntil)}</strong>.
+            {tx('No limits and no blocked apps until {time}.', { time: <strong>{formatUntil(pauseUntil)}</strong> })}
           </div>
           <Button variant="danger" icon="LockSimple" disabled={busy} onClick={() => setPause(0)} style={{ width: '100%' }}>
-            Resume protection now
+            {t('Resume protection now')}
           </Button>
         </>
       ) : (
         <>
           <div style={{ textAlign: 'center', marginBottom: `${spacing.md}px`, ...typography.caption, color: colors.text.secondary }}>
-            Every app opens, without limits or blocked times, for example on a sick day or a trip. Protection comes back by itself.
+            {t('Every app opens, without limits or blocked times, for example on a sick day or a trip. Protection comes back by itself.')}
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: `${spacing.sm}px` }}>
             {DURATIONS.map((d) => (
@@ -86,7 +88,7 @@ export default function PauseModal({ child, targets, pauseUntil, visible, onClos
               </Button>
             ))}
             <Button variant="secondary" disabled={busy} onClick={() => setPause(endOfToday())} style={{ width: '100%' }}>
-              Rest of today
+              {t('Rest of today')}
             </Button>
           </div>
         </>

@@ -5,6 +5,7 @@ import { useErrorPopup } from './primitives/ErrorPopup.jsx';
 import Button from './primitives/Button.jsx';
 import { APP_CATEGORIES, CATEGORY_COLORS } from './appCategories.js';
 import AppWindowModal, { summarizeWindow } from './AppWindowModal.jsx';
+import { t } from '../../i18n.js'
 
 const ANIMATION_STYLES = `
 @keyframes pgFadeSlideOut {
@@ -116,7 +117,7 @@ function AppRow({ childPublicKey, packageName, appData, onUpdate, onDecide, over
         {appData.iconBase64 ? (
           <img
             src={`data:image/webp;base64,${appData.iconBase64}`}
-            alt={`${appData.appName || packageName} icon`}
+            alt={t('{app} icon', { app: appData.appName || packageName })}
             style={{ width: '40px', height: '40px', borderRadius: `${radius.md}px`, objectFit: 'contain', flexShrink: 0 }}
           />
         ) : (
@@ -142,7 +143,7 @@ function AppRow({ childPublicKey, packageName, appData, onUpdate, onDecide, over
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', flex: 1 }}>
           <span style={{ fontSize: '14px', color: colors.text.primary, fontWeight: '500' }}>{appData.appName || packageName}</span>
           {appData.appName && <span style={{ fontSize: '12px', overflowWrap: 'anywhere', fontFamily: 'monospace', color: colors.text.muted }}>{packageName}</span>}
-          {addedDate && <span style={{ fontSize: '12px', color: colors.text.muted, marginTop: '1px' }}>Added {addedDate}</span>}
+          {addedDate && <span style={{ fontSize: '12px', color: colors.text.muted, marginTop: '1px' }}>{t('Added {date}', { date: addedDate })}</span>}
         </div>
         {override && (
           <span style={{
@@ -158,7 +159,7 @@ function AppRow({ childPublicKey, packageName, appData, onUpdate, onDecide, over
             whiteSpace: 'nowrap',
             flexShrink: 0,
           }}>
-            {override.awaitingDelivery ? 'waiting for the phone' : timeRemaining(override.expiresAt) + ' left'}
+            {override.awaitingDelivery ? t('waiting for the phone') : t('{time} left', { time: timeRemaining(override.expiresAt) })}
           </span>
         )}
       </div>
@@ -166,15 +167,15 @@ function AppRow({ childPublicKey, packageName, appData, onUpdate, onDecide, over
         <div style={{ display: 'flex', gap: `${spacing.sm}px` }}>
           <Button
             onClick={handleApprove}
-            aria-label={`Approve ${appData.appName || packageName}`}
+            aria-label={t('Approve {app}', { app: appData.appName || packageName })}
           >
-            Approve
+            {t('Approve')}
           </Button>
           <Button variant="danger"
             onClick={handleDeny}
-            aria-label={`Deny ${appData.appName || packageName}`}
+            aria-label={t('Deny {app}', { app: appData.appName || packageName })}
           >
-            Deny
+            {t('Deny')}
           </Button>
         </div>
       ) : (
@@ -184,22 +185,22 @@ function AppRow({ childPublicKey, packageName, appData, onUpdate, onDecide, over
               type="checkbox"
               checked={appData.status === 'allowed'}
               onChange={(e) => { window.callBare('haptic:tap'); setStatus(e.target.checked ? 'allowed' : 'blocked'); }}
-              aria-label={`Toggle ${appData.appName || packageName}`}
+              aria-label={t('Toggle {app}', { app: appData.appName || packageName })}
             />
-            <span style={{ marginLeft: '4px' }}>{appData.status === 'allowed' ? 'Allowed' : 'Blocked'}</span>
+            <span style={{ marginLeft: '4px' }}>{appData.status === 'allowed' ? t('Allowed') : t('Blocked')}</span>
           </label>
           {inherits && !editingLimit ? (
             <span style={{ fontSize: '13px', color: colors.text.secondary, display: 'flex', alignItems: 'center', gap: '6px' }}>
-              Category limit: {Math.round(categoryLimitSeconds / 60)} min/day
+              {t('Category limit: {minutes}min/day', { minutes: Math.round(categoryLimitSeconds / 60) })}
               <Button variant="secondary"
                 onClick={() => { window.callBare('haptic:tap'); setEditingLimit(true); }}
               >
-                Change
+                {t('Change')}
               </Button>
             </span>
           ) : (
             <label style={{ fontSize: '13px', color: colors.text.secondary, display: 'flex', alignItems: 'center', gap: '6px' }}>
-              Limit:
+              {t('Limit:')}
               <input
                 type="number"
                 min="0"
@@ -207,23 +208,23 @@ function AppRow({ childPublicKey, packageName, appData, onUpdate, onDecide, over
                 onChange={(e) => setLimitInput(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter') saveLimit(); }}
                 style={{ width: '72px', minHeight: '44px', padding: '4px 8px', border: `1px solid ${colors.edge}`, borderRadius: `${radius.md}px`, fontSize: '16px', backgroundColor: colors.surface.input, color: colors.text.primary }}
-                aria-label={`Daily limit for ${appData.appName || packageName} in minutes`}
+                aria-label={t('Daily limit for {app} in minutes', { app: appData.appName || packageName })}
                 placeholder="&#8734;"
                 autoFocus={editingLimit && !hasOwnLimit}
               />
-              min/day
+              {t('min/day')}
               {limitDirty && (
                 <Button
                   onClick={() => { window.callBare('haptic:tap'); saveLimit(); }}
                 >
-                  Save
+                  {t('Save')}
                 </Button>
               )}
               {hasOwnLimit && typeof categoryLimitSeconds === 'number' && !limitDirty && (
                 <Button variant="secondary"
                   onClick={() => { window.callBare('haptic:tap'); revertToCategory(); }}
                 >
-                  Use category limit
+                  {t('Use category limit')}
                 </Button>
               )}
             </label>
@@ -231,9 +232,9 @@ function AppRow({ childPublicKey, packageName, appData, onUpdate, onDecide, over
           <Button
             variant="secondary"
             onClick={() => { window.callBare('haptic:tap'); setWindowOpen(true); }}
-            aria-label={`App hours for ${appData.appName || packageName}`}
+            aria-label={t('App hours for {app}', { app: appData.appName || packageName })}
           >
-            {windowSummary || 'App hours'}
+            {windowSummary || t('App hours')}
           </Button>
         </div>
       )}
@@ -249,9 +250,9 @@ function AppRow({ childPublicKey, packageName, appData, onUpdate, onDecide, over
 }
 
 const STATUS_CATEGORIES = [
-  { key: 'pending', label: 'Pending Approval', color: 'secondary' },
-  { key: 'allowed', label: 'Allowed',          color: 'success' },
-  { key: 'blocked', label: 'Blocked',           color: 'error' },
+  { key: 'pending', label: t('Pending Approval'), color: 'secondary' },
+  { key: 'allowed', label: t('Allowed'),          color: 'success' },
+  { key: 'blocked', label: t('Blocked'),           color: 'error' },
 ];
 
 function StatusSection({ category, entries, childPublicKey, onUpdate, onDecide, onBatchDecide, categories, overrideMap, collapsed, onToggle, animatingItems, batchAnimationStyle }) {
@@ -301,7 +302,7 @@ function StatusSection({ category, entries, childPublicKey, onUpdate, onDecide, 
               <Button variant={batchAction === 'approve' ? 'primary' : 'danger'} style={{ flex: 1 }}
                 onClick={() => { window.callBare('haptic:tap'); handleBatchAll(); }}
               >
-                {batchAction === 'approve' ? 'Approve All' : 'Deny All'}
+                {batchAction === 'approve' ? t('Approve All') : t('Deny All')}
               </Button>
             </div>
           )}
@@ -310,12 +311,12 @@ function StatusSection({ category, entries, childPublicKey, onUpdate, onDecide, 
               <Button style={{ flex: 1 }}
                 onClick={() => { window.callBare('haptic:tap'); handleBatchPending('approve'); }}
               >
-                Approve All
+                {t('Approve All')}
               </Button>
               <Button variant="danger" style={{ flex: 1 }}
                 onClick={() => { window.callBare('haptic:tap'); handleBatchPending('deny'); }}
               >
-                Deny All
+                {t('Deny All')}
               </Button>
             </div>
           )}
@@ -356,7 +357,7 @@ function CategoryLimitControls({ categoryName, savedSeconds, onSave, onApplyToAl
     <div style={{ display: 'flex', flexDirection: 'column', gap: `${spacing.sm}px`, padding: `${spacing.sm}px 0`, borderBottom: `1px solid ${colors.divider}` }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: `${spacing.sm}px` }}>
         <label style={{ fontSize: '13px', color: colors.text.secondary, display: 'flex', alignItems: 'center', gap: '6px' }}>
-          {categoryName} limit:
+          {t('{category} limit:', { category: t(categoryName) })}
           <input
             type="number"
             min="0"
@@ -365,15 +366,15 @@ function CategoryLimitControls({ categoryName, savedSeconds, onSave, onApplyToAl
             onKeyDown={(e) => { if (e.key === 'Enter') commit(); }}
             style={{ width: '72px', minHeight: '44px', padding: '4px 8px', border: `1px solid ${colors.edge}`, borderRadius: `${radius.md}px`, fontSize: '16px', backgroundColor: colors.surface.input, color: colors.text.primary }}
             placeholder="&#8734;"
-            aria-label={`Daily limit for ${categoryName} category in minutes`}
+            aria-label={t('Daily limit for {category} category in minutes', { category: t(categoryName) })}
           />
-          min/day
+          {t('min/day')}
         </label>
         {dirty && (
           <Button
             onClick={() => { window.callBare('haptic:tap'); commit(); }}
           >
-            Save
+            {t('Save')}
           </Button>
         )}
       </div>
@@ -381,15 +382,15 @@ function CategoryLimitControls({ categoryName, savedSeconds, onSave, onApplyToAl
         <div style={{ display: 'flex', justifyContent: 'center', gap: '6px' }}>
           <Button variant="secondary" style={{ flex: 1 }}
             onClick={() => { window.callBare('haptic:tap'); onApplyToAll(); }}
-            title="Copy this limit onto every app in the category"
+            title={t('Copy this limit onto every app in the category')}
           >
-            Use for every app
+            {t('Use for every app')}
           </Button>
           <Button variant="secondary" style={{ flex: 1 }}
             onClick={() => { window.callBare('haptic:tap'); onClear(); }}
-            title="Remove category limit and clear per-app limits in this category"
+            title={t('Remove category limit and clear per-app limits in this category')}
           >
-            Remove limits
+            {t('Remove limits')}
           </Button>
         </div>
       )}
@@ -435,7 +436,7 @@ function CategorySection({ categoryName, entries, childPublicKey, onUpdate, onDe
         onClick={() => { window.callBare('haptic:tap'); onToggle(); }}
         aria-expanded={!collapsed}
       >
-        <span style={{ flex: 1, fontSize: '13px', fontWeight: '600', color: colors.text.primary }}>{categoryName}</span>
+        <span style={{ flex: 1, fontSize: '13px', fontWeight: '600', color: colors.text.primary }}>{t(categoryName)}</span>
         <span style={{ fontSize: '12px', color: colors.text.muted }}>{entries.length}</span>
         {pendingCount > 0 && (
           <span style={{ fontSize: '11px', color: colors.text.onColor, borderRadius: '10px', padding: '1px 7px', fontWeight: '700', backgroundColor: colors.secondary }}>{pendingCount}</span>
@@ -449,12 +450,12 @@ function CategorySection({ categoryName, entries, childPublicKey, onUpdate, onDe
               <Button style={{ flex: 1 }}
                 onClick={() => { window.callBare('haptic:tap'); handleApprovePending(); }}
               >
-                Approve all {pendingCount} pending
+                {t('Approve all {n} pending', { n: pendingCount })}
               </Button>
               <Button variant="danger" style={{ flex: 1 }}
                 onClick={() => { window.callBare('haptic:tap'); handleDenyPending(); }}
               >
-                Deny all {pendingCount} pending
+                {t('Deny all {n} pending', { n: pendingCount })}
               </Button>
             </div>
           )}
@@ -683,9 +684,9 @@ export default function AppsTab({ childPublicKey }) {
     setConfirmDialog({
       kind: 'apply',
       categoryName,
-      title: `Use ${mins} min/day for every app in ${categoryName}?`,
-      message: `This replaces the limits of ${affected} app${affected === 1 ? '' : 's'}.`,
-      confirmLabel: 'Use',
+      title: t('Use {minutes} min/day for every app in {category}?', { minutes: mins, category: t(categoryName) }),
+      message: t(affected === 1 ? 'This replaces the limits of 1 app.' : 'This replaces the limits of {n} apps.', { n: affected }),
+      confirmLabel: t('Use'),
       action: () => {
         persistPolicy(prev => {
           const seconds = catLimit.dailyLimitSeconds;
@@ -706,11 +707,11 @@ export default function AppsTab({ childPublicKey }) {
     setConfirmDialog({
       kind: 'clear',
       categoryName,
-      title: `Remove the limits in ${categoryName}?`,
+      title: t('Remove the limits in {category}?', { category: t(categoryName) }),
       message: affected > 0
-        ? `This removes the category limit and the limits of ${affected} app${affected === 1 ? '' : 's'}.`
-        : 'This removes the category limit.',
-      confirmLabel: 'Remove',
+        ? t(affected === 1 ? 'This removes the category limit and the limits of 1 app.' : 'This removes the category limit and the limits of {n} apps.', { n: affected })
+        : t('This removes the category limit.'),
+      confirmLabel: t('Remove'),
       action: () => {
         persistPolicy(prev => {
           const categories = { ...(prev.categories || {}) };
@@ -737,9 +738,9 @@ export default function AppsTab({ childPublicKey }) {
     setCollapsed(prev => ({ ...prev, [key]: !(prev[key] ?? true) }));
   }
 
-  if (loading) return <div style={{ padding: `${spacing.base}px`, color: colors.text.muted, fontSize: '14px' }}>Loading apps...</div>;
+  if (loading) return <div style={{ padding: `${spacing.base}px`, color: colors.text.muted, fontSize: '14px' }}>{t('Loading apps...')}</div>;
   if (!policy || !policy.apps || Object.keys(policy.apps).length === 0) {
-    return <div style={{ padding: `${spacing.base}px`, color: colors.text.muted, fontSize: '14px' }}>No apps found. Apps appear here after they are installed on the child device.</div>;
+    return <div style={{ padding: `${spacing.base}px`, color: colors.text.muted, fontSize: '14px' }}>{t('No apps found. Apps appear here after they are installed on the child device.')}</div>;
   }
 
   const q = search.trim().toLowerCase();
@@ -776,7 +777,7 @@ export default function AppsTab({ childPublicKey }) {
           type="text"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search apps..."
+          placeholder={t('Search apps...')}
           style={{
             width: '100%',
             minHeight: '44px',
@@ -789,11 +790,11 @@ export default function AppsTab({ childPublicKey }) {
             backgroundColor: colors.surface.input,
             boxSizing: 'border-box',
           }}
-          aria-label="Search apps"
+          aria-label={t('Search apps')}
         />
         <div style={{ display: 'flex', gap: `${spacing.md}px`, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'center' }}>
           <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: colors.text.muted }}>
-            Sort by:
+            {t('Sort by:')}
             <button
               style={{
                 width: '100px',
@@ -809,13 +810,13 @@ export default function AppsTab({ childPublicKey }) {
                 textAlign: 'center',
               }}
               onClick={() => { window.callBare('haptic:tap'); setSortOrder(s => s === 'alpha' ? 'date' : 'alpha'); }}
-              aria-label="Toggle sort order"
+              aria-label={t('Toggle sort order')}
             >
-              {sortOrder === 'alpha' ? 'Name' : 'Install Date'}
+              {sortOrder === 'alpha' ? t('Name') : t('Install Date')}
             </button>
           </label>
           <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: colors.text.muted }}>
-            Filter by:
+            {t('Filter by:')}
             <button
               style={{
                 width: '100px',
@@ -838,22 +839,22 @@ export default function AppsTab({ childPublicKey }) {
                   return next;
                 });
               }}
-              aria-label="Toggle view mode"
+              aria-label={t('Toggle view mode')}
             >
-              {viewMode === 'status' ? 'Status' : 'Category'}
+              {viewMode === 'status' ? t('Status') : t('Category')}
             </button>
           </label>
         </div>
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: `${spacing.sm}px`, marginBottom: `${spacing.md}px` }}>
         <span style={{ fontSize: '13px', color: colors.text.muted }}>
-          {q ? `${visibleCount} of ${totalCount}` : totalCount} app{totalCount !== 1 ? 's' : ''}
+          {t(totalCount === 1 ? '1 app' : '{n} apps', { n: q ? t('{visible} of {total}', { visible: visibleCount, total: totalCount }) : totalCount })}
         </span>
         {q && (
           <Button variant="secondary"
             onClick={() => { window.callBare('haptic:tap'); setSearch(''); }}
           >
-            Clear
+            {t('Clear')}
           </Button>
         )}
       </div>
@@ -912,8 +913,8 @@ export default function AppsTab({ childPublicKey }) {
         onClose={() => setConfirmDialog(null)}
         title={confirmDialog?.title || ''}
         footer={<>
-          <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); setConfirmDialog(null); }} style={{ flex: 1 }}>Cancel</Button>
-          <Button variant="danger" onClick={() => { window.callBare('haptic:tap'); runConfirm(); }} style={{ flex: 1 }}>{confirmDialog?.confirmLabel || 'Confirm'}</Button>
+          <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); setConfirmDialog(null); }} style={{ flex: 1 }}>{t('Cancel')}</Button>
+          <Button variant="danger" onClick={() => { window.callBare('haptic:tap'); runConfirm(); }} style={{ flex: 1 }}>{confirmDialog?.confirmLabel || t('Confirm')}</Button>
         </>}
       >
         <div style={{ textAlign: 'center' }}>{confirmDialog?.message}</div>

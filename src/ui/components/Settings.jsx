@@ -12,6 +12,7 @@ import { pickPhoto } from './avatarUtils.js';
 import { validatePin, MAX_PIN_LENGTH } from '../../pin-rules.js';
 import DeviceBackupModal from './DeviceBackupModal.jsx';
 import Collapsible from './primitives/Collapsible.jsx';
+import { t } from '../../i18n.js'
 
 const DEFAULT_TIME_OPTIONS = [15, 30, 60, 120];
 const DEFAULT_WARNING_THRESHOLDS = [10, 5, 1];
@@ -23,10 +24,10 @@ const AVAILABLE_WARNING_OPTIONS = [1, 2, 3, 5, 10, 15, 20, 30];
 const SAVE_DEBOUNCE_MS = 600;
 
 function formatMinutes(min) {
-  if (min < 60) return min + ' min';
+  if (min < 60) return t('{n} min', { n: min });
   const h = Math.floor(min / 60);
   const m = min % 60;
-  if (m === 0) return h + (h === 1 ? ' hour' : ' hours');
+  if (m === 0) return t(h === 1 ? '{n} hour' : '{n} hours', { n: h });
   return h + 'h ' + m + 'm';
 }
 
@@ -229,7 +230,7 @@ export default function Settings() {
       setNameStatus('success');
       setTimeout(() => setNameStatus((s) => (s === 'success' ? null : s)), 2000);
     } catch {
-      showError('Failed to save name.');
+      showError(t('Failed to save name.'));
     } finally {
       setSavingName(false);
     }
@@ -274,7 +275,7 @@ export default function Settings() {
       return;
     }
     if (newPin !== confirmPin) {
-      showError('PINs do not match.');
+      showError(t('PINs do not match.'));
       return;
     }
     setPinStatus(null);
@@ -286,7 +287,7 @@ export default function Settings() {
         setCurrentPin(newPin);
       })
       .catch((err) => {
-        showError(err.message || 'Failed to set PIN. Please try again.');
+        showError(err.message || t('Failed to set PIN. Please try again.'));
       });
   }
 
@@ -306,11 +307,11 @@ export default function Settings() {
       saveTimer.current = null;
       try {
         await window.callBare('settings:save', { settings: currentSettings.current });
-        setSettingsStatus({ section, message: 'Saved and synced to your children.' });
+        setSettingsStatus({ section, message: t('Saved and synced to your children.') });
         if (statusTimer.current) clearTimeout(statusTimer.current);
         statusTimer.current = setTimeout(() => setSettingsStatus(null), 2500);
       } catch {
-        showError('Could not save. Your children still have the previous setting.');
+        showError(t('Could not save. Your children still have the previous setting.'));
       }
     }, SAVE_DEBOUNCE_MS);
   }
@@ -320,7 +321,7 @@ export default function Settings() {
   // child with no options to pick from on the block overlay.
   function handleTimeOptionsChange(v) {
     if (v.length === 0) {
-      showError('Keep at least one option selected.');
+      showError(t('Keep at least one option selected.'));
       return;
     }
     setTimeRequestMinutes(v);
@@ -329,7 +330,7 @@ export default function Settings() {
 
   function handleWarningChange(v) {
     if (v.length === 0) {
-      showError('Keep at least one option selected.');
+      showError(t('Keep at least one option selected.'));
       return;
     }
     setWarningMinutes(v);
@@ -346,7 +347,7 @@ export default function Settings() {
     } catch {
       currentSettings.current = { ...currentSettings.current, autoApproveNewApps: previous };
       setAutoApproveNewApps(previous);
-      showError('Failed to save. Try again.');
+      showError(t('Failed to save. Try again.'));
     }
   }
 
@@ -390,20 +391,20 @@ export default function Settings() {
 
   return (
     <div style={{ padding: `${spacing.base}px`, overflowY: 'auto', flex: 1 }}>
-      <h2 style={{ ...typography.heading, color: colors.text.primary, marginBottom: `${spacing.lg}px`, textAlign: 'center' }}>Settings</h2>
+      <h2 style={{ ...typography.heading, color: colors.text.primary, marginBottom: `${spacing.lg}px`, textAlign: 'center' }}>{t('Settings')}</h2>
 
       {/* ── Your profile ───────────────────────────────────────────────────── */}
-      <SettingsGroup title="Your profile" colors={colors} spacing={spacing}>
+      <SettingsGroup title={t('Your profile')} colors={colors} spacing={spacing}>
 
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginBottom: `${spacing.lg}px` }}>
           <Avatar avatar={avatar} name={savedName} size={80} onClick={() => setShowPicker(true)} />
           <div style={{ display: 'flex', gap: '8px', marginTop: `${spacing.sm}px` }}>
             <Button variant="secondary" icon="ImageSquare" disabled={photoLoading} onClick={() => { window.callBare('haptic:tap'); handlePickPhoto(); }}>
-              Photo
+              {t('Photo')}
             </Button>
             {avatar && avatar.type === 'custom' && (
               <Button variant="danger" disabled={photoLoading} onClick={() => { window.callBare('haptic:tap'); handleRemovePhoto(); }}>
-                Remove
+                {t('Remove')}
               </Button>
             )}
           </div>
@@ -420,28 +421,28 @@ export default function Settings() {
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: `${spacing.sm}px` }}>
           <label style={{ display: 'flex', flexDirection: 'column', gap: `${spacing.xs}px`, fontSize: '14px', color: colors.text.secondary }}>
-            Parent Name
+            {t('Parent Name')}
             <input
               type="text"
               value={name}
               onChange={(e) => { setName(e.target.value); setNameStatus(null); }}
               onBlur={handleNameSave}
-              placeholder="e.g. Mom"
+              placeholder={t('e.g. Mom')}
               style={inputStyle}
             />
           </label>
-          {savingName && <p style={{ color: colors.text.muted, fontSize: '13px', margin: 0 }}>Saving...</p>}
-          {!savingName && nameStatus === 'success' && <p style={{ color: colors.success, fontSize: '13px', margin: 0 }}>Saved.</p>}
+          {savingName && <p style={{ color: colors.text.muted, fontSize: '13px', margin: 0 }}>{t('Saving...')}</p>}
+          {!savingName && nameStatus === 'success' && <p style={{ color: colors.success, fontSize: '13px', margin: 0 }}>{t('Saved.')}</p>}
         </div>
       </SettingsGroup>
 
       {/* ── What your children experience ──────────────────────────────────── */}
-      <SettingsGroup title="What your children see" colors={colors} spacing={spacing}>
+      <SettingsGroup title={t('What your children see')} colors={colors} spacing={spacing}>
 
       {settingsLoaded && (
-        <Collapsible title="Extra time to ask for" icon="Clock" open={timeOptsOpen} onToggle={() => setTimeOptsOpen(o => !o)} {...collapsibleProps}>
+        <Collapsible title={t('Extra time to ask for')} icon="Clock" open={timeOptsOpen} onToggle={() => setTimeOptsOpen(o => !o)} {...collapsibleProps}>
           <p style={{ fontSize: '12px', color: colors.text.muted, marginBottom: `${spacing.md}px`, marginTop: 0 }}>
-            Your child can ask for these amounts of extra time when an app is blocked.
+            {t('Your child can ask for these amounts of extra time when an app is blocked.')}
           </p>
           <ChipSelect
             options={AVAILABLE_TIME_OPTIONS}
@@ -457,15 +458,15 @@ export default function Settings() {
       )}
 
       {settingsLoaded && (
-        <Collapsible title="Warnings" icon="Bell" open={warningOpen} onToggle={() => setWarningOpen(o => !o)} {...collapsibleProps}>
+        <Collapsible title={t('Warnings')} icon="Bell" open={warningOpen} onToggle={() => setWarningOpen(o => !o)} {...collapsibleProps}>
           <p style={{ fontSize: '12px', color: colors.text.muted, marginBottom: `${spacing.md}px`, marginTop: 0 }}>
-            Your child gets a warning this many minutes before a blocked time starts or a daily limit runs out.
+            {t('Your child gets a warning this many minutes before a blocked time starts or a daily limit runs out.')}
           </p>
           <ChipSelect
             options={AVAILABLE_WARNING_OPTIONS}
             selected={warningMinutes}
             onChange={handleWarningChange}
-            formatter={(v) => v + ' min'}
+            formatter={(v) => t('{n} min', { n: v })}
             colors={colors}
             spacing={spacing}
             radius={radius}
@@ -476,43 +477,43 @@ export default function Settings() {
 
       {/* New App Installs */}
       {settingsLoaded && (
-        <Collapsible title="New App Installs" icon="DownloadSimple" open={newAppsOpen} onToggle={() => setNewAppsOpen(o => !o)} {...collapsibleProps}>
+        <Collapsible title={t('New App Installs')} icon="DownloadSimple" open={newAppsOpen} onToggle={() => setNewAppsOpen(o => !o)} {...collapsibleProps}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: `${spacing.md}px` }}>
-            <span style={{ ...typography.body, color: colors.text.primary }}>Allow new apps automatically</span>
-            <Toggle checked={autoApproveNewApps} onChange={handleAutoApproveToggle} ariaLabel="Allow new apps automatically" />
+            <span style={{ ...typography.body, color: colors.text.primary }}>{t('Allow new apps automatically')}</span>
+            <Toggle checked={autoApproveNewApps} onChange={handleAutoApproveToggle} ariaLabel={t('Allow new apps automatically')} />
           </div>
           <p style={{ fontSize: '12px', color: colors.text.muted, marginTop: `${spacing.sm}px`, marginBottom: 0 }}>
             {autoApproveNewApps
-              ? 'Apps your child installs are allowed right away. You still get a notification and can block them from the Apps tab.'
-              : 'Apps your child installs are blocked until you approve them from the Activity tab.'}
+              ? t('Apps your child installs are allowed right away. You still get a notification and can block them from the Apps tab.')
+              : t('Apps your child installs are blocked until you approve them from the Activity tab.')}
           </p>
         </Collapsible>
       )}
 
       <div data-tour-id="settings-override-pin">
-      <Collapsible title="Parent PIN" icon="LockSimple" open={pinOpen} onToggle={() => setPinOpen(o => !o)} {...collapsibleProps}>
+      <Collapsible title={t('Parent PIN')} icon="LockSimple" open={pinOpen} onToggle={() => setPinOpen(o => !o)} {...collapsibleProps}>
         <p style={{ fontSize: '12px', color: colors.text.muted, marginBottom: `${spacing.md}px`, marginTop: 0 }}>
-          This PIN is for you. Type it on your child's phone to open a blocked app for a short time. Keep it to yourself: it can also remove supervision.
+          {t('This PIN is for you. Type it on your child\'s phone to open a blocked app for a short time. Keep it to yourself: it can also remove supervision.')}
         </p>
         {currentPin && (
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: `${spacing.sm}px`, padding: `${spacing.sm}px ${spacing.md}px`, backgroundColor: colors.surface.base, borderRadius: `${radius.md}px`, marginBottom: `${spacing.md}px` }}>
             <span style={{ fontSize: '14px', color: colors.text.secondary }}>
-              Current PIN: <span style={{ fontFamily: 'monospace', fontSize: '16px', color: colors.text.primary, letterSpacing: '2px' }}>{pinRevealed ? currentPin : '••••'}</span>
+              {t('Current PIN:')}{' '}<span style={{ fontFamily: 'monospace', fontSize: '16px', color: colors.text.primary, letterSpacing: '2px' }}>{pinRevealed ? currentPin : '••••'}</span>
             </span>
             <button
               type="button"
               onClick={() => { window.callBare('haptic:tap'); setPinRevealed(v => !v); }}
               style={{ display: 'flex', alignItems: 'center', gap: `${spacing.xs}px`, minHeight: '44px', background: 'none', border: 'none', padding: `${spacing.xs}px`, cursor: 'pointer', color: colors.text.muted, fontSize: '13px' }}
-              aria-label={pinRevealed ? 'Hide current PIN' : 'Show current PIN'}
+              aria-label={pinRevealed ? t('Hide current PIN') : t('Show current PIN')}
             >
               <Icon name={pinRevealed ? 'EyeSlash' : 'Eye'} size={18} color={colors.text.muted} />
-              {pinRevealed ? 'Hide' : 'Show'}
+              {pinRevealed ? t('Hide') : t('Show')}
             </button>
           </div>
         )}
-        <form onSubmit={handlePinSubmit} style={{ display: 'flex', flexDirection: 'column', gap: `${spacing.md}px` }} aria-label="Change PIN form">
+        <form onSubmit={handlePinSubmit} style={{ display: 'flex', flexDirection: 'column', gap: `${spacing.md}px` }} aria-label={t('Change PIN form')}>
           <label style={{ display: 'flex', flexDirection: 'column', gap: `${spacing.xs}px`, fontSize: '14px', color: colors.text.secondary }}>
-            New PIN (4 to {MAX_PIN_LENGTH} digits)
+            {t('New PIN (4 to {max} digits)', { max: MAX_PIN_LENGTH })}
             <input
               type="text"
               value={newPin}
@@ -520,32 +521,32 @@ export default function Settings() {
                 setNewPin(e.target.value);
                 setPinStatus(null);
               }}
-              placeholder="e.g. 1234"
+              placeholder={t('e.g. 1234')}
               style={inputStyle}
-              aria-label="New PIN"
+              aria-label={t('New PIN')}
               inputMode="numeric"
               maxLength={MAX_PIN_LENGTH}
             />
           </label>
           <label style={{ display: 'flex', flexDirection: 'column', gap: `${spacing.xs}px`, fontSize: '14px', color: colors.text.secondary }}>
-            Confirm PIN
+            {t('Confirm PIN')}
             <input
               ref={confirmPinRef}
               type="text"
               value={confirmPin}
               onChange={(e) => { setConfirmPin(e.target.value); setPinStatus(null); }}
-              placeholder="Repeat PIN"
+              placeholder={t('Repeat PIN')}
               style={inputStyle}
-              aria-label="Confirm PIN"
+              aria-label={t('Confirm PIN')}
               inputMode="numeric"
               maxLength={MAX_PIN_LENGTH}
             />
           </label>
           {pinStatus === 'success' && (
-            <p style={{ color: colors.success, fontSize: '13px', margin: 0 }} role="status">PIN updated successfully.</p>
+            <p style={{ color: colors.success, fontSize: '13px', margin: 0 }} role="status">{t('PIN updated successfully.')}</p>
           )}
-          <Button type="submit" style={{ alignSelf: 'center' }} aria-label="Save PIN">
-            Save PIN
+          <Button type="submit" style={{ alignSelf: 'center' }} aria-label={t('Save PIN')}>
+            {t('Save PIN')}
           </Button>
         </form>
       </Collapsible>
@@ -554,54 +555,52 @@ export default function Settings() {
       </SettingsGroup>
 
       {/* ── This device ────────────────────────────────────────────────────── */}
-      <SettingsGroup title="This device" colors={colors} spacing={spacing}>
+      <SettingsGroup title={t('This device')} colors={colors} spacing={spacing}>
 
       {settingsLoaded && (
-        <Collapsible title="Appearance" icon="SunDim" open={appearanceOpen} onToggle={() => setAppearanceOpen(o => !o)} {...collapsibleProps}>
+        <Collapsible title={t('Appearance')} icon="SunDim" open={appearanceOpen} onToggle={() => setAppearanceOpen(o => !o)} {...collapsibleProps}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: `${spacing.sm}px` }}>
               <Icon name={currentTheme === 'dark' ? 'Moon' : 'SunDim'} size={20} color={colors.text.primary} />
-              <span style={{ fontSize: '14px', color: colors.text.primary }}>{currentTheme === 'dark' ? 'Dark mode' : 'Light mode'}</span>
+              <span style={{ fontSize: '14px', color: colors.text.primary }}>{currentTheme === 'dark' ? t('Dark mode') : t('Light mode')}</span>
             </div>
-            <Toggle checked={currentTheme === 'dark'} onChange={(checked) => setTheme(checked ? 'dark' : 'light')} ariaLabel="Dark mode" />
+            <Toggle checked={currentTheme === 'dark'} onChange={(checked) => setTheme(checked ? 'dark' : 'light')} ariaLabel={t('Dark mode')} />
           </div>
         </Collapsible>
       )}
 
       {settingsLoaded && relayStatus && (
-        <Collapsible title="Connection" icon="ShareNetwork" open={connectionOpen} onToggle={() => setConnectionOpen(o => !o)} {...collapsibleProps}>
+        <Collapsible title={t('Connection')} icon="ShareNetwork" open={connectionOpen} onToggle={() => setConnectionOpen(o => !o)} {...collapsibleProps}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: `${spacing.md}px` }}>
-            <span style={{ fontSize: '14px', color: colors.text.primary }}>Use our relay when the devices cannot connect directly</span>
-            <Toggle checked={relayEnabled} onChange={handleRelayToggle} ariaLabel="Use our relay when the devices cannot connect directly" />
+            <span style={{ fontSize: '14px', color: colors.text.primary }}>{t('Use our relay when the devices cannot connect directly')}</span>
+            <Toggle checked={relayEnabled} onChange={handleRelayToggle} ariaLabel={t('Use our relay when the devices cannot connect directly')} />
           </div>
           <p style={{ fontSize: '12px', color: colors.text.muted, marginTop: `${spacing.sm}px`, marginBottom: 0 }}>
-            Your devices connect to each other directly. Some networks do not allow that. PearGuard then passes the
-            connection through a relay that we run.
+            {t('Your devices connect to each other directly. Some networks do not allow that. PearGuard then passes the connection through a relay that we run.')}
           </p>
           <p style={{ fontSize: '12px', color: colors.text.muted, marginTop: `${spacing.sm}px`, marginBottom: 0 }}>
-            The relay cannot read anything. It sees that two devices are connected and how much data they send. If you
-            turn it off, your devices cannot connect on some networks.
+            {t('The relay cannot read anything. It sees that two devices are connected and how much data they send. If you turn it off, your devices cannot connect on some networks.')}
           </p>
           {relayStatus.relaying && (
             <div style={{ marginTop: `${spacing.md}px`, fontSize: '12px', color: colors.text.secondary }}>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span>Relay needed</span>
+                <span>{t('Relay needed')}</span>
                 <span style={{ color: colors.text.primary }}>{relayStatus.relaying.attempts}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4 }}>
-                <span>Relay worked</span>
+                <span>{t('Relay worked')}</span>
                 <span style={{ color: colors.text.primary }}>{relayStatus.relaying.successes}</span>
               </div>
               {relayStatus.relaying.attempts === 0 && (
                 <p style={{ marginTop: `${spacing.sm}px`, marginBottom: 0, color: colors.text.muted }}>
-                  Your devices have always connected directly.
+                  {t('Your devices have always connected directly.')}
                 </p>
               )}
             </div>
           )}
           {relayStatus.randomized && (
             <p style={{ fontSize: '12px', color: colors.text.muted, marginTop: `${spacing.sm}px`, marginBottom: 0 }}>
-              This network does not allow direct connections, so PearGuard always uses the relay here.
+              {t('This network does not allow direct connections, so PearGuard always uses the relay here.')}
             </p>
           )}
         </Collapsible>
@@ -610,25 +609,25 @@ export default function Settings() {
       </SettingsGroup>
 
       {/* ── Data ───────────────────────────────────────────────────────────── */}
-      <SettingsGroup title="Data" colors={colors} spacing={spacing}>
+      <SettingsGroup title={t('Data')} colors={colors} spacing={spacing}>
 
       {settingsLoaded && (
-        <Collapsible title="Backup" icon="Export" open={backupOpen} onToggle={() => setBackupOpen(o => !o)} {...collapsibleProps}>
+        <Collapsible title={t('Backup')} icon="Export" open={backupOpen} onToggle={() => setBackupOpen(o => !o)} {...collapsibleProps}>
           <div style={{ fontSize: '13px', color: colors.text.muted, marginBottom: `${spacing.sm}px` }}>
-            Save your children, their rules and your settings to a file, for example for a new phone. To restore it, install PearGuard on the new phone and tap "Restore parent from backup" on the first page.
+            {t('Save your children, their rules and your settings to a file, for example for a new phone. To restore it, install PearGuard on the new phone and tap "Restore parent from backup" on the first page.')}
           </div>
           <div style={{ display: 'flex', justifyContent: 'center' }}>
-            <Button variant="secondary" icon="Export" onClick={() => { window.callBare('haptic:tap'); setBackupOpened(true); }}>Save backup</Button>
+            <Button variant="secondary" icon="Export" onClick={() => { window.callBare('haptic:tap'); setBackupOpened(true); }}>{t('Save backup')}</Button>
           </div>
         </Collapsible>
       )}
 
-      <Collapsible title="Free up space" icon="Trash" open={storageOpen} onToggle={() => setStorageOpen(o => !o)} {...collapsibleProps}>
+      <Collapsible title={t('Free up space')} icon="Trash" open={storageOpen} onToggle={() => setStorageOpen(o => !o)} {...collapsibleProps}>
         <p style={{ fontSize: '12px', color: colors.text.muted, marginBottom: `${spacing.md}px`, marginTop: 0 }}>
-          PearGuard keeps old usage reports and alerts on this phone. You can delete them to free up space.
+          {t('PearGuard keeps old usage reports and alerts on this phone. You can delete them to free up space.')}
         </p>
         <div style={{ display: 'flex', justifyContent: 'center' }}>
-          <Button variant="secondary" onClick={() => runStorage('storage:analyze', (res) => setToFree(res.reclaimableBytes))} disabled={storageBusy}>Free up space</Button>
+          <Button variant="secondary" onClick={() => runStorage('storage:analyze', (res) => setToFree(res.reclaimableBytes))} disabled={storageBusy}>{t('Free up space')}</Button>
         </div>
       </Collapsible>
 
@@ -644,23 +643,23 @@ export default function Settings() {
       <Modal
         visible={toFree !== null}
         onClose={() => setToFree(null)}
-        title={`Free up about ${formatBytes(toFree || 0)}?`}
+        title={t('Free up about {size}?', { size: formatBytes(toFree || 0) })}
         footer={<>
-          <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); setToFree(null); }} style={{ flex: 1 }}>Cancel</Button>
-          <Button variant="danger" disabled={storageBusy} onClick={() => runStorage('storage:rebuild', (res) => { setToFree(null); setFreed(res.freed); })} style={{ flex: 1 }}>Delete</Button>
+          <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); setToFree(null); }} style={{ flex: 1 }}>{t('Cancel')}</Button>
+          <Button variant="danger" disabled={storageBusy} onClick={() => runStorage('storage:rebuild', (res) => { setToFree(null); setFreed(res.freed); })} style={{ flex: 1 }}>{t('Delete')}</Button>
         </>}
       >
         <div style={{ textAlign: 'center' }}>
-          This deletes all usage reports, alerts and answered requests on this phone for good. Your children, their rules, your PIN and open requests stay.
+          {t('This deletes all usage reports, alerts and answered requests on this phone for good. Your children, their rules, your PIN and open requests stay.')}
         </div>
       </Modal>
       <Modal
         visible={freed !== null}
         onClose={() => setFreed(null)}
-        title={`${formatBytes(freed || 0)} freed`}
-        footer={<Button onClick={() => { window.callBare('haptic:tap'); setFreed(null); }} style={{ flex: 1 }}>OK</Button>}
+        title={t('{size} freed', { size: formatBytes(freed || 0) })}
+        footer={<Button onClick={() => { window.callBare('haptic:tap'); setFreed(null); }} style={{ flex: 1 }}>{t('OK')}</Button>}
       >
-        <div style={{ textAlign: 'center' }}>Your children and their rules are still here.</div>
+        <div style={{ textAlign: 'center' }}>{t('Your children and their rules are still here.')}</div>
       </Modal>
 
       {/* No global save button: every section on this page persists on change. */}

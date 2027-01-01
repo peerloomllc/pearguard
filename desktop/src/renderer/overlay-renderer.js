@@ -28,6 +28,20 @@ const els = {
 const DEFAULT_TIME_OPTIONS = [15, 30, 60, 120]
 let current = null  // { packageName, appName, reason, category, timeRequestMinutes? }
 
+// The main process sends the dictionary with each payload; the English text is the key.
+let texts = {}
+const t = (text, vars = {}) =>
+  (texts[text] || text).replace(/\{(\w+)\}/g, (all, name) => (name in vars ? String(vars[name]) : all))
+
+// The texts written into overlay.html.
+function translatePage() {
+  for (const el of document.querySelectorAll('button, p.reason:not(#reason)')) {
+    el.dataset.en = el.dataset.en || el.textContent.trim()
+    el.textContent = t(el.dataset.en)
+  }
+  els.pinInput.setAttribute('aria-label', t('Parent PIN'))
+}
+
 // The keyboard goes along to the page that opens.
 function openView(view) {
   showView(view)
@@ -64,7 +78,7 @@ function renderTimeGrid(minutes) {
   const requestType = current && current.category === 'screen_time' ? 'general_time' : 'extra_time'
   for (const m of minutes) {
     const btn = document.createElement('button')
-    btn.textContent = m + ' min'
+    btn.textContent = t('{n} min', { n: m })
     btn.addEventListener('click', () => sendTimeRequest(m * 60, requestType))
     els.timeGrid.appendChild(btn)
   }
@@ -74,7 +88,7 @@ function sendTimeRequest(extraSeconds, requestType) {
   if (!current) return
   for (const b of els.timeGrid.querySelectorAll('button')) b.disabled = true
   els.btnRequest.disabled = true
-  els.timeStatus.textContent = 'Sending request...'
+  els.timeStatus.textContent = t('Sending request...')
   els.timeStatus.className = 'status'
   window.overlay.requestTime({
     packageName: current.packageName,
@@ -89,7 +103,7 @@ function sendTimeRequest(extraSeconds, requestType) {
 function sendApprovalRequest() {
   if (!current) return
   els.btnRequest.disabled = true
-  els.mainStatus.textContent = 'Sending request...'
+  els.mainStatus.textContent = t('Sending request...')
   els.mainStatus.className = 'status'
   window.overlay.requestTime({
     packageName: current.packageName,
@@ -120,16 +134,18 @@ function configureForCategory({ category, packageName, closing }) {
 
   // Status blocks (blocked / pending) need parent approval, not a time grant.
   if (category === 'status') {
-    els.btnRequest.textContent = 'Request Approval'
+    els.btnRequest.textContent = t('Request Approval')
   } else {
-    els.btnRequest.textContent = 'Request More Time'
+    els.btnRequest.textContent = t('Request More Time')
   }
 }
 
 window.overlay.onPayload((payload) => {
   current = payload
-  els.appName.textContent = payload.appName || 'App blocked'
-  els.reason.textContent = (payload.reason || 'This app is blocked.') + (payload.closing ? ' PearGuard is closing it.' : '')
+  texts = payload.texts || {}
+  translatePage()
+  els.appName.textContent = payload.appName || t('App blocked')
+  els.reason.textContent = (payload.reason || t('This app is blocked.')) + (payload.closing ? ' ' + t('PearGuard is closing it.') : '')
   els.btnClose.classList.toggle('hidden', !payload.closable)
   els.btnRequest.disabled = false
   els.pinSubmit.disabled = false
@@ -145,10 +161,10 @@ window.overlay.onPayload((payload) => {
 window.overlay.onTimeRequestResult((result) => {
   const statusEl = current && current.category === 'status' ? els.mainStatus : els.timeStatus
   if (result.ok) {
-    statusEl.textContent = 'Request sent. Waiting for parent.'
+    statusEl.textContent = t('Request sent. Waiting for parent.')
     statusEl.className = 'status ok'
   } else {
-    statusEl.textContent = result.error || 'Request failed.'
+    statusEl.textContent = result.error || t('Request failed.')
     statusEl.className = 'status error'
     els.btnRequest.disabled = false
     for (const b of els.timeGrid.querySelectorAll('button')) b.disabled = false
@@ -180,7 +196,7 @@ function startPinLockCountdown(retryAfterMs) {
   els.pinSubmit.disabled = true
 
   const render = () => {
-    els.pinStatus.textContent = 'Too many attempts. Try again in ' + formatLockRemaining(remaining) + '.'
+    els.pinStatus.textContent = t('Too many attempts. Try again in {time}.', { time: formatLockRemaining(remaining) })
     els.pinStatus.className = 'status error'
   }
   render()
@@ -209,7 +225,7 @@ window.overlay.onPinVerifyResult((result) => {
   } else if (result.locked) {
     startPinLockCountdown(result.retryAfterMs)
   } else {
-    els.pinStatus.textContent = result.error || 'Wrong PIN.'
+    els.pinStatus.textContent = result.error || t('Wrong PIN.')
     els.pinStatus.className = 'status error'
     els.pinSubmit.disabled = false
     els.pinInput.value = ''
@@ -219,7 +235,7 @@ window.overlay.onPinVerifyResult((result) => {
 
 window.overlay.onPinOverrideResult((result) => {
   if (result.ok) {
-    els.pinDurationStatus.textContent = 'Unlocked.'
+    els.pinDurationStatus.textContent = t('Unlocked.')
     els.pinDurationStatus.className = 'status ok'
   } else {
     els.pinDurationStatus.textContent = result.error || 'That did not work. Please try again.'
@@ -243,15 +259,15 @@ function formatDuration(seconds) {
   const mins = Math.round(seconds / 60)
   if (mins >= 60 && mins % 60 === 0) {
     const h = mins / 60
-    return h + (h === 1 ? ' hour' : ' hours')
+    return t(h === 1 ? '{n} hour' : '{n} hours', { n: h })
   }
-  return mins + ' min'
+  return t('{n} min', { n: mins })
 }
 
 function sendPinOverride(durationSeconds) {
   if (!current) return
   for (const b of els.pinDurationGrid.querySelectorAll('button')) b.disabled = true
-  els.pinDurationStatus.textContent = 'Applying...'
+  els.pinDurationStatus.textContent = t('Applying...')
   els.pinDurationStatus.className = 'status'
   window.overlay.applyPinOverride({
     packageName: current.packageName,

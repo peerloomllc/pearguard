@@ -18,6 +18,7 @@ import NativeIcon from './NativeIcon'
 import { RolePicture } from '../src/rn-setup-pictures'
 import { validatePin, MAX_PIN_LENGTH } from '../src/pin-rules'
 import { colors, spacing, radius, typography, fontFamily } from '../src/rn-theme'
+import { t } from '../src/rn-i18n'
 
 let _callBare: ((method: string, args: any) => Promise<any>) | null = null
 
@@ -48,7 +49,7 @@ export default function SetupScreen () {
   const pinAccessoryID = 'pinAccessoryDone'
 
   async function restoreFromBackup () {
-    if (!_callBare) { setError('PearGuard is still starting. Please try again in a moment.'); return }
+    if (!_callBare) { setError(t('PearGuard is still starting. Please try again in a moment.')); return }
     setError(null)
     try {
       const res = await DocumentPicker.getDocumentAsync({
@@ -58,23 +59,23 @@ export default function SetupScreen () {
       })
       if (res.canceled) return
       const asset = res.assets && res.assets[0]
-      if (!asset) { setError('No file selected.'); return }
+      if (!asset) { setError(t('No file selected.')); return }
       setLoading(true)
       const content = await FileSystem.readAsStringAsync(asset.uri, { encoding: FileSystem.EncodingType.UTF8 })
-      if (!content.trim()) throw new Error('Selected file is empty.')
+      if (!content.trim()) throw new Error(t('Selected file is empty.'))
       await _callBare('backup:import', { jsonString: content, allowOverwrite: true })
       setLoading(false)
       setStep('restored')
       _stopEngine()
       setTimeout(() => router.replace('/'), 2500)
     } catch (e: any) {
-      setError(e?.message || 'Failed to restore backup.')
+      setError(e?.message || t('Failed to restore backup.'))
       setLoading(false)
     }
   }
 
   async function selectMode (mode: 'parent' | 'child') {
-    if (!_callBare) { setError('PearGuard is still starting. Please try again in a moment.'); return }
+    if (!_callBare) { setError(t('PearGuard is still starting. Please try again in a moment.')); return }
     setLoading(true)
     try {
       await _callBare('setMode', [mode])
@@ -89,7 +90,7 @@ export default function SetupScreen () {
 
   async function handleSetName () {
     if (!_callBare) return
-    if (!name.trim()) { setError('Name is required.'); return }
+    if (!name.trim()) { setError(t('Name is required.')); return }
     setError(null)
     setLoading(true)
     try {
@@ -101,7 +102,7 @@ export default function SetupScreen () {
         router.replace('/child-setup')
       }
     } catch (e: any) {
-      setError(e.message || 'Failed to save name. Please try again.')
+      setError(e.message || t('Failed to save name. Please try again.'))
       setLoading(false)
     }
   }
@@ -110,14 +111,14 @@ export default function SetupScreen () {
     if (!_callBare) return
     const pinError = validatePin(pin)
     if (pinError) { setError(pinError); return }
-    if (pin !== confirmPin) { setError('PINs do not match.'); setConfirmPin(''); return }
+    if (pin !== confirmPin) { setError(t('PINs do not match.')); setConfirmPin(''); return }
     setError(null)
     setLoading(true)
     try {
       await _callBare('pin:set', { pin })
       router.replace('/')
     } catch (e: any) {
-      setError(e.message || 'Failed to set PIN. Please try again.')
+      setError(e.message || t('Failed to set PIN. Please try again.'))
       setLoading(false)
     }
   }
@@ -128,9 +129,9 @@ export default function SetupScreen () {
         <View style={[styles.iconCircle, styles.iconCircleGreen]}>
           <NativeIcon name="DownloadSimple" size={32} color={colors.primaryLight} />
         </View>
-        <Text style={styles.title} accessibilityRole="header">Backup restored</Text>
+        <Text style={styles.title} accessibilityRole="header">{t('Backup restored')}</Text>
         <Text style={styles.subtitle}>
-          Your children and their rules are back. PearGuard is starting again.
+          {t('Your children and their rules are back. PearGuard is starting again.')}
         </Text>
       </View>
     )
@@ -146,9 +147,9 @@ export default function SetupScreen () {
           <View style={[styles.iconCircle, forChild ? styles.iconCircleBlue : styles.iconCircleGreen]}>
             <NativeIcon name="User" size={32} color={forChild ? colors.accent : colors.primaryLight} />
           </View>
-          <Text style={styles.title} accessibilityRole="header">{forChild ? "What's your child's name?" : "What's your name?"}</Text>
+          <Text style={styles.title} accessibilityRole="header">{forChild ? t('What\'s your child\'s name?') : t('What\'s your name?')}</Text>
           <Text style={styles.subtitle}>
-            {forChild ? 'Your phone shows this name for this phone.' : "Your child's phone shows this name for you."}
+            {forChild ? t('Your phone shows this name for this phone.') : t('Your child\'s phone shows this name for you.')}
           </Text>
 
           <ErrorPopup text={error} onClose={() => setError(null)} />
@@ -157,19 +158,19 @@ export default function SetupScreen () {
             <ActivityIndicator color={colors.primary} size="large" />
           ) : (
             <View style={styles.form}>
-              <Text style={styles.label}>{forChild ? "Child's name" : 'Your name'}</Text>
+              <Text style={styles.label}>{forChild ? t('Child\'s name') : t('Your name')}</Text>
               <TextInput
                 style={styles.input}
-                accessibilityLabel={forChild ? "Child's name" : 'Your name'}
+                accessibilityLabel={forChild ? t('Child\'s name') : t('Your name')}
                 value={name}
                 onChangeText={setName}
-                placeholder={forChild ? 'Their name' : 'Your name'}
+                placeholder={forChild ? t('Their name') : t('Your name')}
                 placeholderTextColor={colors.text.muted}
                 maxLength={30}
                 autoFocus
               />
               <TouchableOpacity accessibilityRole="button" style={styles.btnSave} onPress={handleSetName}>
-                <Text style={styles.btnSaveText}>Continue</Text>
+                <Text style={styles.btnSaveText}>{t('Continue')}</Text>
               </TouchableOpacity>
             </View>
           )}
@@ -185,10 +186,9 @@ export default function SetupScreen () {
           <View style={[styles.iconCircle, styles.iconCircleGreen]}>
             <NativeIcon name="LockSimple" size={32} color={colors.primaryLight} />
           </View>
-          <Text style={styles.title} accessibilityRole="header">Set a parent PIN</Text>
+          <Text style={styles.title} accessibilityRole="header">{t('Set a parent PIN')}</Text>
           <Text style={styles.subtitle}>
-            This PIN is for you. Type it on your child's phone to open a blocked app for a
-            short time. Keep it to yourself: it can also remove supervision. You can change it later in Settings.
+            {t('This PIN is for you. Type it on your child\'s phone to open a blocked app for a short time. Keep it to yourself: it can also remove supervision. You can change it later in Settings.')}
           </Text>
 
           <ErrorPopup text={error} onClose={() => setError(null)} />
@@ -197,31 +197,31 @@ export default function SetupScreen () {
             <ActivityIndicator color={colors.primary} size="large" />
           ) : (
             <View style={styles.form}>
-              <Text style={styles.label}>PIN (4 to {MAX_PIN_LENGTH} digits)</Text>
+              <Text style={styles.label}>{t('PIN (4 to {max} digits)', { max: MAX_PIN_LENGTH })}</Text>
               <TextInput
                 style={styles.input}
                 accessibilityLabel="PIN (4 to 10 digits)"
                 value={pin}
                 onChangeText={setPin}
-                placeholder="e.g. 1234"
+                placeholder={t('e.g. 1234')}
                 placeholderTextColor={colors.text.muted}
                 keyboardType="numeric"
                 secureTextEntry
                 maxLength={MAX_PIN_LENGTH}
                 inputAccessoryViewID={Platform.OS === 'ios' ? pinAccessoryID : undefined}
               />
-              <Text style={styles.label}>Confirm PIN</Text>
+              <Text style={styles.label}>{t('Confirm PIN')}</Text>
               <TextInput
                 ref={confirmPinRef}
                 style={styles.input}
-                accessibilityLabel="Confirm PIN"
+                accessibilityLabel={t('Confirm PIN')}
                 value={confirmPin}
                 onChangeText={setConfirmPin}
                 onFocus={() => {
                   setPinShifted(true);
                   setTimeout(() => pinScrollRef.current?.scrollToEnd({ animated: true }), 50);
                 }}
-                placeholder="Repeat PIN"
+                placeholder={t('Repeat PIN')}
                 placeholderTextColor={colors.text.muted}
                 keyboardType="numeric"
                 secureTextEntry
@@ -229,7 +229,7 @@ export default function SetupScreen () {
                 inputAccessoryViewID={Platform.OS === 'ios' ? pinAccessoryID : undefined}
               />
               <TouchableOpacity accessibilityRole="button" style={styles.btnSave} onPress={handleSetPin}>
-                <Text style={styles.btnSaveText}>Save PIN</Text>
+                <Text style={styles.btnSaveText}>{t('Save PIN')}</Text>
               </TouchableOpacity>
             </View>
           )}
@@ -238,7 +238,7 @@ export default function SetupScreen () {
           <InputAccessoryView nativeID={pinAccessoryID}>
             <View style={styles.accessoryBar}>
               <TouchableOpacity accessibilityRole="button" onPress={() => Keyboard.dismiss()} style={styles.accessoryBtn}>
-                <Text style={styles.accessoryBtnText}>Done</Text>
+                <Text style={styles.accessoryBtnText}>{t('Done')}</Text>
               </TouchableOpacity>
             </View>
           </InputAccessoryView>
@@ -249,11 +249,11 @@ export default function SetupScreen () {
 
   return (
     <ScrollView style={scrollStyle} contentContainerStyle={styles.container}>
-      <Text style={styles.title} accessibilityRole="header">Welcome to PearGuard</Text>
-      <Text style={[styles.subtitle, styles.subtitleRole]}>Which phone is this?</Text>
+      <Text style={styles.title} accessibilityRole="header">{t('Welcome to PearGuard')}</Text>
+      <Text style={[styles.subtitle, styles.subtitleRole]}>{t('Which phone is this?')}</Text>
 
       <RolePicture />
-      <Text style={styles.roleLead}>You set the rules on your phone. Your child's phone follows them, even with no signal.</Text>
+      <Text style={styles.roleLead}>{t('You set the rules on your phone. Your child\'s phone follows them, even with no signal.')}</Text>
 
       <ErrorPopup text={error} onClose={() => setError(null)} />
 
@@ -263,21 +263,21 @@ export default function SetupScreen () {
         <View style={styles.buttons}>
           <TouchableOpacity accessibilityRole="button" style={[styles.btn, styles.btnParent]} onPress={() => selectMode('parent')}>
             <NativeIcon name="Shield" size={36} color={colors.primary} />
-            <Text style={styles.btnTitle}>This is my phone</Text>
-            <Text style={styles.btnSub}>I'm the parent. I set the rules.</Text>
+            <Text style={styles.btnTitle}>{t('This is my phone')}</Text>
+            <Text style={styles.btnSub}>{t('I\'m the parent. I set the rules.')}</Text>
           </TouchableOpacity>
 
           {Platform.OS === 'android' && (
             <TouchableOpacity accessibilityRole="button" style={[styles.btn, styles.btnChild]} onPress={() => selectMode('child')}>
               <NativeIcon name="User" size={36} color={colors.accent} />
-              <Text style={styles.btnTitle}>This is my child's phone</Text>
-              <Text style={styles.btnSub}>It follows the rules from my phone.</Text>
+              <Text style={styles.btnTitle}>{t('This is my child\'s phone')}</Text>
+              <Text style={styles.btnSub}>{t('It follows the rules from my phone.')}</Text>
             </TouchableOpacity>
           )}
 
           <TouchableOpacity accessibilityRole="button" style={styles.restoreLink} onPress={restoreFromBackup}>
             <NativeIcon name="DownloadSimple" size={16} color={colors.text.secondary} />
-            <Text style={styles.restoreLinkText}>Restore parent from backup</Text>
+            <Text style={styles.restoreLinkText}>{t('Restore parent from backup')}</Text>
           </TouchableOpacity>
         </View>
       )}

@@ -4,6 +4,7 @@ const { autoUpdater } = require('electron-updater')
 const { app, dialog, shell } = require('electron')
 const { execFile, spawn } = require('child_process')
 const { verifyUpdate } = require('./update-verify')
+const { t } = require('../i18n')
 
 const RELEASES = 'https://github.com/peerloomllc/pearguard/releases'
 
@@ -65,10 +66,10 @@ function initAutoUpdater({ getMainWindow }) {
       const parentWin = win && !win.isDestroyed() ? win : undefined
       const { response } = await dialog.showMessageBox(parentWin, {
         type: 'info',
-        title: 'PearGuard update available',
-        message: `PearGuard ${info.version} is available.`,
-        detail: `You're currently on ${app.getVersion()}. PearGuard will close briefly to install the update.`,
-        buttons: ['Update now', 'Later'],
+        title: t('PearGuard update available'),
+        message: t('PearGuard {version} is available.', { version: info.version }),
+        detail: t('You\'re currently on {version}. PearGuard will close briefly to install the update.', { version: app.getVersion() }),
+        buttons: [t('Update now'), t('Later')],
         defaultId: 0,
         cancelId: 1,
       })
@@ -93,9 +94,9 @@ function initAutoUpdater({ getMainWindow }) {
       console.warn('[updater] update not verified:', e.message)
       const { response } = await dialog.showMessageBox({
         type: 'warning',
-        title: 'PearGuard update',
-        message: 'This update could not be verified, so it was not installed. You can get it from the download page.',
-        buttons: ['Open download page', 'Close'],
+        title: t('PearGuard update'),
+        message: t('This update could not be verified, so it was not installed. You can get it from the download page.'),
+        buttons: [t('Open download page'), t('Close')],
         defaultId: 0,
         cancelId: 1,
       })

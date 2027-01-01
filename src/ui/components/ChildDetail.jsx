@@ -18,13 +18,14 @@ import StatusDot from './primitives/StatusDot.jsx';
 import GrantTimeModal from './GrantTimeModal.jsx';
 import UnlockModal from './UnlockModal.jsx';
 import PauseModal from './PauseModal.jsx';
+import { t } from '../../i18n.js'
 
 const TABS = [
-  { key: 'usage', label: 'Usage', icon: 'ChartBar' },
-  { key: 'apps', label: 'Apps', icon: 'SquaresFour' },
-  { key: 'activity', label: 'Activity', icon: 'ListBullets' },
-  { key: 'rules', label: 'Rules', icon: 'Shield' },
-  { key: 'advanced', label: 'Advanced', icon: 'GearSix' },
+  { key: 'usage', label: t('Usage'), icon: 'ChartBar' },
+  { key: 'apps', label: t('Apps'), icon: 'SquaresFour' },
+  { key: 'activity', label: t('Activity'), icon: 'ListBullets' },
+  { key: 'rules', label: t('Rules'), icon: 'Shield' },
+  { key: 'advanced', label: t('Advanced'), icon: 'GearSix' },
 ];
 
 const TAB_COMPONENTS = { usage: UsageTab, apps: AppsTab, activity: ActivityTab, rules: RulesTab };
@@ -122,7 +123,7 @@ export default function ChildDetail({ child, initialTab, onBack }) {
         borderBottom: `1px solid ${colors.border}`,
         backgroundColor: colors.surface.card,
       }}>
-        <IconButton name="CaretLeft" label="Back" color={colors.primary} onClick={onBack} style={{ marginRight: `-${spacing.sm}px` }} />
+        <IconButton name="CaretLeft" label={t('Back')} color={colors.primary} onClick={onBack} style={{ marginRight: `-${spacing.sm}px` }} />
         <Avatar avatar={child.avatarThumb} name={child.displayName} size={32} />
         <StatusDot online={child.isOnline} />
         <span style={{
@@ -134,15 +135,15 @@ export default function ChildDetail({ child, initialTab, onBack }) {
 
         <IconButton
           name="SunDim"
-          label={isPaused ? 'Free time active' : 'Pause protection'}
+          label={isPaused ? t('Free time active') : t('Pause protection')}
           color={isPaused ? colors.secondary : colors.text.secondary}
           weight={isPaused ? 'fill' : 'regular'}
           onClick={openPause}
         />
-        <IconButton name="Clock" label="Bonus time" color={colors.text.secondary} onClick={openGrant} />
+        <IconButton name="Clock" label={t('Bonus time')} color={colors.text.secondary} onClick={openGrant} />
         <IconButton
           name={locked ? 'LockSimple' : 'LockSimpleOpen'}
-          label={locked ? 'Unlock device' : 'Lock device'}
+          label={locked ? t('Unlock device') : t('Lock device')}
           color={locked ? colors.error : colors.text.secondary}
           onClick={onLockButtonClick}
         />
@@ -160,10 +161,10 @@ export default function ChildDetail({ child, initialTab, onBack }) {
           <Icon name="Warning" size={20} color={colors.error} />
           <div style={{ flex: 1 }}>
             <div style={{ ...typography.body, fontWeight: '600', color: colors.text.primary }}>
-              {child.displayName} asked to remove supervision
+              {t('{name} asked to remove supervision', { name: child.displayName })}
             </div>
             <div style={{ ...typography.caption, color: colors.text.secondary }}>
-              Happens {dayAndClock(leaveAt)} unless you stop it
+              {t('Happens {time} unless you stop it', { time: dayAndClock(leaveAt) })}
             </div>
           </div>
           <Button
@@ -179,7 +180,7 @@ export default function ChildDetail({ child, initialTab, onBack }) {
               }
             }}
           >
-            Stop it
+            {t('Stop it')}
           </Button>
         </div>
       )}
@@ -190,15 +191,15 @@ export default function ChildDetail({ child, initialTab, onBack }) {
         borderBottom: `1px solid ${colors.border}`,
         backgroundColor: colors.surface.card,
       }}>
-        {TABS.map((t) => {
-          const active = t.key === tab;
+        {TABS.map((item) => {
+          const active = item.key === tab;
           return (
             <button
-              key={t.key}
+              key={item.key}
               role="tab"
               aria-selected={active}
-              data-tour-id={`child-tab-${t.key}`}
-              onClick={() => { window.callBare('haptic:tap'); setTab(t.key); }}
+              data-tour-id={`child-tab-${item.key}`}
+              onClick={() => { window.callBare('haptic:tap'); setTab(item.key); }}
               style={{
                 flex: '1 0 auto', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: `${spacing.xs}px`,
                 padding: `${spacing.sm}px ${spacing.xs}px`, minWidth: '44px', minHeight: '44px',
@@ -210,8 +211,8 @@ export default function ChildDetail({ child, initialTab, onBack }) {
                 whiteSpace: 'nowrap',
               }}
             >
-              <Icon name={t.icon} size={18} color={active ? colors.primary : colors.text.muted} weight={active ? 'fill' : 'regular'} />
-              {t.label}
+              <Icon name={item.icon} size={18} color={active ? colors.primary : colors.text.muted} weight={active ? 'fill' : 'regular'} />
+              {item.label}
             </button>
           );
         })}
@@ -231,18 +232,18 @@ export default function ChildDetail({ child, initialTab, onBack }) {
       <Modal
         visible={confirmLock}
         onClose={() => { setConfirmLock(false); setLockMessage(''); }}
-        title={`Lock ${child.displayName}'s device?`}
+        title={t('Lock {name}\'s device?', { name: child.displayName })}
         footer={<>
-          <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); setConfirmLock(false); setLockMessage(''); }} style={{ flex: 1 }}>Cancel</Button>
-          <Button variant="danger" icon="LockSimple" onClick={handleConfirmLock} style={{ flex: 1 }}>Lock</Button>
+          <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); setConfirmLock(false); setLockMessage(''); }} style={{ flex: 1 }}>{t('Cancel')}</Button>
+          <Button variant="danger" icon="LockSimple" onClick={handleConfirmLock} style={{ flex: 1 }}>{t('Lock')}</Button>
         </>}
       >
         <div style={{ textAlign: 'center', marginBottom: `${spacing.md}px` }}>
-          This will immediately block all apps on {child.displayName}'s device until you unlock it.
+          {t('This will immediately block all apps on {name}\'s device until you unlock it.', { name: child.displayName })}
         </div>
         <Input
-          label="Message (optional)"
-          placeholder="Shown to your child on the block screen"
+          label={t('Message (optional)')}
+          placeholder={t('Shown to your child on the block screen')}
           value={lockMessage}
           onChange={(e) => setLockMessage(e.target.value.slice(0, 280))}
           maxLength={280}

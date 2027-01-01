@@ -36,6 +36,7 @@ import { pendingInvite } from '../src/shell/pendingInvite'
 import { createLineDecoder } from '../src/line-decoder'
 import { excludeFromBackup } from '../modules/backup-exclusion'
 import { createBgSyncWake } from '../src/shell/bgSyncWake'
+import { t, locale } from '../src/rn-i18n'
 // Diagnostic log for the intermittent background-return WebView freeze.
 
 const isAndroid = Platform.OS === 'android'
@@ -393,8 +394,8 @@ function showInstalledNotification (childName: string, appLabel: string, childPu
   } else if (settled) {
     // Land on the Apps tab, where the rules can still be changed.
     showNotification(
-      'New App Installed',
-      childName + ' installed ' + appLabel + ' - ' + settled,
+      t('New App Installed'),
+      t('{child} installed {app} - {status}', { child: childName, app: appLabel, status: settled }),
       childPublicKey,
       'apps',
     )
@@ -403,8 +404,8 @@ function showInstalledNotification (childName: string, appLabel: string, childPu
     // install now is. Without the tab the parent lands on the dashboard
     // and has to go looking for the decision we just told them to make.
     showNotification(
-      'New App Installed',
-      childName + ' installed ' + appLabel + '. Approve or deny?',
+      t('New App Installed'),
+      t('{child} installed {app}. Approve or deny?', { child: childName, app: appLabel }),
       childPublicKey,
       'activity',
     )
@@ -435,7 +436,7 @@ export async function startInBackground () {
 }
 
 function sendInit () {
-  sendToWorklet({ method: 'init', dataDir: _dataDir, debug: __DEV__ })
+  sendToWorklet({ method: 'init', dataDir: _dataDir, debug: __DEV__, locale: locale() })
 }
 
 async function launchEngine () {
@@ -534,7 +535,7 @@ async function launchEngine () {
               // which would make the heartbeat appear stale to ParentConnectionService.
               NativeModules.UsageStatsModule?.updateChildHeartbeat?.(
                 childPublicKey,
-                childDisplayName || 'Child',
+                childDisplayName || t('Child'),
                 Date.now()
               )
             }
@@ -550,17 +551,17 @@ async function launchEngine () {
           // Show a notification on the parent device when a child sends a time request
           if (msg.event === 'time:request:received') {
             const { id: requestId, childDisplayName, appName, packageName, childPublicKey, requestType, origin } = msg.data ?? {}
-            const childLabel = childDisplayName || 'Your child'
-            const appLabel = appName || packageName || 'an app'
+            const childLabel = childDisplayName || t('Your child')
+            const appLabel = appName || packageName || t('an app')
             if (origin === 'install') {
               // The child did not ask, the app is new.
               showInstalledNotification(childLabel, appLabel, childPublicKey, null)
             } else if (isAndroid) {
               NativeModules.UsageStatsModule?.showTimeRequestNotification?.(childLabel, appLabel, childPublicKey || '')
             } else if (requestType === 'extra_time' || requestType === 'general_time') {
-              showNotification(childLabel + ' wants more time', appLabel, childPublicKey, 'activity')
+              showNotification(t('{child} wants more time', { child: childLabel }), appLabel, childPublicKey, 'activity')
             } else {
-              showNotification(childLabel + ' is requesting access', childLabel + ' wants to use ' + appLabel, childPublicKey, 'activity')
+              showNotification(t('{child} is requesting access', { child: childLabel }), t('{child} wants to use {app}', { child: childLabel, app: appLabel }), childPublicKey, 'activity')
             }
             // Mark notified so reconnect backfill doesn't re-fire this notification
             if (requestId) sendToWorklet({ method: 'request:markNotified', args: { requestId } })
@@ -571,7 +572,7 @@ async function launchEngine () {
           if (msg.event === 'request:updated' && _mode === 'child') {
             const { appName, packageName, status, note, notified } = msg.data ?? {}
             if ((status === 'approved' || status === 'denied') && !notified) {
-              const label = appName || packageName || 'an app'
+              const label = appName || packageName || t('an app')
               NativeModules.UsageStatsModule?.showDecisionNotification?.(label, status, note || null)
             }
           }
@@ -583,7 +584,7 @@ async function launchEngine () {
           // event too, but there Android has already said what to turn on.
           if (msg.event === 'alert:bypass' && _mode !== 'child') {
             const { childPublicKey, childDisplayName, reason } = msg.data ?? {}
-            const childName = childDisplayName || 'Your child'
+            const childName = childDisplayName || t('Your child')
             const { title, body } = describeBypassReason(reason, childName)
             if (isAndroid) {
               NativeModules.UsageStatsModule?.showBypassAlertNotification?.(title, body, childPublicKey || '')
@@ -595,7 +596,7 @@ async function launchEngine () {
           // rather than let it vanish from the Apps tab.
           if (msg.event === 'alert:grant_undelivered') {
             const { childPublicKey, appDisplayName, body } = msg.data ?? {}
-            const title = appDisplayName || 'Time not delivered'
+            const title = appDisplayName || t('Time not delivered')
             if (isAndroid) {
               NativeModules.UsageStatsModule?.showBypassAlertNotification?.(title, body || '', childPublicKey || '')
             } else {
@@ -614,27 +615,27 @@ async function launchEngine () {
           // Show a notification on the parent device when a child uses the PIN override
           if (msg.event === 'alert:pin_override') {
             const { childPublicKey, childDisplayName, appDisplayName } = msg.data ?? {}
-            const childName = childDisplayName || 'Your child'
-            const appLabel = appDisplayName || 'an app'
+            const childName = childDisplayName || t('Your child')
+            const appLabel = appDisplayName || t('an app')
             if (isAndroid) {
               NativeModules.UsageStatsModule?.showPinOverrideNotification?.(childName, appLabel, childPublicKey || '')
             } else {
-              showNotification('Parent PIN used', childName + ' opened ' + appLabel + ' with the PIN', childPublicKey, 'activity')
+              showNotification(t('Parent PIN used'), t('{child} opened {app} with the PIN', { child: childName, app: appLabel }), childPublicKey, 'activity')
             }
           }
           // Notify the parent when a child hits a PIN lockout from repeated wrong guesses
           if (msg.event === 'alert:pin_failure') {
             const { childPublicKey, childDisplayName, appDisplayName, failCount, lockoutMs } = msg.data ?? {}
-            const childName = childDisplayName || 'Your child'
-            const attempts = failCount ? failCount + ' wrong attempts' : 'Repeated wrong attempts'
-            const onApp = appDisplayName ? ' on ' + appDisplayName : ''
+            const childName = childDisplayName || t('Your child')
+            const attempts = failCount ? t('{count} wrong attempts', { count: failCount }) : t('Repeated wrong attempts')
+            const onApp = appDisplayName ? ' ' + t('on {app}', { app: appDisplayName }) : ''
             const lockMin = lockoutMs ? Math.max(1, Math.round(lockoutMs / 60000)) : 0
-            const lockedFor = lockMin ? ' Locked ' + lockMin + ' min.' : ''
+            const lockedFor = lockMin ? ' ' + t('Locked {minutes} min.', { minutes: lockMin }) : ''
             const detail = attempts + onApp + '.' + lockedFor
             if (isAndroid) {
               NativeModules.UsageStatsModule?.showPinFailureNotification?.(childName, detail, childPublicKey || '')
             } else {
-              showNotification(childName + ' is guessing the PIN', detail, childPublicKey, 'activity')
+              showNotification(t('{child} is guessing the PIN', { child: childName }), detail, childPublicKey, 'activity')
             }
           }
           // Notify about app installs — behaviour differs by mode:
@@ -642,11 +643,11 @@ async function launchEngine () {
           // Child: show "You installed a new app" notification (no childDisplayName = local event)
           if (msg.event === 'app:installed') {
             const { childPublicKey, childDisplayName, appName, packageName, autoApproved, keptStatus, alerted } = msg.data ?? {}
-            const appLabel = appName || packageName || 'an app'
+            const appLabel = appName || packageName || t('an app')
             // Set when there is nothing to decide.
             const settled = keptStatus && keptStatus !== 'pending'
-              ? 'its old rules are back'
-              : autoApproved ? 'allowed automatically' : null
+              ? t('its old rules are back')
+              : autoApproved ? t('allowed automatically') : null
             if (childDisplayName) {
               // Parent device — message arrived from child over P2P. alerted: its new
               // request has just shown the alert, see time:request:received.
@@ -659,13 +660,13 @@ async function launchEngine () {
           // Notify about app uninstalls — same mode-split pattern
           if (msg.event === 'app:uninstalled') {
             const { childPublicKey, childDisplayName, appName, packageName } = msg.data ?? {}
-            const appLabel = appName || packageName || 'an app'
+            const appLabel = appName || packageName || t('an app')
             if (childDisplayName) {
               // Parent device — message arrived from child over P2P
               if (isAndroid) {
                 NativeModules.UsageStatsModule?.showAppUninstalledNotification?.(childDisplayName, appLabel, childPublicKey || '')
               } else {
-                showNotification('App Removed', childDisplayName + ' uninstalled ' + appLabel, childPublicKey)
+                showNotification(t('App Removed'), t('{child} uninstalled {app}', { child: childDisplayName, app: appLabel }), childPublicKey)
               }
             } else if (_mode === 'child' && isAndroid) {
               // Child device — local uninstall event
@@ -1157,7 +1158,7 @@ export default function Root () {
               const path = await NativeModules.PearGuardDownloads.saveToDownloads(
                 filename, content, mimeType || 'application/json'
               )
-              NativeModules.PearGuardDownloads.showToast('Saved to ' + path, true)
+              NativeModules.PearGuardDownloads.showToast(t('Saved to {path}', { path }), true)
               webViewRef.current?.injectJavaScript(
                 'window.__pearResponse(' + msg.id + ', ' + JSON.stringify({ ok: true, path }) + ');true;'
               )
@@ -1170,7 +1171,7 @@ export default function Root () {
             if (!canShare) throw new Error('sharing not available on this device')
             await Sharing.shareAsync(uri, {
               mimeType: mimeType || 'application/json',
-              dialogTitle: 'Save ' + filename,
+              dialogTitle: t('Save {file}', { file: filename }),
               UTI: 'public.json',
             })
             webViewRef.current?.injectJavaScript(
@@ -1517,13 +1518,13 @@ export default function Root () {
   // (e.g. Android renderer wedged after long background) without crashing.
   useEffect(() => {
     if (!html || !dbReady || webViewReady) return
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       if (!_webViewLoaded) {
         console.warn('[RN] WebView onLoad watchdog timeout — reloading')
         webViewRef.current?.reload()
       }
     }, 3000)
-    return () => clearTimeout(t)
+    return () => clearTimeout(timer)
   }, [html, dbReady, webViewReady])
 
   // Pending notification navigation is now consumed in the onLoad handler below,

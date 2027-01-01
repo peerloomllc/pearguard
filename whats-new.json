@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.0.37",
+    "sections": [
+      {
+        "title": "Bug fixes",
+        "items": [
+          "On Android, \"Add Child\" and the top of the page no longer end up under the status bar after PearGuard was updated or the phone was restarted."
+        ]
+      }
+    ]
+  },
+  {
     "version": "1.0.36",
     "sections": [
       {
@@ -187,17 +198,6 @@
         "items": [
           "Scanning a QR code no longer uses Google's scanning library. Codes are read inside the app, and nothing about your scans goes to Google",
           "PearGuard asks for fewer permissions. Contacts and storage access are gone"
-        ]
-      }
-    ]
-  },
-  {
-    "version": "1.0.27",
-    "sections": [
-      {
-        "title": "Bug fixes",
-        "items": [
-          "Child devices without a camera can now finish setup. On the last setup step, tap \"No camera? Show a code for your parent to scan\" and the parent scans the code from their phone. You can also share a pairing link instead."
         ]
       }
     ]

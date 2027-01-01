@@ -1,8 +1,4 @@
 ## What's Changed
 
-Improvements
-  - Setting up your child's Android phone now asks before it opens Android's Accessibility settings. You can agree or choose Not now.
-  - The explanation of what PearGuard sees and who gets it is larger and easier to read.
-  - If you choose Not now, PearGuard says that blocking is off. You can read the explanation again at any time.
-  - The notification about switched off protection on your child's phone now opens PearGuard first, so you see the explanation before the settings.
-  - The Android app no longer has an entry that asks Google Play services for a photo picker. PearGuard uses your phone's own.
+Bug fixes
+  - On Android, "Add Child" and the top of the page no longer end up under the status bar after PearGuard was updated or the phone was restarted.

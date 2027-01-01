@@ -1,5 +1,20 @@
 [
   {
+    "version": "1.0.36",
+    "sections": [
+      {
+        "title": "Improvements",
+        "items": [
+          "Setting up your child's Android phone now asks before it opens Android's Accessibility settings. You can agree or choose Not now.",
+          "The explanation of what PearGuard sees and who gets it is larger and easier to read.",
+          "If you choose Not now, PearGuard says that blocking is off. You can read the explanation again at any time.",
+          "The notification about switched off protection on your child's phone now opens PearGuard first, so you see the explanation before the settings.",
+          "The Android app no longer has an entry that asks Google Play services for a photo picker. PearGuard uses your phone's own."
+        ]
+      }
+    ]
+  },
+  {
     "version": "1.0.35",
     "sections": [
       {
@@ -183,24 +198,6 @@
         "title": "Bug fixes",
         "items": [
           "Child devices without a camera can now finish setup. On the last setup step, tap \"No camera? Show a code for your parent to scan\" and the parent scans the code from their phone. You can also share a pairing link instead."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "1.0.26",
-    "sections": [
-      {
-        "title": "Improvements",
-        "items": [
-          "On computers with more than one monitor, the block screen now covers every screen. A blocked app can no longer be dragged to a second monitor and used there.",
-          "PearGuard now restarts itself if it is closed or freezes on a child's Linux computer. It also restarts after a freeze on Windows, where before it only restarted if it was closed."
-        ]
-      },
-      {
-        "title": "Bug fixes",
-        "items": [
-          "Fixed a rare problem that could stop PearGuard from working in the background after saving data."
         ]
       }
     ]

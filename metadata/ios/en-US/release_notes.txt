@@ -1,26 +1,8 @@
 ## What's Changed
 
-New features
-  - Pairing now asks first. Opening an invite link shows a question, and nothing is connected until you agree. An invite works for one device and for 15 minutes.
-  - Adding a second parent now needs the PIN of a parent who is already paired, and the other parents get an alert.
-  - On a child's PC, a program you blocked is now closed. Unsaved work in it is lost. Time limits, bedtime and lock still only cover programs.
-  - PearGuard can now be protected from being uninstalled on your child's Android phone, and you get an alert when someone switches that off. Open PearGuard once on that phone to turn it on.
-
 Improvements
-  - The phones connect again by themselves after a restart or an update, without anyone opening PearGuard.
-  - The dashboard keeps alerts and requests until you have read or answered them, and says which protection is off.
-  - Text is easier to read, buttons are larger, and PearGuard follows your phone's text size. You can also zoom with two fingers.
-  - Lock, unlock and bonus time ask before they change anything.
-  - Plainer words, and times in your phone's own 12 or 24 hour format.
-  - Your family's data stays on your own phones. It's no longer copied into iCloud or Google backups, and unpairing a child deletes their history from your phone. To move to a new phone, use PearGuard's own backup in Settings.
-  - On a PC, PearGuard checks that an update really comes from PeerLoom before it installs it.
-  - About lists the open source packages PearGuard is built with.
-
-Bug fixes
-  - An app that is removed and installed again gets its old rules back.
-  - A request your child sends right after the phone starts now reaches you.
-  - A new app shows you one alert instead of two.
-  - Scanning a code no longer gives up after 30 seconds.
-  - On iPhones with a notch, "Add Child" can be tapped again.
-  - On iPhone, PearGuard no longer stays white after it was in the background for a long time.
-  - While the block screen shows, typing no longer reaches the app underneath.
+  - Setting up your child's Android phone now asks before it opens Android's Accessibility settings. You can agree or choose Not now.
+  - The explanation of what PearGuard sees and who gets it is larger and easier to read.
+  - If you choose Not now, PearGuard says that blocking is off. You can read the explanation again at any time.
+  - The notification about switched off protection on your child's phone now opens PearGuard first, so you see the explanation before the settings.
+  - The Android app no longer has an entry that asks Google Play services for a photo picker. PearGuard uses your phone's own.

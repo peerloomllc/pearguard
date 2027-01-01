@@ -60,6 +60,9 @@
     "appId": "com.peerloomllc.pearguard",
     "productName": "PearGuard",
     "npmRebuild": false,
+    "toolsets": {
+      "appimage": "1.0.3"
+    },
     "afterPack": "build/afterPack.js",
     "directories": {
       "output": "dist"

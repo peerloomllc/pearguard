@@ -39,19 +39,17 @@ function IconPair() {
 
 // Picture cards: see src/rn-setup-pictures.tsx. Step 1's description is the
 // Accessibility disclosure Google Play asks for; keep its facts when rewording.
+// It needs two buttons, one to agree and one to decline, before any settings open.
 const PERMISSION_STEPS = {
   1: {
     Picture: BlockPicture,
     title: 'Block apps',
     lead: 'When your child opens an app you blocked, PearGuard covers it with a screen where they can ask you for more time.',
     description:
-      'PearGuard uses the Accessibility Service to apply the rules you set on this phone. PearGuard sees which app is open, so it can cover a blocked one. It does not read what is on the screen and does not record what is typed. The name of the app in use and the time spent in it are sent, encrypted, to the paired parents and to nobody else.',
-    points: [
-      { icon: 'EyeSlash', text: 'Never reads the screen or what they type' },
-      { icon: 'LockSimple', text: 'Sends the open app and the time to paired parents only' },
-    ],
-    hint: 'Android calls this "Accessibility". Find PearGuard in the list and turn it on, then come back.',
-    buttonLabel: 'Open Accessibility Settings',
+      "PearGuard uses Android's Accessibility Service to see which app is open, so it can cover an app you blocked. The name of the open app and the time spent in it are sent, encrypted, to the paired parents and to nobody else. PearGuard does not read what is on the screen and does not record what is typed.",
+    points: [],
+    hint: 'If you agree, Android opens its Accessibility settings. Find PearGuard in the list and turn it on, then come back.',
+    buttonLabel: 'Agree',
     settingsAction: 'android.settings.ACCESSIBILITY_SETTINGS',
   },
   2: {
@@ -112,8 +110,8 @@ function StepHead ({ step, total, config }: { step: number; total: number; confi
       <Text style={styles.title} accessibilityRole="header">{config.title}</Text>
       <config.Picture />
       <Text style={styles.lead}>{config.lead}</Text>
-      {config.description ? <Text style={styles.description}>{config.description}</Text> : null}
       <View style={styles.points}>
+        {config.description ? <Text style={styles.pointText}>{config.description}</Text> : null}
         {config.points.map((p) => (
           <View key={p.text} style={styles.point}>
             <NativeIcon name={p.icon} size={20} color={colors.primaryLight} />
@@ -136,6 +134,8 @@ export default function ChildSetupScreen() {
   const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(initialStep)
   const [totalSteps, setTotalSteps] = useState<4 | 5>(4)
   const [polling, setPolling] = useState(false)
+  // "Not now" on the Accessibility disclosure.
+  const [declined, setDeclined] = useState(false)
   const [showScanner, setShowScanner] = useState(false)
   const [pairState, setPairState] = useState<'idle' | 'connecting' | 'error'>('idle')
   const [pairError, setPairError] = useState<string | null>(null)
@@ -458,6 +458,18 @@ export default function ChildSetupScreen() {
     )
   }
 
+  if (step === 1 && declined) {
+    return (
+      <ScrollView style={scrollStyle} contentContainerStyle={styles.container}>
+        <Text style={styles.title} accessibilityRole="header">Blocking is off</Text>
+        <Text style={styles.lead}>PearGuard can't cover blocked apps on this phone until you agree. You can do that at any time.</Text>
+        <TouchableOpacity accessibilityRole="button" style={styles.button} onPress={() => setDeclined(false)} activeOpacity={0.8}>
+          <Text style={styles.buttonText}>Show it again</Text>
+        </TouchableOpacity>
+      </ScrollView>
+    )
+  }
+
   const config = PERMISSION_STEPS[step as 1 | 2 | 3]
 
   return (
@@ -471,9 +483,23 @@ export default function ChildSetupScreen() {
 
       <StepHead step={step} total={totalSteps} config={config} />
 
-      <TouchableOpacity accessibilityRole="button" style={styles.button} onPress={openSettings} activeOpacity={0.8}>
-        <Text style={styles.buttonText}>{config.buttonLabel} →</Text>
-      </TouchableOpacity>
+      {step === 1 ? (
+        <>
+          <Text style={styles.lead}>Do you agree that PearGuard uses the Accessibility Service for this?</Text>
+          <View style={styles.choice}>
+            <TouchableOpacity accessibilityRole="button" style={[styles.button, styles.choiceButton, styles.declineButton]} onPress={() => { setPolling(false); setDeclined(true) }} activeOpacity={0.8}>
+              <Text style={[styles.buttonText, styles.declineText]}>Not now</Text>
+            </TouchableOpacity>
+            <TouchableOpacity accessibilityRole="button" style={[styles.button, styles.choiceButton]} onPress={openSettings} activeOpacity={0.8}>
+              <Text style={styles.buttonText}>{config.buttonLabel}</Text>
+            </TouchableOpacity>
+          </View>
+        </>
+      ) : (
+        <TouchableOpacity accessibilityRole="button" style={styles.button} onPress={openSettings} activeOpacity={0.8}>
+          <Text style={styles.buttonText}>{config.buttonLabel} →</Text>
+        </TouchableOpacity>
+      )}
 
       {polling ? (
         <View style={styles.waitingRow}>
@@ -481,7 +507,7 @@ export default function ChildSetupScreen() {
           <Text style={styles.waitingText}>Waiting for permission…</Text>
         </View>
       ) : (
-        <Text style={styles.waitingText}>{step === 3 ? '' : 'Tap the button above to open Settings'}</Text>
+        <Text style={styles.waitingText}>{step === 2 ? 'Tap the button above to open Settings' : ''}</Text>
       )}
     </ScrollView>
   )
@@ -507,6 +533,10 @@ const styles = StyleSheet.create({
   description:      { color: colors.text.secondary, fontSize: 13, fontFamily: fontFamily.regular, textAlign: 'center', lineHeight: 19, marginBottom: spacing.base },
   button:           { backgroundColor: colors.surface.tintedGreen, borderWidth: 1, borderColor: colors.primary, borderRadius: radius.lg, paddingVertical: 14, paddingHorizontal: spacing.lg, width: '100%', alignItems: 'center', marginBottom: spacing.base },
   buttonText:       { color: colors.primary, fontSize: 15, fontFamily: fontFamily.semibold },
+  choice:           { flexDirection: 'row', gap: spacing.md, width: '100%' },
+  choiceButton:     { flex: 1, width: 'auto' },
+  declineButton:    { backgroundColor: 'transparent', borderColor: colors.edge },
+  declineText:      { color: colors.text.primary },
   skipButton:       { backgroundColor: 'transparent', borderRadius: radius.lg, minHeight: 44, paddingVertical: 12, paddingHorizontal: spacing.lg, width: '100%', alignItems: 'center', marginBottom: spacing.base },
   skipButtonText:   { color: colors.text.muted, fontSize: 14, fontFamily: fontFamily.regular },
   buttonPair:       { backgroundColor: colors.surface.tintedBlue, borderWidth: 1, borderColor: colors.accent, borderRadius: radius.lg, paddingVertical: 14, paddingHorizontal: spacing.lg, width: '100%', alignItems: 'center', marginBottom: spacing.base },

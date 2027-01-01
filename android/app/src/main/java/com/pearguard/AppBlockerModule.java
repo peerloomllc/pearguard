@@ -2559,22 +2559,23 @@ public class AppBlockerModule extends AccessibilityService {
     /**
      * Called by EnforcementService when it detects the Accessibility Service
      * is disabled. Shows a persistent high-priority notification to the child.
+     * Opens PearGuard, which explains the service before it opens the settings.
      */
     public static void showBypassNotification(Context context) {
         NotificationManager nm =
                 (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) return;
 
-        Intent openSettings = new Intent(
-                android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS);
+        Intent openApp = new Intent(context, MainActivity.class);
+        openApp.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent pi = PendingIntent.getActivity(
-                context, 0, openSettings,
+                context, 0, openApp,
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle("PearGuard enforcement disabled")
-                .setContentText("Tap to re-enable parental controls in Accessibility settings.")
+                .setContentText("Tap to open PearGuard and turn parental controls back on.")
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setOngoing(true)
                 .setContentIntent(pi)

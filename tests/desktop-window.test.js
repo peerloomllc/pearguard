@@ -24,7 +24,7 @@ test('the list is what the child screens send', () => {
 })
 
 test('it has nothing that switches the device or sets a PIN or rules', () => {
-  for (const method of ['setMode', 'identity:setMode', 'pin:set', 'policy:update', 'child:unpair', 'pin:grant']) {
+  for (const method of ['setMode', 'identity:setMode', 'pin:set', 'policy:update', 'child:unpair', 'parent:remove', 'pin:grant']) {
     expect(CHILD_METHODS.has(method)).toBe(false)
   }
 })

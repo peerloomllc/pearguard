@@ -20,7 +20,7 @@ const { generateKeypair, sign, verify } = require('./identity')
 // `log` is silent unless the host enables it on init (see src/log.js). warn/error
 // stay unconditional — those are the ones worth having in production.
 const { log, setLogEnabled } = require('./log')
-const { keepRemovedRules, recordProtection, getAppIcon, forgetChild, isLeftover, ERASE_DELETED, migrateIconsOut, createDispatch, lapseUndeliveredGrants, withPolicyLock, stripAppIcons, shouldAcceptRelayedPolicy, recordPolicyAck, handleAppDecision, handlePolicyUpdate, handleTimeExtend, handleTimeExtendGeneral, replayActiveGrants, replayPendingLeaveCancel, shouldAcceptLeaveScheduled, handleChildLeaveCancel, bonusSecondsForToday, handleIncomingAppInstalled, handleIncomingAppUninstalled, handleIncomingAppsSync, handleIncomingTimeRequest, handleRequestResolved, queueMessage, flushMessageQueue, mergeSessions, groupSessionsByLocalDate, pruneStaleKeys, dailyTotalsSignature, getExclusions, applyExclusionsToReport, resolveAppName, applyPolicyNamesToReport, isBlockClearedByFreshInvite, expireInvites, findOpenInvite, INVITE_TTL_MS } = require('./bare-dispatch')
+const { keepRemovedRules, recordProtection, getAppIcon, forgetChild, isLeftover, ERASE_DELETED, migrateIconsOut, createDispatch, lapseUndeliveredGrants, withPolicyLock, stripAppIcons, shouldAcceptRelayedPolicy, recordPolicyAck, handleAppDecision, handlePolicyUpdate, handleTimeExtend, handleTimeExtendGeneral, replayActiveGrants, replayPendingLeaveCancel, replayPendingParentRemovals, shouldAcceptLeaveScheduled, handleChildLeaveCancel, bonusSecondsForToday, handleIncomingAppInstalled, handleIncomingAppUninstalled, handleIncomingAppsSync, handleIncomingTimeRequest, handleRequestResolved, queueMessage, flushMessageQueue, mergeSessions, groupSessionsByLocalDate, pruneStaleKeys, dailyTotalsSignature, getExclusions, applyExclusionsToReport, resolveAppName, applyPolicyNamesToReport, isBlockClearedByFreshInvite, expireInvites, findOpenInvite, INVITE_TTL_MS } = require('./bare-dispatch')
 const { describeBypassReason } = require('./bypass-reasons')
 const { RELAY_PUBLIC_KEY, RELAY_PREF_KEY, relayEnabledFromPref, relayThroughFor, relayingDht, lastDirectFailure, relayDialCount } = require('./relay')
 const { signMessage, verifyMessage } = require('./message')
@@ -71,7 +71,7 @@ const knownPeerKeys = new Set()
 const inviteTakenBy = new Map()
 
 // Messages only a parent may send. A parent device ignores them.
-const PARENT_ONLY_MESSAGES = new Set(['unpair', 'time:extend', 'time:extendGeneral', 'request:denied', 'app:decision'])
+const PARENT_ONLY_MESSAGES = new Set(['unpair', 'parent:remove', 'time:extend', 'time:extendGeneral', 'request:denied', 'app:decision'])
 
 // The largest message is a child's app list with its icons: about 3 MB for 500 apps, and up
 // to 16 MB from versions that sent bigger icons.
@@ -419,6 +419,29 @@ async function initInner (dataDir, attempt = 0) {
     // leftovers from invites that were never accepted.
     await pruneStaleKeys(db, 'pendingChild:', 'ts', cutoff7Ms)
     await pruneStaleKeys(db, 'parentAdded:', 'addedAt', cutoff7Ms)
+    await pruneStaleKeys(db, 'parentRemoved:', 'removedAt', cutoff7Ms)
+    // Stop listening on an offline removed parent's old topic after 7 days (keep the block itself).
+    if (mode === 'child') {
+      const inUseTopics = new Set()
+      for await (const { value } of db.createReadStream({ gt: 'peers:', lt: 'peers:~' })) {
+        if (value && value.swarmTopic) inUseTopics.add(value.swarmTopic)
+      }
+      const staleBlocks = []
+      for await (const { key, value } of db.createReadStream({ gt: 'blocked:', lt: 'blocked:~' })) {
+        if (value && value.pendingDelivery && value.removalTopic && (value.blockedAt || 0) < cutoff7Ms) {
+          staleBlocks.push({ key, value })
+        }
+      }
+      for (const { key, value } of staleBlocks) {
+        if (!inUseTopics.has(value.removalTopic)) {
+          await db.del('topics:' + value.removalTopic).catch(() => {})
+          if (swarm) {
+            try { swarm.leave(b4a.from(value.removalTopic, 'hex')) } catch (_e) {}
+          }
+        }
+        await db.put(key, { ...value, pendingDelivery: false, removalTopic: null }).catch(() => {})
+      }
+    }
   }
 
   // One-time migration: re-key sessions from UTC dates to local dates.
@@ -737,6 +760,50 @@ async function onPeerConnection (conn, info) {
     // out any in-flight rebuild and read defensively so a connection that lands
     // mid-swap doesn't surface as an unhandled rejection.
     if (_rebuildBusy) await _rebuildBusy
+    // If a removed parent reconnects before it heard about its removal, tell it now
+    // (parents wait for the child's hello, so without this they would stay silent).
+    const blockedOnConn = await db.get('blocked:' + remoteKeyHex).catch(() => null)
+    if (blockedOnConn) {
+      const blockedAt = blockedOnConn.value?.blockedAt || 0
+      const cleared = await isBlockClearedByFreshInvite(db, {
+        peerIdentityKeyHex: remoteKeyHex,
+        incomingTopic: connTopicHex,
+        isChildHello: false,
+        blockedAt,
+      })
+      if (!cleared) {
+        try {
+          const notice = signMessage({
+            type: 'parent:removed',
+            payload: {
+              childPublicKey: myIdentityHex,
+              parentKey: remoteKeyHex,
+              displayName: blockedOnConn.value?.displayName || null,
+              removedBy: blockedOnConn.value?.removedBy || null,
+              removedByName: blockedOnConn.value?.removedByName || null,
+              removedAt: blockedAt || Date.now(),
+            },
+          }, identity)
+          conn.write(Buffer.from(JSON.stringify(notice) + '\n'))
+        } catch (_e) {}
+        if (blockedOnConn.value?.pendingDelivery && blockedOnConn.value?.removalTopic) {
+          const remTopic = blockedOnConn.value.removalTopic
+          let stillUsed = false
+          for await (const { value } of db.createReadStream({ gt: 'peers:', lt: 'peers:~' })) {
+            if (value && value.swarmTopic === remTopic) { stillUsed = true; break }
+          }
+          if (!stillUsed) {
+            await db.del('topics:' + remTopic).catch(() => {})
+            if (swarm) {
+              try { swarm.leave(b4a.from(remTopic, 'hex')) } catch (_e) {}
+            }
+          }
+          await db.put('blocked:' + remoteKeyHex, { ...blockedOnConn.value, pendingDelivery: false, removalTopic: null }).catch(() => {})
+        }
+        setTimeout(() => { try { conn.destroy() } catch (_e) {} }, 500)
+        return
+      }
+    }
     // Say who we are only to a parent we have, or while an invite is open.
     if (!knownPeerKeys.has(remoteKeyHex) && !await mayAnswerInvite(remoteKeyHex)) return
     let profile = {}
@@ -1261,6 +1328,261 @@ async function _handlePeerMessage (msg, conn, remoteKeyHex) {
       send({ type: 'event', event: 'alert:parent_added', data: alertEntry })
       break
     }
+    case 'parents:sync': {
+      // Child sends the current list of authorized parents for this child device.
+      if (mode !== 'parent') break
+      const childPublicKey = msg.from
+      if (!Array.isArray(msg.payload.parents)) break
+      const normalized = msg.payload.parents
+        .filter((p) => p && typeof p.publicKey === 'string' && p.publicKey)
+        .map((p) => ({
+          publicKey: p.publicKey,
+          displayName: String(p.displayName || 'Parent').slice(0, 60),
+          pairedAt: typeof p.pairedAt === 'number' ? p.pairedAt : 0,
+          isOnline: !!p.isOnline,
+        }))
+      await db.put('childParents:' + childPublicKey, { parents: normalized, updatedAt: Date.now() })
+      // Clear any pending removals confirmed absent (or refused because only 1 parent remains).
+      const presentKeys = new Set(normalized.map((p) => p.publicKey))
+      const toClear = []
+      for await (const { key, value } of db.createReadStream({
+        gt: 'parentRemovePending:' + childPublicKey + ':',
+        lt: 'parentRemovePending:' + childPublicKey + ':~',
+      })) {
+        if (!value || !presentKeys.has(value.targetParentKey) || normalized.length <= 1) {
+          toClear.push(key)
+        }
+      }
+      for (const key of toClear) await db.del(key).catch(() => {})
+      send({ type: 'event', event: 'parents:updated', data: { childPublicKey, parents: normalized } })
+      break
+    }
+    case 'parent:removed': {
+      // A parent was removed from the child device.
+      if (mode !== 'parent') break
+      const childPublicKey = msg.from
+      const myKey = b4a.toString(identity.publicKey, 'hex')
+      const targetKey = typeof msg.payload.parentKey === 'string' ? msg.payload.parentKey : null
+      if (!targetKey) break
+      const removedAt = typeof msg.payload.removedAt === 'number' ? msg.payload.removedAt : Date.now()
+      const actorName = String(msg.payload.removedByName || 'Another parent').slice(0, 40)
+      const targetName = String(msg.payload.displayName || 'A parent').slice(0, 40)
+      const peerRecord = await db.get('peers:' + childPublicKey).catch(() => null)
+      const childDisplayName = (peerRecord && peerRecord.value && peerRecord.value.displayName) || 'Your child'
+
+      if (targetKey === myKey) {
+        // This parent was removed by another parent. Drop all child data without writing
+        // blocked:{child}, matching leave:committed so a later re-pair works cleanly.
+        const childTopic = peerRecord && peerRecord.value && peerRecord.value.swarmTopic
+        knownPeerKeys.delete(childPublicKey)
+        await forgetChild(db, childPublicKey)
+        if (childTopic) {
+          let topicStillUsed = false
+          for await (const { value } of db.createReadStream({ gt: 'peers:', lt: 'peers:~' })) {
+            if (value && value.swarmTopic === childTopic) { topicStillUsed = true; break }
+          }
+          if (!topicStillUsed) {
+            await db.del('topics:' + childTopic).catch(() => {})
+            if (swarm) {
+              try { swarm.leave(b4a.from(childTopic, 'hex')) } catch (_e) {}
+            }
+          }
+        }
+        try { conn.destroy() } catch (_e) {}
+        peers.delete(remoteKeyHex)
+        const alertEntry = {
+          id: 'parent_removed:' + removedAt,
+          type: 'parent_removed',
+          timestamp: removedAt,
+          receivedAt: Date.now(),
+          appDisplayName: actorName + ' removed you from ' + childDisplayName + "'s device",
+          body: 'You no longer have access to ' + childDisplayName + "'s device. To monitor it again, pair again with a paired parent's PIN.",
+          childPublicKey,
+          childDisplayName,
+        }
+        await db.put('alert:' + childPublicKey + ':' + removedAt, alertEntry)
+        send({ type: 'event', event: 'alert:parent_removed', data: alertEntry })
+        send({ type: 'event', event: 'child:unpaired', data: { childPublicKey, reason: 'removed_by_parent', removedByName: actorName } })
+        eraseDeleted()
+        break
+      }
+
+      // Another parent was removed while this parent remains paired.
+      await db.del('parentRemovePending:' + childPublicKey + ':' + targetKey).catch(() => {})
+      const storedParents = await db.get('childParents:' + childPublicKey).catch(() => null)
+      if (storedParents && storedParents.value && Array.isArray(storedParents.value.parents)) {
+        const filtered = storedParents.value.parents.filter((p) => p.publicKey !== targetKey)
+        if (filtered.length !== storedParents.value.parents.length) {
+          await db.put('childParents:' + childPublicKey, { parents: filtered, updatedAt: Date.now() })
+          send({ type: 'event', event: 'parents:updated', data: { childPublicKey, parents: filtered } })
+        }
+      }
+      const alertKey = 'alert:' + childPublicKey + ':' + removedAt
+      if (_seenBypassAlerts.has(alertKey) || await db.get(alertKey).catch(() => null)) break
+      _seenBypassAlerts.add(alertKey)
+      const isActor = msg.payload.removedBy === myKey
+      const alertEntry = {
+        id: 'parent_removed:' + removedAt,
+        type: 'parent_removed',
+        timestamp: removedAt,
+        receivedAt: Date.now(),
+        appDisplayName: (isActor ? 'You' : actorName) + ' removed ' + targetName + ' from ' + childDisplayName + "'s device",
+        body: targetName + ' can no longer see or change rules there. If you shared a PIN, change yours now.',
+        childPublicKey,
+        childDisplayName,
+        silent: isActor,
+      }
+      await db.put(alertKey, alertEntry)
+      send({ type: 'event', event: 'alert:parent_removed', data: alertEntry })
+      break
+    }
+    case 'parent:remove': {
+      // A paired parent asked this child device to remove another paired parent.
+      if (mode !== 'child') break
+      const targetParentKey = typeof msg.payload.targetParentKey === 'string' ? msg.payload.targetParentKey : ''
+      if (!targetParentKey) break
+      let shouldErase = false
+      await withPolicyLock('__child_parents__', async () => {
+        const senderRec = await db.get('peers:' + msg.from).catch(() => null)
+        const senderBlocked = await db.get('blocked:' + msg.from).catch(() => null)
+        if (!senderRec || senderBlocked) {
+          console.warn('[bare] parent:remove ignored: sender is not an active parent:', msg.from.slice(0, 8))
+          return
+        }
+        if (targetParentKey === msg.from) {
+          console.warn('[bare] parent:remove rejected: self-removal uses unpair:', msg.from.slice(0, 8))
+          await sendParentsSyncTo(msg.from)
+          return
+        }
+        const allParents = []
+        for await (const { value } of db.createReadStream({ gt: 'peers:', lt: 'peers:~' })) {
+          if (!value || !value.publicKey) continue
+          if (await db.get('blocked:' + value.publicKey).catch(() => null)) continue
+          allParents.push(value)
+        }
+        const targetRec = allParents.find((p) => p.publicKey === targetParentKey)
+        if (!targetRec) {
+          // Already removed (idempotent retry): send current list so the caller clears pending state.
+          await sendParentsSyncTo(msg.from)
+          return
+        }
+        const remaining = allParents.filter((p) => p.publicKey !== targetParentKey)
+        if (remaining.length < 1) {
+          console.warn('[bare] parent:remove rejected: cannot remove last parent')
+          await sendParentsSyncTo(msg.from)
+          return
+        }
+
+        const removedAt = Date.now()
+        const removedByName = (senderRec.value && senderRec.value.displayName) || 'Another parent'
+        const targetName = targetRec.displayName || 'Parent'
+
+        // Block first so any rapid reconnect is rejected before teardown finishes.
+        const targetTopic = targetRec.swarmTopic || null
+        const targetTopicShared = !!(targetTopic && remaining.some((p) => p.swarmTopic === targetTopic))
+        await db.put('blocked:' + targetParentKey, {
+          parentKey: targetParentKey,
+          displayName: targetName,
+          blockedAt: removedAt,
+          removedBy: msg.from,
+          removedByName,
+          pendingDelivery: false,
+          removalTopic: null,
+        })
+        await db.del('peers:' + targetParentKey).catch(() => {})
+        knownPeerKeys.delete(targetParentKey)
+        await db.del('pendingParent:' + targetParentKey).catch(() => {})
+        await db.del('appsSig:' + targetParentKey).catch(() => {})
+
+        // Revoke target parent's PIN hash from policy.
+        let policyToRelay = null
+        const policyRaw = await db.get('policy').catch(() => null)
+        if (policyRaw && policyRaw.value && policyRaw.value.pinHashes &&
+            Object.prototype.hasOwnProperty.call(policyRaw.value.pinHashes, targetParentKey)) {
+          const nextPinHashes = { ...policyRaw.value.pinHashes }
+          delete nextPinHashes[targetParentKey]
+          const updatedPolicy = {
+            ...policyRaw.value,
+            pinHashes: nextPinHashes,
+            version: (policyRaw.value.version || 0) + 1,
+          }
+          await db.put('policy', updatedPolicy)
+          send({ method: 'native:setPolicy', args: { json: JSON.stringify(updatedPolicy) } })
+          send({ type: 'event', event: 'policy:updated', data: updatedPolicy })
+          policyToRelay = stripAppIcons(updatedPolicy)
+        }
+
+        const myIdentityHex = b4a.toString(identity.publicKey, 'hex')
+        const removedPayload = {
+          childPublicKey: myIdentityHex,
+          parentKey: targetParentKey,
+          displayName: targetName,
+          removedBy: msg.from,
+          removedByName,
+          removedAt,
+        }
+        await db.put('parentRemoved:' + removedAt + ':' + targetParentKey, removedPayload)
+
+        // Notify and disconnect the removed parent if currently connected.
+        const removedLine = Buffer.from(JSON.stringify(signMessage({ type: 'parent:removed', payload: removedPayload }, identity)) + '\n')
+        const targetPeer = parentPeers.get(targetParentKey)
+        parentPeers.delete(targetParentKey)
+        let deliveredRemoval = false
+        if (targetPeer && targetPeer.conn) {
+          try { targetPeer.conn.write(removedLine); deliveredRemoval = true } catch (_e) {}
+          peers.delete(targetPeer.remoteKeyHex)
+          const targetConn = targetPeer.conn
+          setTimeout(() => { try { targetConn.destroy() } catch (_e) {} }, 250)
+        } else if (targetRec.noiseKey && peers.has(targetRec.noiseKey)) {
+          const p = peers.get(targetRec.noiseKey)
+          peers.delete(targetRec.noiseKey)
+          if (p && p.conn) {
+            try { p.conn.write(removedLine); deliveredRemoval = true } catch (_e) {}
+            const targetConn = p.conn
+            setTimeout(() => { try { targetConn.destroy() } catch (_e) {} }, 250)
+          }
+        }
+
+        // Leave target's swarm topic immediately when delivered (and unshared).
+        // If target was offline, keep listening for up to 7 days so its next reconnect
+        // receives parent:removed and forgets this child, while blocked: rejects all else.
+        if (targetTopic && !targetTopicShared) {
+          if (deliveredRemoval) {
+            await db.del('topics:' + targetTopic).catch(() => {})
+            if (swarm) {
+              try { swarm.leave(b4a.from(targetTopic, 'hex')) } catch (_e) {}
+            }
+          } else {
+            await db.put('blocked:' + targetParentKey, {
+              parentKey: targetParentKey,
+              displayName: targetName,
+              blockedAt: removedAt,
+              removedBy: msg.from,
+              removedByName,
+              pendingDelivery: true,
+              removalTopic: targetTopic,
+            })
+          }
+        }
+
+        // Notify all remaining connected parents of the policy update, removal and new parent list.
+        if (policyToRelay) {
+          const policyLine = Buffer.from(JSON.stringify(signMessage({ type: 'policy:update', payload: policyToRelay }, identity)) + '\n')
+          for (const [, parent] of parentPeers) {
+            try { parent.conn.write(policyLine) } catch (_e) {}
+          }
+        }
+        for (const [, parent] of parentPeers) {
+          try { parent.conn.write(removedLine) } catch (_e) {}
+        }
+        await syncParentsToAll()
+        send({ type: 'event', event: 'parent:removed', data: { parentKey: targetParentKey, displayName: targetName } })
+        await db.put(ERASE_DELETED, true)
+        shouldErase = true
+      })
+      if (shouldErase) eraseDeleted()
+      break
+    }
     case 'pin:failure': {
       // Child repeatedly entered the wrong PIN and hit a lockout — store an alert
       // so it shows in the Activity tab and the parent knows they are guessing.
@@ -1286,6 +1608,7 @@ async function _handlePeerMessage (msg, conn, remoteKeyHex) {
     }
     case 'unpair': {
       // A parent has removed this child.
+      if (mode !== 'child') break
       // Find which parent sent this by looking up the identity key for this noise key.
       // Fall back to msg.from when identityKey is unset: handleHello is the only place
       // that sets identityKey, and a blocked-peer rejection skips it. msg.from is already
@@ -1293,49 +1616,52 @@ async function _handlePeerMessage (msg, conn, remoteKeyHex) {
       const senderPeer = peers.get(remoteKeyHex)
       const senderIdentityKey = senderPeer?.identityKey || msg.from
 
-      // Remove this parent's peer record and topic
-      if (senderIdentityKey) {
-        const peerRecord = await db.get('peers:' + senderIdentityKey).catch(() => null)
-        const parentTopic = peerRecord?.value?.swarmTopic
-        await db.del('peers:' + senderIdentityKey).catch(() => {})
-        knownPeerKeys.delete(senderIdentityKey)
-        await db.del('pendingParent:' + senderIdentityKey).catch(() => {})
-        // Forget which app list this parent had, so a re-pair starts from
-        // nothing and gets the full catalogue again.
-        await db.del('appsSig:' + senderIdentityKey).catch(() => {})
-        parentPeers.delete(senderIdentityKey)
+      await withPolicyLock('__child_parents__', async () => {
+        // Remove this parent's peer record and topic
+        if (senderIdentityKey) {
+          const peerRecord = await db.get('peers:' + senderIdentityKey).catch(() => null)
+          const parentTopic = peerRecord?.value?.swarmTopic
+          await db.del('peers:' + senderIdentityKey).catch(() => {})
+          knownPeerKeys.delete(senderIdentityKey)
+          await db.del('pendingParent:' + senderIdentityKey).catch(() => {})
+          // Forget which app list this parent had, so a re-pair starts from
+          // nothing and gets the full catalogue again.
+          await db.del('appsSig:' + senderIdentityKey).catch(() => {})
+          parentPeers.delete(senderIdentityKey)
 
-        // Leave this parent's swarm topic if no other parent uses it
-        if (parentTopic) {
-          let topicStillUsed = false
-          for await (const { value } of db.createReadStream({ gt: 'peers:', lt: 'peers:~' })) {
-            if (value && value.swarmTopic === parentTopic) { topicStillUsed = true; break }
-          }
-          if (!topicStillUsed) {
-            await db.del('topics:' + parentTopic).catch(() => {})
-            if (swarm) {
-              try { swarm.leave(b4a.from(parentTopic, 'hex')) } catch (_e) {}
+          // Leave this parent's swarm topic if no other parent uses it
+          if (parentTopic) {
+            let topicStillUsed = false
+            for await (const { value } of db.createReadStream({ gt: 'peers:', lt: 'peers:~' })) {
+              if (value && value.swarmTopic === parentTopic) { topicStillUsed = true; break }
+            }
+            if (!topicStillUsed) {
+              await db.del('topics:' + parentTopic).catch(() => {})
+              if (swarm) {
+                try { swarm.leave(b4a.from(parentTopic, 'hex')) } catch (_e) {}
+              }
             }
           }
         }
-      }
 
-      // Close the connection from this parent
-      try { conn.destroy() } catch (_e) {}
-      peers.delete(remoteKeyHex)
+        // Close the connection from this parent
+        try { conn.destroy() } catch (_e) {}
+        peers.delete(remoteKeyHex)
 
-      // Check if any parents remain
-      const remainingParents = []
-      for await (const { value } of db.createReadStream({ gt: 'peers:', lt: 'peers:~' })) {
-        if (value) remainingParents.push(value)
-      }
+        // Check if any parents remain
+        const remainingParents = []
+        for await (const { value } of db.createReadStream({ gt: 'peers:', lt: 'peers:~' })) {
+          if (value) remainingParents.push(value)
+        }
 
-      if (remainingParents.length === 0) {
-        await resetChildDevice()
-      } else {
-        // Still have other parent(s) - just notify UI about the removed parent
-        send({ type: 'event', event: 'parent:removed', data: { parentKey: senderIdentityKey } })
-      }
+        if (remainingParents.length === 0) {
+          await resetChildDevice()
+        } else {
+          // Still have other parent(s) - notify remaining parents and child UI
+          await syncParentsToAll()
+          send({ type: 'event', event: 'parent:removed', data: { parentKey: senderIdentityKey } })
+        }
+      })
       break
     }
     default:
@@ -1513,26 +1839,37 @@ async function handleHello (msg, conn, remoteKeyHex) {
     // making unpair immediately self-reverse when the child reconnects.
     const blockedAt = blockedEntry.value?.blockedAt || 0
     const incomingTopic = (peers.get(remoteKeyHex) || {}).topicHex
+    const inviteCode = typeof msg.payload?.invite === 'string' ? msg.payload.invite : undefined
     const isChildHello = msg.payload && msg.payload.mode === 'child'
     // Only clear the block on an invite demonstrably bound to THIS peer (its own
-    // connection topic, or a pendingChild keyed by its identity) — never on "any
-    // newer pending invite", which let a blocked child steal an unrelated new-child
-    // invite and re-pair itself. See isBlockClearedByFreshInvite.
+    // connection topic, declared invite code, pendingChild or pendingParent) - never on
+    // "any newer pending invite", which let a blocked child steal an unrelated invite.
     const matchesFreshInvite = await isBlockClearedByFreshInvite(db, {
-      peerIdentityKeyHex, incomingTopic, isChildHello, blockedAt,
+      peerIdentityKeyHex, incomingTopic, inviteCode, isChildHello, blockedAt,
     })
     if (matchesFreshInvite) {
       log('[bare] clearing obsolete block on fresh invite for peer:', peerIdentityKeyHex.slice(0, 8))
       await db.del('blocked:' + peerIdentityKeyHex).catch(() => {})
     } else {
       console.warn('[bare] rejected hello from blocked peer:', peerIdentityKeyHex.slice(0, 8))
-      // Send 'unpair' so the child can wipe its state even if it was offline when
-      // the parent originally ran child:unpair, then destroy the stream after a
-      // short flush window. Without the destroy, Hyperswarm caches the dead
-      // connection and refuses to open a new one when the parent joins a fresh
-      // invite topic, blocking re-pair for ~4 minutes until TCP keepalive fires.
+      // Send 'parent:removed' to a blocked parent (never 'unpair', which could wipe
+      // a pre-1.0.35 parent's identity) or 'unpair' to a blocked child, then destroy
+      // the stream after a short flush window.
       try {
-        const signed = signMessage({ type: 'unpair', payload: {} }, identity)
+        const rejectionMsg = mode === 'child'
+          ? {
+              type: 'parent:removed',
+              payload: {
+                childPublicKey: b4a.toString(identity.publicKey, 'hex'),
+                parentKey: peerIdentityKeyHex,
+                displayName: blockedEntry.value?.displayName || null,
+                removedBy: blockedEntry.value?.removedBy || null,
+                removedByName: blockedEntry.value?.removedByName || null,
+                removedAt: blockedEntry.value?.blockedAt || Date.now(),
+              },
+            }
+          : { type: 'unpair', payload: {} }
+        const signed = signMessage(rejectionMsg, identity)
         conn.write(Buffer.from(JSON.stringify(signed) + '\n'))
       } catch (_e) { /* connection may already be closing */ }
       setTimeout(() => { try { conn.destroy() } catch (_e) {} }, 500)
@@ -1659,16 +1996,28 @@ async function handleHello (msg, conn, remoteKeyHex) {
     await db.del('pendingInviteTopic:' + resolvedTopic).catch(() => {})
   }
 
-  // Re-check blocked status after writing — a concurrent child:unpair could have written
-  // blocked: after our initial check above but before we stored the peer. If so, undo
-  // the write and re-deliver unpair so the child resets even if it missed the original.
+  // Re-check blocked status after writing - a concurrent child:unpair or parent:remove
+  // could have written blocked: after our initial check above but before we stored the peer.
   const laterBlock = await db.get('blocked:' + peerIdentityKeyHex).catch(() => null)
   if (laterBlock) {
     console.warn('[bare] peer blocked during hello handshake, re-unpairing:', peerIdentityKeyHex.slice(0, 8))
     await db.del('peers:' + peerIdentityKeyHex).catch(() => {})
     knownPeerKeys.delete(peerIdentityKeyHex)
     try {
-      const signed = signMessage({ type: 'unpair', payload: {} }, identity)
+      const rejectionMsg = mode === 'child'
+        ? {
+            type: 'parent:removed',
+            payload: {
+              childPublicKey: b4a.toString(identity.publicKey, 'hex'),
+              parentKey: peerIdentityKeyHex,
+              displayName: laterBlock.value?.displayName || null,
+              removedBy: laterBlock.value?.removedBy || null,
+              removedByName: laterBlock.value?.removedByName || null,
+              removedAt: laterBlock.value?.blockedAt || Date.now(),
+            },
+          }
+        : { type: 'unpair', payload: {} }
+      const signed = signMessage(rejectionMsg, identity)
       conn.write(Buffer.from(JSON.stringify(signed) + '\n'))
     } catch (_e) { /* connection may already be closing */ }
     return
@@ -1758,6 +2107,14 @@ async function handleHello (msg, conn, remoteKeyHex) {
       console.warn('[bare] reconnect leave:cancel replay failed:', e.message)
     }
 
+    // Re-send any pending co-parent removal requests if the child was offline.
+    try {
+      const replayedRemovals = await replayPendingParentRemovals(db, peerIdentityKeyHex, sendToPeer, remoteKeyHex)
+      if (replayedRemovals > 0) log('[bare] replayed', replayedRemovals, 'parent:remove request(s) to reconnecting child:', peerIdentityKeyHex.slice(0, 12))
+    } catch (e) {
+      console.warn('[bare] reconnect parent:remove replay failed:', e.message)
+    }
+
     // Re-send any active grants the child may have missed while offline. The
     // grant handlers (time:grant / time:grantGeneral) only sendToPeer at approval
     // time; if the child was offline the grant was stored parent-side but never
@@ -1820,6 +2177,11 @@ async function handleHello (msg, conn, remoteKeyHex) {
     if (peerEntry && peerEntry.conn !== conn) {
       peers.set(remoteKeyHex, { ...peerEntry, conn })
     }
+    if (await db.get('blocked:' + peerIdentityKeyHex).catch(() => null)) {
+      log('[bare] parent blocked before registration, skipping parentPeers:', peerIdentityKeyHex.slice(0, 8))
+      try { conn.destroy() } catch (_e) {}
+      return
+    }
     parentPeers.set(peerIdentityKeyHex, {
       conn,
       remoteKeyHex,
@@ -1827,6 +2189,7 @@ async function handleHello (msg, conn, remoteKeyHex) {
       topicHex,
     })
     if (isFirstPairing) await announceNewParent(peerRecord)
+    await syncParentsToAll()
     await flushPendingMessages(conn)
 
     // Push the child's current policy back up to this parent so a co-parent
@@ -1941,8 +2304,15 @@ async function handleHello (msg, conn, remoteKeyHex) {
         conn.write(Buffer.from(JSON.stringify(signMessage({ type: 'parent:added', payload: value }, identity)) + '\n'))
         resentParents++
       }
-      if (resentAlerts + resentPinUses + resentParents > 0) {
-        log('[bare] re-sent', resentAlerts, 'enforcement alert(s),', resentPinUses, 'PIN use(s) and', resentParents, 'new parent alert(s) to parent on reconnect')
+      let resentRemovals = 0
+      for await (const { value } of db.createReadStream({ gt: 'parentRemoved:', lt: 'parentRemoved:~' })) {
+        if (!value || !value.removedAt || value.removedAt < securityCutoff) continue
+        if (value.removedAt < peerRecord.pairedAt) continue
+        conn.write(Buffer.from(JSON.stringify(signMessage({ type: 'parent:removed', payload: value }, identity)) + '\n'))
+        resentRemovals++
+      }
+      if (resentAlerts + resentPinUses + resentParents + resentRemovals > 0) {
+        log('[bare] re-sent', resentAlerts, 'enforcement alert(s),', resentPinUses, 'PIN use(s),', resentParents, 'new parent alert(s) and', resentRemovals, 'parent removal alert(s) to parent on reconnect')
       }
     } catch (e) {
       console.warn('[bare] security event backfill failed:', e.message)
@@ -1953,6 +2323,45 @@ async function handleHello (msg, conn, remoteKeyHex) {
     // Ask RN shell to gather usage stats and send a fresh report to the parent
     send({ type: 'event', event: 'usageFlushRequested', data: {} })
   }
+}
+
+/**
+ * Child: build the current non-blocked parent list and send parents:sync to connected parents.
+ */
+async function buildParentsList () {
+  const list = []
+  for await (const { value } of db.createReadStream({ gt: 'peers:', lt: 'peers:~' })) {
+    if (!value || !value.publicKey) continue
+    if (await db.get('blocked:' + value.publicKey).catch(() => null)) continue
+    list.push({
+      publicKey: value.publicKey,
+      displayName: value.displayName || 'Parent',
+      pairedAt: value.pairedAt || 0,
+      isOnline: parentPeers.has(value.publicKey),
+    })
+  }
+  list.sort((a, b) => (a.pairedAt || 0) - (b.pairedAt || 0))
+  return list
+}
+
+async function syncParentsToAll () {
+  if (mode !== 'child' || !identity) return
+  const parents = await buildParentsList()
+  const payload = { childPublicKey: b4a.toString(identity.publicKey, 'hex'), parents }
+  const line = Buffer.from(JSON.stringify(signMessage({ type: 'parents:sync', payload }, identity)) + '\n')
+  for (const [, parent] of parentPeers) {
+    try { parent.conn.write(line) } catch (_e) {}
+  }
+}
+
+async function sendParentsSyncTo (parentPublicKey) {
+  if (mode !== 'child' || !identity) return
+  const target = parentPeers.get(parentPublicKey)
+  if (!target || !target.conn) return
+  const parents = await buildParentsList()
+  const payload = { childPublicKey: b4a.toString(identity.publicKey, 'hex'), parents }
+  const line = Buffer.from(JSON.stringify(signMessage({ type: 'parents:sync', payload }, identity)) + '\n')
+  try { target.conn.write(line) } catch (_e) {}
 }
 
 /**
@@ -1989,7 +2398,8 @@ const MUST_KEEP_EXACT = new Set([
 ])
 const MUST_KEEP_PREFIXES = [
   'peers:', 'topics:', 'policy:', 'blocked:', 'pendingParent:', 'pendingChild:',
-  'pendingInviteTopic:', 'parentAdded:', 'pref:', '_migration:', 'icon:', 'usageExclusions:', 'leavePending:', 'leaveCancelPending:',
+  'pendingInviteTopic:', 'parentAdded:', 'parentRemoved:', 'childParents:', 'parentRemovePending:',
+  'pref:', '_migration:', 'icon:', 'usageExclusions:', 'leavePending:', 'leaveCancelPending:',
   // Which zone each child's clock is in. Cheap, and losing it silently reverts
   // that child's history to being filed on the parent's calendar.
   'childZone:', 'policyAck:', 'appsSig:', 'policyArchive:',

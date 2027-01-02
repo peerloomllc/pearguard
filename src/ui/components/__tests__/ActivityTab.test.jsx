@@ -46,6 +46,23 @@ test('a capability failure is not badged as a bypass attempt', async () => {
   });
 });
 
+test('renders a parent_removed alert with the Parent Removed badge', async () => {
+  mockBare([
+    {
+      id: 'parent_removed:1',
+      type: 'parent_removed',
+      timestamp: NOW - 500,
+      appDisplayName: "Mom removed Dad from Sam's device",
+      body: 'Dad can no longer see or change rules there.',
+    },
+  ]);
+  render(<ActivityTab childPublicKey="pk1" />);
+  await waitFor(() => {
+    expect(screen.getByText('Parent Removed')).toBeInTheDocument();
+    expect(screen.getByText("Mom removed Dad from Sam's device")).toBeInTheDocument();
+  });
+});
+
 test('dismissing a row removes it and tells bare which one', async () => {
   render(<ActivityTab childPublicKey="pk1" />);
   await waitFor(() => expect(screen.getByText("Action needed on Ben's PC")).toBeInTheDocument());

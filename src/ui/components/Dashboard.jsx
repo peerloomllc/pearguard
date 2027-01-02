@@ -133,7 +133,7 @@ export default forwardRef(function Dashboard(_props, ref) {
         }));
       }),
       // The worklet counts these, so the badges survive a reload.
-      ...['time:request:received', 'request:updated', 'alert:bypass', 'alert:pin_failure', 'alert:parent_added']
+      ...['time:request:received', 'request:updated', 'alert:bypass', 'alert:pin_failure', 'alert:parent_added', 'alert:parent_removed']
         .map((event) => window.onBareEvent(event, loadChildren)),
       window.onBareEvent('child:connected', (data) => {
         // Add child directly from event data so the card appears immediately.
@@ -156,6 +156,7 @@ export default forwardRef(function Dashboard(_props, ref) {
               }),
       window.onBareEvent('child:unpaired', (data) => {
         setChildren((prev) => prev.filter((c) => c.publicKey !== data.childPublicKey));
+        setSelectedChild((cur) => (cur && cur.publicKey === data.childPublicKey ? null : cur));
       }),
       window.onBareEvent('peer:connected', (data) => {
         if (!data?.remoteKey) return;

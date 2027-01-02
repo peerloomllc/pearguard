@@ -611,6 +611,15 @@ async function launchEngine () {
               showNotification(appDisplayName, body, childPublicKey, 'activity')
             }
           }
+          // A parent was removed from the child's device (skip local buzz for the parent who triggered it)
+          if (msg.event === 'alert:parent_removed' && !msg.data?.silent) {
+            const { childPublicKey, appDisplayName, body } = msg.data ?? {}
+            if (isAndroid) {
+              NativeModules.UsageStatsModule?.showBypassAlertNotification?.(appDisplayName, body, childPublicKey || '')
+            } else {
+              showNotification(appDisplayName, body, childPublicKey, 'activity')
+            }
+          }
           // Show a notification on the parent device when a child uses the PIN override
           if (msg.event === 'alert:pin_override') {
             const { childPublicKey, childDisplayName, appDisplayName } = msg.data ?? {}

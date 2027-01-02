@@ -2,6 +2,19 @@
 
 Per-app decision log for PearGuard. Append-only, newest on top. See `/home/tim/peerloomllc/CONSTITUTION.md` §4 for the entry format.
 
+## 2027-01-01 - one parent can remove another parent
+
+Tier: T3
+Context: every parent hears when another parent is added, but the only way to undo it or revoke a lost parent phone was to drop supervision on the child and pair again. Parents do not connect to each other directly, and a parent device drops incoming `unpair` messages (and pre-1.0.35 parents would reset themselves on `unpair`).
+Choice:
+- The child device owns the authoritative parent list and pushes `parents:sync` to every paired parent on connect, add and remove.
+- Any paired parent can send `parent:remove` for another parent (never for itself, and refused if it would leave fewer than one parent). Mutations on the child run under `withPolicyLock('__child_parents__', ...)` so concurrent mutual removals always leave one parent.
+- Removal is immediate with a confirmation modal and no extra PIN. The child writes `blocked:{target}`, drops `peers:{target}` and `policy.pinHashes[target]`, strips blocked keys on future `policy:update` merges, notifies remaining parents with a 7-day `parent:removed` alert and sends `parent:removed` (never `unpair`) to the removed parent.
+- If the removed parent is offline, the child keeps its unshared swarm topic for up to 7 days solely to deliver `parent:removed` on reconnect while `blocked:` rejects everything else, then leaves the topic. If the child is offline when removal is requested, the parent persists `parentRemovePending:` and replays on reconnect.
+- When a parent receives `parent:removed` for itself, it runs `forgetChild`, keeps a 7-day alert and does not write `blocked:{child}`, so an accidental removal can re-pair through a fresh PIN-authorized invite (`isBlockClearedByFreshInvite` now checks `pendingParent:` on the child).
+Alternatives: a 24-hour waiting period (like child-initiated leave) or requiring an extra PIN on the removing parent's phone. Rejected by Tim so a lost or stolen parent phone can be cut off right away.
+Compat: old parents ignore `parents:sync` and `parent:removed` and are still cut off on the child without wiping themselves. Old children ignore `parent:remove` and never send `parents:sync`, so newer parents hide the Remove button for them. See `proposals/2027-01-01-remove-parent.md`.
+
 ## 2026-12-31 - on Android the engine also starts without a page
 
 Tier: T2

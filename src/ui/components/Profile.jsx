@@ -101,6 +101,7 @@ export default function Profile({ mode }) {
           p.noiseKey === data.remoteKey ? { ...p, isOnline: false } : p
         ))
       }),
+      window.onBareEvent('parent:removed', refresh),
     ]
     return () => {
       unsubs.forEach((u) => u())

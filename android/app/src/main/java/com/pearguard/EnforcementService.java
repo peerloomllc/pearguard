@@ -274,8 +274,8 @@ public class EnforcementService extends Service {
             new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS), PendingIntent.FLAG_IMMUTABLE);
         nm.notify(USAGE_ACCESS_NOTIFICATION_ID, new NotificationCompat.Builder(this, WARNING_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("PearGuard cannot count time")
-            .setContentText("Tap to turn on Usage access. Apps with a time limit stay closed until then.")
+            .setContentTitle(I18n.t("PearGuard cannot count time"))
+            .setContentText(I18n.t("Tap to turn on Usage access. Apps with a time limit stay closed until then."))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(pi)
             .build());
@@ -588,7 +588,7 @@ public class EnforcementService extends Service {
 
                 if (secondsUntil <= 0) continue;
 
-                String label = schedule.optString("label", "Scheduled block");
+                String label = schedule.optString("label", I18n.t("Scheduled block"));
 
                 int[] thresholds = getWarningThresholds(policy);
                 // Skip if we're further out than the largest threshold + 1 min
@@ -601,10 +601,8 @@ public class EnforcementService extends Service {
                         if (shownWarnings.add(dedupKey)) {
                             int notifId = 2000 + i * 10 + t;
                             showWarningNotification(notifId,
-                                label + " starts in " + threshMin
-                                    + " minute" + (threshMin > 1 ? "s" : ""),
-                                "Apps will be restricted when \""
-                                    + label + "\" begins.");
+                                I18n.t(threshMin > 1 ? "{label} starts in {n} minutes" : "{label} starts in 1 minute", "label", label, "n", threshMin),
+                                I18n.t("Apps will be restricted when \"{label}\" begins.", "label", label));
                         }
                     }
                 }
@@ -640,10 +638,8 @@ public class EnforcementService extends Service {
                         int notifId = 3000
                                 + (foregroundPkg.hashCode() & 0x7FFFFFFF) % 900 + t;
                         showWarningNotification(notifId,
-                            appName + ": " + threshMin
-                                + " minute" + (threshMin > 1 ? "s" : "")
-                                + " remaining",
-                            "Your daily limit for " + appName + " is almost up.");
+                            I18n.t(threshMin > 1 ? "{app}: {n} minutes remaining" : "{app}: 1 minute remaining", "app", appName, "n", threshMin),
+                            I18n.t("Your daily limit for {app} is almost up.", "app", appName));
                     }
                 }
             }
@@ -679,9 +675,8 @@ public class EnforcementService extends Service {
                     if (shownWarnings.add(dedupKey)) {
                         int notifId = 4000 + t;
                         showWarningNotification(notifId,
-                            "Screen time: " + threshMin
-                                + " minute" + (threshMin > 1 ? "s" : "") + " left",
-                            "Your daily screen time limit is almost up.");
+                            I18n.t(threshMin > 1 ? "Screen time: {n} minutes left" : "Screen time: 1 minute left", "n", threshMin),
+                            I18n.t("Your daily screen time limit is almost up."));
                     }
                 }
             }
@@ -716,10 +711,10 @@ public class EnforcementService extends Service {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(
                 WARNING_CHANNEL_ID,
-                "Upcoming Limit Warnings",
+                I18n.t("Upcoming Limit Warnings"),
                 NotificationManager.IMPORTANCE_HIGH
             );
-            channel.setDescription("Warnings before schedule blocks or time limits");
+            channel.setDescription(I18n.t("Warnings before schedule blocks or time limits"));
             NotificationManager nm = getSystemService(NotificationManager.class);
             if (nm != null) nm.createNotificationChannel(channel);
         }
@@ -731,10 +726,10 @@ public class EnforcementService extends Service {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(
                 CHANNEL_ID,
-                "PearGuard Active",
+                I18n.t("PearGuard Active"),
                 NotificationManager.IMPORTANCE_LOW
             );
-            channel.setDescription("PearGuard parental controls are running");
+            channel.setDescription(I18n.t("PearGuard parental controls are running"));
             NotificationManager nm = getSystemService(NotificationManager.class);
             if (nm != null) nm.createNotificationChannel(channel);
         }
@@ -753,8 +748,8 @@ public class EnforcementService extends Service {
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("PearGuard is active")
-            .setContentText("Parental controls are running")
+            .setContentTitle(I18n.t("PearGuard is active"))
+            .setContentText(I18n.t("Parental controls are running"))
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(true);
 

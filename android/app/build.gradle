@@ -101,6 +101,8 @@ android {
     compileSdk rootProject.ext.compileSdkVersion
 
     namespace 'com.pearguard'
+    // The translations I18n.java reads.
+    sourceSets { main { assets.srcDirs += ['../../i18n'] } }
     defaultConfig {
         applicationId 'com.pearguard'
         minSdkVersion rootProject.ext.minSdkVersion

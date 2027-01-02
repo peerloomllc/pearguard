@@ -5,5 +5,6 @@ English text as the app shows it to its translation. `{name}`, `{app}`, `{n}` an
 like are placeholders. Where the text depends on a number, there is one entry for one
 and one for many.
 
-The app does not read these files yet: its texts are still written into the code.
-Only the Android system strings in `android/app/src/main/res/values-*` take effect.
+The code looks the texts up with `t()` (src/i18n.js, I18n.java); a text without an entry
+stays English. The language follows the system.
+Android system strings are in `android/app/src/main/res/values-*`.

@@ -29,8 +29,7 @@ public class DeviceAdminModule extends DeviceAdminReceiver {
         return new Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
             .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, component(context))
             .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                "PearGuard cannot be uninstalled until this is switched off. "
-                    + "If that happens, your parent gets an alert.");
+                I18n.t("PearGuard cannot be uninstalled until this is switched off. If that happens, your parent gets an alert."));
     }
 
     /** False where Android has no such screen, so nobody is asked for it. */
@@ -56,13 +55,13 @@ public class DeviceAdminModule extends DeviceAdminReceiver {
     @Override
     public void onEnabled(Context context, Intent intent) {
         prefs(context).edit().remove(KEY_RELEASED).apply();
-        Toast.makeText(context, "PearGuard is protected against uninstalling", Toast.LENGTH_SHORT).show();
+        Toast.makeText(context, I18n.t("PearGuard is protected against uninstalling"), Toast.LENGTH_SHORT).show();
     }
 
     @Override
     public CharSequence onDisableRequested(Context context, Intent intent) {
         // Shown by Android before it switches this off.
-        return "PearGuard can then be uninstalled. Your parent gets an alert.";
+        return I18n.t("PearGuard can then be uninstalled. Your parent gets an alert.");
     }
 
     @Override

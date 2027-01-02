@@ -905,5 +905,7 @@
  "Save {file}": "{file} speichern",
  "{list} and {last}": "{list} und {last}",
  "Failed to process invite. Please try again.": "Einladung konnte nicht verarbeitet werden. Bitte versuche es nochmals.",
- "Failed to generate invite. Please try again.": "Einladung konnte nicht erstellt werden. Bitte versuche es nochmals."
+ "Failed to generate invite. Please try again.": "Einladung konnte nicht erstellt werden. Bitte versuche es nochmals.",
+ "{n} minutes": "{n} Minuten",
+ "{child} installed {app}": "{child} hat {app} installiert"
 }

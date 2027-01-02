@@ -239,7 +239,7 @@ public class ParentConnectionService extends Service {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel ch = new NotificationChannel(
-                CHANNEL_OFFLINE_ID, "PearGuard Offline Alerts",
+                CHANNEL_OFFLINE_ID, I18n.t("PearGuard Offline Alerts"),
                 NotificationManager.IMPORTANCE_HIGH);
             ch.setShowBadge(true);
             nm.createNotificationChannel(ch);
@@ -254,8 +254,8 @@ public class ParentConnectionService extends Service {
             PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
 
         Notification notif = new NotificationCompat.Builder(this, CHANNEL_OFFLINE_ID)
-            .setContentTitle("PearGuard enforcement may be off")
-            .setContentText(childName + "'s device has not checked in — PearGuard may have been force-closed or app data cleared.")
+            .setContentTitle(I18n.t("PearGuard enforcement may be off"))
+            .setContentText(I18n.t("{child}'s device has not checked in — PearGuard may have been force-closed or app data cleared.", "child", childName))
             .setSmallIcon(android.R.drawable.ic_dialog_alert)
             .setContentIntent(pi)
             .setAutoCancel(true)
@@ -271,10 +271,10 @@ public class ParentConnectionService extends Service {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(
                 CHANNEL_ID,
-                "PearGuard Parent Service",
+                I18n.t("PearGuard Parent Service"),
                 NotificationManager.IMPORTANCE_LOW
             );
-            channel.setDescription("Keeps PearGuard connected to your child's device");
+            channel.setDescription(I18n.t("Keeps PearGuard connected to your child's device"));
             channel.setShowBadge(false);
             NotificationManager nm = getSystemService(NotificationManager.class);
             if (nm != null) nm.createNotificationChannel(channel);
@@ -291,7 +291,7 @@ public class ParentConnectionService extends Service {
 
         return new NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("PearGuard")
-            .setContentText("Monitoring your child's device")
+            .setContentText(I18n.t("Monitoring your child's device"))
             .setSmallIcon(android.R.drawable.ic_menu_compass)
             .setContentIntent(pi)
             .setOngoing(true)

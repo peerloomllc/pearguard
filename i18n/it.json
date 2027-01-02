@@ -905,5 +905,7 @@
  "Save {file}": "Salva {file}",
  "{list} and {last}": "{list} e {last}",
  "Failed to process invite. Please try again.": "Impossibile elaborare l'invito. Riprova.",
- "Failed to generate invite. Please try again.": "Impossibile creare l'invito. Riprova."
+ "Failed to generate invite. Please try again.": "Impossibile creare l'invito. Riprova.",
+ "{n} minutes": "{n} minuti",
+ "{child} installed {app}": "{child} ha installato {app}"
 }

@@ -208,7 +208,7 @@ public class AppBlockerModule extends AccessibilityService {
     // apps that are already in the foreground when a block condition activates (#66).
     private volatile String lastForegroundPackage = null;
     // Suppresses the polling-loop overlay until this timestamp. Set when the user
-    // taps "Request More Time" so the extra-time picker dialog is not overwritten
+    // taps I18n.t("Request More Time") so the extra-time picker dialog is not overwritten
     // by the next polling tick showing the overlay again (#66).
     private long enforcementSuppressedUntil = 0;
 
@@ -558,7 +558,7 @@ public class AppBlockerModule extends AccessibilityService {
             return;
         }
         TextView tv = new TextView(this);
-        tv.setText(getAppName(pkg) + " is blocked\n\n" + reason + "\n\nTap for options");
+        tv.setText(I18n.t("{app} is blocked", "app", getAppName(pkg)) + "\n\n" + I18n.reason(reason) + "\n\n" + I18n.t("Tap for options"));
         tv.setTextColor(OT.TEXT_PRIMARY);
         tv.setBackgroundColor(OT.SURFACE_BASE | 0xFF000000); // opaque, hides the video
         tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, sp(16));
@@ -1547,12 +1547,12 @@ public class AppBlockerModule extends AccessibilityService {
         // Title
         String titleText;
         switch (currentOverlayBlockCategory) {
-            case "pending":        titleText = appName + " needs approval"; break;
-            case "daily_limit":    titleText = appName + ": daily limit reached"; break;
-            case "category_limit": titleText = appName + ": category limit reached"; break;
-            case "screen_time":    titleText = "Screen time's up"; break;
-            case "schedule":       titleText = appName + ": scheduled block"; break;
-            default:               titleText = appName + " is blocked"; break;
+            case "pending":        titleText = I18n.t("{app} needs approval", "app", appName); break;
+            case "daily_limit":    titleText = I18n.t("{app}: daily limit reached", "app", appName); break;
+            case "category_limit": titleText = I18n.t("{app}: category limit reached", "app", appName); break;
+            case "screen_time":    titleText = I18n.t("Screen time's up"); break;
+            case "schedule":       titleText = I18n.t("{app}: scheduled block", "app", appName); break;
+            default:               titleText = I18n.t("{app} is blocked", "app", appName); break;
         }
         TextView title = new TextView(this);
         title.setText(titleText);
@@ -1568,7 +1568,7 @@ public class AppBlockerModule extends AccessibilityService {
 
         // Subtitle (reason)
         TextView reasonView = new TextView(this);
-        reasonView.setText(reason);
+        reasonView.setText(I18n.reason(reason));
         reasonView.setTextColor(OT.TEXT_SECONDARY);
         reasonView.setTextSize(TypedValue.COMPLEX_UNIT_PX, sp(14));
         reasonView.setTypeface(getNunitoRegular());
@@ -1599,8 +1599,8 @@ public class AppBlockerModule extends AccessibilityService {
 
         // Row 1: Request Approval / Request More Time
         String requestLabel = requestAlreadySent
-                ? (isExtraTime ? "Resend Time Request" : "Resend Approval Request")
-                : (isExtraTime ? "Request More Time" : "Request Approval");
+                ? (isExtraTime ? I18n.t("Resend Time Request") : I18n.t("Resend Approval Request"))
+                : (isExtraTime ? I18n.t("Request More Time") : I18n.t("Request Approval"));
         String requestIcon = isExtraTime ? ICON_CLOCK : ICON_SHIELD;
         card.addView(makeActionRow(requestIcon, requestLabel, OT.PRIMARY,
                 () -> { vibrate(PATTERN_BUTTON); onSendRequest(packageName, blockCategory, blockReason); }));
@@ -1613,7 +1613,7 @@ public class AppBlockerModule extends AccessibilityService {
         card.addView(div1);
 
         // Row 2: Enter PIN
-        card.addView(makeActionRow(ICON_LOCK, "Enter PIN", OT.TEXT_PRIMARY,
+        card.addView(makeActionRow(ICON_LOCK, I18n.t("Enter PIN"), OT.TEXT_PRIMARY,
                 () -> { vibrate(PATTERN_BUTTON); onEnterPin(packageName); }));
 
         layout.addView(card);
@@ -1622,7 +1622,7 @@ public class AppBlockerModule extends AccessibilityService {
         // aren't obvious and lag on some devices, so give an on-screen exit that
         // sends the child home (see goToHomeScreen — a bare dismiss would bounce
         // straight back into the block).
-        layout.addView(makeGhostButton("Close", this::goToHomeScreen));
+        layout.addView(makeGhostButton(I18n.t("Close"), this::goToHomeScreen));
 
         final LinearLayout pendingOverlay = layout;
 
@@ -1871,9 +1871,9 @@ public class AppBlockerModule extends AccessibilityService {
             reactContext
                     .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter.class)
                     .emit("onTimeRequestDrain", null);
-            Toast.makeText(this, "Request sent to parent", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, I18n.t("Request sent to parent"), Toast.LENGTH_SHORT).show();
         } else {
-            Toast.makeText(this, "Request saved. Your parent gets it soon.", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, I18n.t("Request saved. Your parent gets it soon."), Toast.LENGTH_LONG).show();
         }
     }
 
@@ -1897,10 +1897,10 @@ public class AppBlockerModule extends AccessibilityService {
     }
 
     private static String formatMinutes(int min) {
-        if (min < 60) return min + " min";
+        if (min < 60) return I18n.t("{n} min", "n", min);
         int h = min / 60;
         int m = min % 60;
-        if (m == 0) return h + (h == 1 ? " hour" : " hours");
+        if (m == 0) return I18n.t(h == 1 ? "{n} hour" : "{n} hours", "n", h);
         return h + "h " + m + "m";
     }
 
@@ -1977,7 +1977,7 @@ public class AppBlockerModule extends AccessibilityService {
         layout.addView(card);
 
         if (showCancel && onCancel != null) {
-            layout.addView(makeGhostButton("Cancel", onCancel));
+            layout.addView(makeGhostButton(I18n.t("Cancel"), onCancel));
         }
 
         return layout;
@@ -1993,8 +1993,8 @@ public class AppBlockerModule extends AccessibilityService {
         }
 
         boolean isGeneral = "general_time".equals(requestType);
-        String title = isGeneral ? "How much more screen time?"
-                : deviceScope ? "How much more time for all apps?" : "How much extra time?";
+        String title = isGeneral ? I18n.t("How much more screen time?")
+                : deviceScope ? I18n.t("How much more time for all apps?") : I18n.t("How much extra time?");
 
         final LinearLayout[] holder = { null };
         holder[0] = makeDurationLayout(title, labels, seconds,
@@ -2016,7 +2016,7 @@ public class AppBlockerModule extends AccessibilityService {
                     // Just remove the picker; the block overlay is still attached
                     // underneath, so the child lands back on the first screen with no
                     // rebuild and no flash. Resume enforcement, which was suppressed
-                    // for 2 minutes when "Request More Time" was tapped.
+                    // for 2 minutes when I18n.t("Request More Time") was tapped.
                     try { windowManager.removeView(holder[0].getRootView()); } catch (Exception ignored) {}
                     pinDialogView = null;
                     enforcementSuppressedUntil = 0;
@@ -2060,7 +2060,7 @@ public class AppBlockerModule extends AccessibilityService {
 
         // Title
         final TextView pinTitle = new TextView(this);
-        pinTitle.setText("Enter parent PIN");
+        pinTitle.setText(I18n.t("Enter parent PIN"));
         pinTitle.setTextColor(OT.TEXT_PRIMARY);
         pinTitle.setTextSize(TypedValue.COMPLEX_UNIT_PX, sp(18));
         pinTitle.setTypeface(getNunitoRegular());
@@ -2125,7 +2125,7 @@ public class AppBlockerModule extends AccessibilityService {
         Runnable updateDots = () -> {
             showingError[0] = false;
             pinTitle.setTextColor(OT.TEXT_PRIMARY);
-            pinTitle.setText("Enter parent PIN");
+            pinTitle.setText(I18n.t("Enter parent PIN"));
             renderDots.run();
         };
 
@@ -2135,8 +2135,8 @@ public class AppBlockerModule extends AccessibilityService {
             int left = pinAttemptsRemaining();
             pinTitle.setTextColor(OT.ERROR);
             pinTitle.setText(left == 1
-                    ? "Incorrect PIN - 1 try left"
-                    : "Incorrect PIN - " + left + " tries left");
+                    ? I18n.t("Incorrect PIN - 1 try left")
+                    : I18n.t("Incorrect PIN - {n} tries left", "n", left));
         };
 
         // Submitting is explicit: each attempt costs a strike, so verifying on every
@@ -2199,7 +2199,7 @@ public class AppBlockerModule extends AccessibilityService {
                     bsBtn.setLayoutParams(bsP);
                     bsBtn.setBackground(roundedRect(Color.TRANSPARENT, OT.KEY_RADIUS));
                     bsBtn.addView(iconView(ICON_BACKSPACE, 24, OT.TEXT_SECONDARY));
-                    bsBtn.setContentDescription("Delete");
+                    bsBtn.setContentDescription(I18n.t("Delete"));
                     bsBtn.setClickable(true);
                     bsBtn.setOnClickListener(v -> {
                         if (!enteredPin[0].isEmpty()) {
@@ -2218,7 +2218,7 @@ public class AppBlockerModule extends AccessibilityService {
                     okBtn.setLayoutParams(okP);
                     okBtn.setBackground(roundedRect(OT.PRIMARY_BG, OT.KEY_RADIUS));
                     okBtn.addView(iconView(ICON_CHECK, 24, OT.PRIMARY));
-                    okBtn.setContentDescription("Submit PIN");
+                    okBtn.setContentDescription(I18n.t("Submit PIN"));
                     okBtn.setOnClickListener(v -> onSubmit.run());
                     submitBtn[0] = okBtn;
                     rowLayout.addView(okBtn);
@@ -2254,7 +2254,7 @@ public class AppBlockerModule extends AccessibilityService {
         updateDots.run();
 
         // Cancel returns to the block screen, which is still attached underneath.
-        dialogLayout.addView(makeGhostButton("Cancel", () -> {
+        dialogLayout.addView(makeGhostButton(I18n.t("Cancel"), () -> {
             try { windowManager.removeView(dialogLayout.getRootView()); } catch (Exception ignored) {}
             pinDialogView = null;
         }));
@@ -2292,7 +2292,7 @@ public class AppBlockerModule extends AccessibilityService {
         dialogLayout.addView(icon);
 
         TextView title = new TextView(this);
-        title.setText("Too many attempts");
+        title.setText(I18n.t("Too many attempts"));
         title.setTextColor(OT.TEXT_PRIMARY);
         title.setTextSize(TypedValue.COMPLEX_UNIT_PX, sp(20));
         title.setTypeface(getNunitoSemiBold());
@@ -2305,7 +2305,7 @@ public class AppBlockerModule extends AccessibilityService {
         dialogLayout.addView(title);
 
         final TextView countdown = new TextView(this);
-        countdown.setText("Try again in " + formatLockRemaining(remainingMs));
+        countdown.setText(I18n.t("Try again in {time}", "time", formatLockRemaining(remainingMs)));
         countdown.setTextColor(OT.TEXT_SECONDARY);
         countdown.setTextSize(TypedValue.COMPLEX_UNIT_PX, sp(15));
         countdown.setTypeface(getNunitoRegular());
@@ -2322,7 +2322,7 @@ public class AppBlockerModule extends AccessibilityService {
         final boolean[] dismissed = { false };
 
         // Cancel returns to the block screen, still attached underneath.
-        dialogLayout.addView(makeGhostButton("Cancel", () -> {
+        dialogLayout.addView(makeGhostButton(I18n.t("Cancel"), () -> {
             dismissed[0] = true;
             try { windowManager.removeView(dialogLayout.getRootView()); } catch (Exception ignored) {}
             pinDialogView = null;
@@ -2357,18 +2357,18 @@ public class AppBlockerModule extends AccessibilityService {
                 try { windowManager.removeView(dialogLayout.getRootView()); } catch (Exception ignored) {}
                 return;
             }
-            countdown.setText("Try again in " + formatLockRemaining(left));
+            countdown.setText(I18n.t("Try again in {time}", "time", formatLockRemaining(left)));
             handler.postDelayed(tick[0], 1000L);
         };
         handler.postDelayed(tick[0], 1000L);
     }
 
     private void showDurationPicker(String packageName) {
-        String[] labels = { "15 minutes", "30 minutes", "1 hour", "2 hours" };
+        String[] labels = { I18n.t("{n} minutes", "n", 15), I18n.t("{n} minutes", "n", 30), I18n.t("{n} hour", "n", 1), I18n.t("{n} hours", "n", 2) };
         int[] seconds = { 900, 1800, 3600, 7200 };
 
         final LinearLayout[] holder = { null };
-        holder[0] = makeDurationLayout("How long?", labels, seconds,
+        holder[0] = makeDurationLayout(I18n.t("How long?"), labels, seconds,
                 (durationSeconds) -> {
                     // grantOverride -> dismissOverlay removes this picker (pinDialogView)
                     // and the block overlay together, so the app is revealed without a
@@ -2547,10 +2547,10 @@ public class AppBlockerModule extends AccessibilityService {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(
                     CHANNEL_ID,
-                    "PearGuard Enforcement Warning",
+                    I18n.t("PearGuard Enforcement Warning"),
                     NotificationManager.IMPORTANCE_HIGH
             );
-            channel.setDescription("Alerts when enforcement is disabled");
+            channel.setDescription(I18n.t("Alerts when enforcement is disabled"));
             NotificationManager nm = getSystemService(NotificationManager.class);
             if (nm != null) nm.createNotificationChannel(channel);
         }
@@ -2574,8 +2574,8 @@ public class AppBlockerModule extends AccessibilityService {
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle("PearGuard enforcement disabled")
-                .setContentText("Tap to open PearGuard and turn parental controls back on.")
+                .setContentTitle(I18n.t("PearGuard enforcement disabled"))
+                .setContentText(I18n.t("Tap to open PearGuard and turn parental controls back on."))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setOngoing(true)
                 .setContentIntent(pi)

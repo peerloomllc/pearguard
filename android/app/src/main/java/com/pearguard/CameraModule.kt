@@ -101,7 +101,7 @@ class CameraModule(reactContext: ReactApplicationContext) :
                 type = "image/*"
                 addCategory(Intent.CATEGORY_OPENABLE)
             }
-            val chooser = Intent.createChooser(galleryIntent, "Select photo").apply {
+            val chooser = Intent.createChooser(galleryIntent, I18n.t("Select photo")).apply {
                 putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(cameraIntent))
             }
             activity.startActivityForResult(chooser, CAMERA_REQUEST)

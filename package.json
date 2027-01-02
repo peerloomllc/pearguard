@@ -11,7 +11,6 @@
     "android": "expo run:android",
     "build:bare": "bare-pack --linked src/bare.js -o assets/bare-universal.bundle",
     "build:bare:ios": "bare-pack --host ios-arm64 --linked src/bare.js -o assets/bare-ios.bundle",
-    "build:bare:ios-sim": "bare-pack --host ios-x64 --linked src/bare.js -o assets/bare-ios-sim.bundle",
     "build:fonts": "node scripts/build-fonts.js",
     "build:ui": "npm run build:fonts && node scripts/licenses.mjs && esbuild src/ui/main.jsx --bundle --format=iife --jsx=automatic --loader:.js=jsx --define:process.env.NODE_ENV=\\\"production\\\" --outfile=assets/app-ui.bundle && esbuild src/ui/qrScannerPage.js --bundle --format=iife --minify --outfile=assets/qr-scanner.bundle",
     "test": "jest",
@@ -19,7 +18,7 @@
     "lint": "eslint .",
     "verify": "npm run lint && npm test && npm run verify:desktop && npm run verify:bundles",
     "verify:desktop": "npm test --prefix desktop",
-    "verify:bundles": "npm run build:bare && npm run build:bare:ios && npm run build:bare:ios-sim && npm run build:ui",
+    "verify:bundles": "npm run build:bare && npm run build:bare:ios && npm run build:ui",
     "test:policy": "node src/policy.test.js",
     "ios": "expo run:ios"
   },

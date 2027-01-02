@@ -473,9 +473,7 @@ async function launchEngine () {
   // Load and start the Bare worklet
   const bareModule = isAndroid
     ? require('../assets/bare-universal.bundle')
-    : (Constants.isDevice
-        ? require('../assets/bare-ios.bundle')
-        : require('../assets/bare-ios-sim.bundle'))
+    : require('../assets/bare-ios.bundle')
   const bundleAsset = Asset.fromModule(bareModule)
   await bundleAsset.downloadAsync()
   const source = await fetch(bundleAsset.localUri!).then(r => r.text())

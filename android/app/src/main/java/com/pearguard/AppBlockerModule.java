@@ -208,7 +208,7 @@ public class AppBlockerModule extends AccessibilityService {
     // apps that are already in the foreground when a block condition activates (#66).
     private volatile String lastForegroundPackage = null;
     // Suppresses the polling-loop overlay until this timestamp. Set when the user
-    // taps I18n.t("Request More Time") so the extra-time picker dialog is not overwritten
+    // taps "Request More Time" so the extra-time picker dialog is not overwritten
     // by the next polling tick showing the overlay again (#66).
     private long enforcementSuppressedUntil = 0;
 
@@ -2016,7 +2016,7 @@ public class AppBlockerModule extends AccessibilityService {
                     // Just remove the picker; the block overlay is still attached
                     // underneath, so the child lands back on the first screen with no
                     // rebuild and no flash. Resume enforcement, which was suppressed
-                    // for 2 minutes when I18n.t("Request More Time") was tapped.
+                    // for 2 minutes when "Request More Time" was tapped.
                     try { windowManager.removeView(holder[0].getRootView()); } catch (Exception ignored) {}
                     pinDialogView = null;
                     enforcementSuppressedUntil = 0;

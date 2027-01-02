@@ -168,7 +168,7 @@ export default function Profile({ mode }) {
     if (result && result.alreadyPaired) {
       setPairState('idle')
       setPairedBanner(t('Already paired with this parent.'))
-      setTimeout(() => setPairedBanner((m) => (m === 'Already paired with this parent.' ? null : m)), 3000)
+      setTimeout(() => setPairedBanner((m) => (m === t('Already paired with this parent.') ? null : m)), 3000)
       return
     }
     if (!pairDoneRef.current) {

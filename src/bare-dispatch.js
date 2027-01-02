@@ -2075,7 +2075,7 @@ function createDispatch (ctx) {
           const appInfo = policyApps[pkg]
           // Skip apps not in policy (system apps that slipped through)
           if (!appInfo) continue
-          const category = appInfo.category || t('Other')
+          const category = appInfo.category || 'Other'
           if (!categories[category]) {
             categories[category] = { category, totalSeconds: 0, apps: {} }
           }

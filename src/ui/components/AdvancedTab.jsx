@@ -5,6 +5,7 @@ import Button from './primitives/Button.jsx';
 import Modal from './primitives/Modal.jsx';
 import { useErrorPopup } from './primitives/ErrorPopup.jsx';
 import RulesTransferModal from './RulesTransferModal.jsx';
+import { t } from '../../i18n.js'
 
 export default function AdvancedTab({ child, onUnpair }) {
   const { colors, spacing, typography, radius } = useTheme();
@@ -47,10 +48,10 @@ export default function AdvancedTab({ child, onUnpair }) {
     setRestoreNote(null);
     try {
       const res = await window.callBare('rules:restoreArchive', { archiveKey: a.key, targetChildPubKey: child.publicKey });
-      if (res && res.ok) setRestoreNote(`Restored ${a.displayName}'s rules to the ${res.appCount} app${res.appCount === 1 ? '' : 's'} on this device.`);
-      else showError('Those rules are no longer available.');
+      if (res && res.ok) setRestoreNote(t(res.appCount === 1 ? 'Restored {name}\'s rules to the 1 app on this device.' : 'Restored {name}\'s rules to the {n} apps on this device.', { name: a.displayName, n: res.appCount }));
+      else showError(t('Those rules are no longer available.'));
     } catch {
-      showError('Could not restore those rules.');
+      showError(t('Could not restore those rules.'));
     } finally {
       setRestoring(null);
     }
@@ -58,20 +59,20 @@ export default function AdvancedTab({ child, onUnpair }) {
 
   return (
     <div style={{ padding: `${spacing.base}px`, display: 'flex', flexDirection: 'column', gap: `${spacing.lg}px` }}>
-      <Section title="Copy rules" colors={colors} spacing={spacing} typography={typography} radius={radius}>
+      <Section title={t('Copy rules')} colors={colors} spacing={spacing} typography={typography} radius={radius}>
         <p style={{ ...typography.body, color: colors.text.muted, margin: 0, marginBottom: `${spacing.md}px`, textAlign: 'center' }}>
-          Save {child.displayName}'s rules to a file, or use the rules from a saved file.
+          {t('Save {name}\'s rules to a file, or use the rules from a saved file.', { name: child.displayName })}
         </p>
         <div style={{ display: 'flex', gap: `${spacing.sm}px`, justifyContent: 'center' }}>
-          <Button variant="secondary" icon="Export" onClick={() => openTransfer('export')} style={{ flex: 1 }}>Save to file</Button>
-          <Button variant="secondary" icon="DownloadSimple" onClick={() => openTransfer('import')} style={{ flex: 1 }}>Use a file</Button>
+          <Button variant="secondary" icon="Export" onClick={() => openTransfer('export')} style={{ flex: 1 }}>{t('Save to file')}</Button>
+          <Button variant="secondary" icon="DownloadSimple" onClick={() => openTransfer('import')} style={{ flex: 1 }}>{t('Use a file')}</Button>
         </div>
       </Section>
 
       {archives.length > 0 && (
-        <Section title="Restore Kept Rules" colors={colors} spacing={spacing} typography={typography} radius={radius}>
+        <Section title={t('Restore Kept Rules')} colors={colors} spacing={spacing} typography={typography} radius={radius}>
           <p style={{ ...typography.body, color: colors.text.muted, margin: 0, marginBottom: `${spacing.md}px`, textAlign: 'center' }}>
-            Rules kept from a device you unpaired. Applying a set only affects apps installed on {child.displayName}'s device.
+            {t('Rules kept from a device you unpaired. Applying a set only affects apps installed on {name}\'s device.', { name: child.displayName })}
           </p>
           {archives.map((a) => (
             <div key={a.key} style={{
@@ -81,10 +82,10 @@ export default function AdvancedTab({ child, onUnpair }) {
               <div style={{ flex: 1 }}>
                 <div style={{ ...typography.body, color: colors.text.primary }}>{a.displayName}</div>
                 <div style={{ ...typography.caption, color: colors.text.muted }}>
-                  {a.appCount} app{a.appCount === 1 ? '' : 's'}
-                  {a.scheduleCount > 0 ? `, ${a.scheduleCount} blocked time${a.scheduleCount === 1 ? '' : 's'}` : ''}
-                  {a.hasScreenTimeLimit ? ', screen time limit' : ''}
-                  {a.archivedAt ? ` \u00b7 unpaired ${new Date(a.archivedAt).toLocaleDateString()}` : ''}
+                  {t(a.appCount === 1 ? '1 app' : '{n} apps', { n: a.appCount })}
+                  {a.scheduleCount > 0 ? t(a.scheduleCount === 1 ? ', 1 blocked time' : ', {n} blocked times', { n: a.scheduleCount }) : ''}
+                  {a.hasScreenTimeLimit ? t(', screen time limit') : ''}
+                  {a.archivedAt ? ' ' + t('· unpaired {date}', { date: new Date(a.archivedAt).toLocaleDateString() }) : ''}
                 </div>
               </div>
               <Button
@@ -92,7 +93,7 @@ export default function AdvancedTab({ child, onUnpair }) {
                 disabled={restoring === a.key}
                 onClick={() => { window.callBare('haptic:tap'); restoreArchive(a); }}
               >
-                {restoring === a.key ? 'Restoring...' : 'Restore'}
+                {restoring === a.key ? t('Restoring...') : t('Restore')}
               </Button>
             </div>
           ))}
@@ -104,14 +105,13 @@ export default function AdvancedTab({ child, onUnpair }) {
         </Section>
       )}
 
-      <Section title="Unpair" colors={colors} spacing={spacing} typography={typography} radius={radius}>
+      <Section title={t('Unpair')} colors={colors} spacing={spacing} typography={typography} radius={radius}>
         <p style={{ ...typography.body, color: colors.text.muted, margin: 0, marginBottom: `${spacing.md}px`, textAlign: 'center' }}>
-          Removing {child.displayName} unpairs this device. You'll need to re-pair to monitor it again.
-          Their rules are kept, so you can put them back if you do.
+          {t('Removing {name} unpairs this device. You\'ll need to re-pair to monitor it again. Their rules are kept, so you can put them back if you do.', { name: child.displayName })}
         </p>
         <div style={{ display: 'flex', justifyContent: 'center' }}>
           <Button variant="danger" icon="Trash" onClick={() => { window.callBare('haptic:tap'); setConfirmRemove(true); }}>
-            Unpair {child.displayName}
+            {t('Unpair {name}', { name: child.displayName })}
           </Button>
         </div>
       </Section>
@@ -119,13 +119,13 @@ export default function AdvancedTab({ child, onUnpair }) {
       <Modal
         visible={confirmRemove}
         onClose={() => setConfirmRemove(false)}
-        title={`Unpair from ${child.displayName}?`}
+        title={t('Unpair from {name}?', { name: child.displayName })}
         footer={<>
-          <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); setConfirmRemove(false); }} style={{ flex: 1 }}>Cancel</Button>
-          <Button variant="danger" icon="Trash" onClick={handleRemove} style={{ flex: 1 }}>Unpair</Button>
+          <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); setConfirmRemove(false); }} style={{ flex: 1 }}>{t('Cancel')}</Button>
+          <Button variant="danger" icon="Trash" onClick={handleRemove} style={{ flex: 1 }}>{t('Unpair')}</Button>
         </>}
       >
-        This removes {child.displayName} from your dashboard and deletes their app history, alerts and requests from this phone. The rules are kept. To monitor this device again, you need to pair it again.
+        {t('This removes {name} from your dashboard and deletes their app history, alerts and requests from this phone. The rules are kept. To monitor this device again, you need to pair it again.', { name: child.displayName })}
       </Modal>
 
       <RulesTransferModal

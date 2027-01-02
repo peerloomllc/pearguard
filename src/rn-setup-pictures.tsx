@@ -9,6 +9,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { View, Animated, Easing, AccessibilityInfo, StyleSheet, useWindowDimensions } from 'react-native'
 import Svg, { Rect, Circle, Path, Line, Text as SvgText } from 'react-native-svg'
 import { colors, radius } from './rn-theme'
+import { t } from './rn-i18n'
 
 const W = 342
 const H_ROLE = 150
@@ -48,8 +49,8 @@ function useLoop (ms: number, reduce: boolean, rest = 1, delay = 0) {
     if (reduce) { v.setValue(rest); return }
     v.setValue(0)
     const loop = Animated.loop(Animated.timing(v, { toValue: 1, duration: ms, easing: Easing.linear, useNativeDriver: true }))
-    const t = setTimeout(() => loop.start(), delay)
-    return () => { clearTimeout(t); loop.stop() }
+    const timer = setTimeout(() => loop.start(), delay)
+    return () => { clearTimeout(timer); loop.stop() }
   }, [reduce, ms, delay])
   return v
 }
@@ -71,7 +72,7 @@ export function RolePicture () {
   const lockScale = lock.interpolate({ inputRange: [0, 0.55, 0.7, 0.8, 1], outputRange: [0, 0, 1.15, 1, 1] })
   const lockOpacity = lock.interpolate({ inputRange: [0, 0.55, 0.7, 1], outputRange: [0, 0, 1, 1] })
   return (
-    <Fit h={H_ROLE} label="The parent's phone sends rules to the child's phone, which locks a blocked app">
+    <Fit h={H_ROLE} label={t('The parent\'s phone sends rules to the child\'s phone, which locks a blocked app')}>
       <Svg width={W} height={H_ROLE}>
         <Rect x={46} y={22} width={68} height={112} rx={12} fill={colors.surface.tintedGreen} stroke={colors.primary} strokeWidth={2} />
         <Rect x={70} y={28} width={20} height={4} rx={2} fill={colors.primary} opacity={0.5} />
@@ -85,8 +86,8 @@ export function RolePicture () {
         <Rect x={238} y={74} width={16} height={16} rx={4} fill={colors.primaryLight} opacity={0.55} />
         <Rect x={262} y={74} width={16} height={16} rx={4} fill={colors.accent} opacity={0.35} />
         <Rect x={238} y={98} width={16} height={16} rx={4} fill={colors.secondary} opacity={0.4} />
-        <SvgText x={80} y={146} fill={colors.text.secondary} fontSize={11} textAnchor="middle">Parent</SvgText>
-        <SvgText x={258} y={146} fill={colors.text.secondary} fontSize={11} textAnchor="middle">Child</SvgText>
+        <SvgText x={80} y={146} fill={colors.text.secondary} fontSize={11} textAnchor="middle">{t('Parent')}</SvgText>
+        <SvgText x={258} y={146} fill={colors.text.secondary} fontSize={11} textAnchor="middle">{t('Child')}</SvgText>
       </Svg>
       <TravelDot v={a} x={128} y={78} dist={86} />
       <TravelDot v={b} x={128} y={78} dist={86} hidden={reduce} />
@@ -109,7 +110,7 @@ export function BlockPicture () {
   const gameOpacity = v.interpolate({ inputRange: [0, 0.35, 0.48, 1], outputRange: [0, 0, 1, 1] })
   const blockY = v.interpolate({ inputRange: [0, 0.55, 0.7, 0.92, 1], outputRange: [130, 130, 0, 0, 130] })
   return (
-    <Fit h={H} label="A blocked game is opened, and PearGuard's screen slides over it">
+    <Fit h={H} label={t('A blocked game is opened, and PearGuard\'s screen slides over it')}>
       <Svg width={W} height={H}>
         <Rect x={116} y={14} width={110} height={166} rx={16} fill={colors.surface.tintedBlue} stroke={colors.accent} strokeWidth={2} />
         <Rect x={161} y={20} width={20} height={4} rx={2} fill={colors.accent} opacity={0.5} />
@@ -147,7 +148,7 @@ export function UsagePicture () {
     { y: 120, w: 190, color: colors.accent },
   ]
   return (
-    <Fit h={H} label="A clock ticks while time in each app adds up, and one app reaches its daily limit">
+    <Fit h={H} label={t('A clock ticks while time in each app adds up, and one app reaches its daily limit')}>
       <Svg width={W} height={H}>
         <Circle cx={46} cy={70} r={28} fill={colors.surface.base} stroke={colors.accent} strokeWidth={2.5} />
         <Circle cx={46} cy={70} r={3} fill={colors.accent} />
@@ -169,7 +170,7 @@ export function UsagePicture () {
         }} />
       ))}
       <Animated.View style={[styles.limitPill, { opacity: limit }]}>
-        <Animated.Text style={styles.limitText}>Time's up for today</Animated.Text>
+        <Animated.Text style={styles.limitText}>{t('Time\'s up for today')}</Animated.Text>
       </Animated.View>
     </Fit>
   )
@@ -183,7 +184,7 @@ export function KeepPicture () {
   const lockScale = lock.interpolate({ inputRange: [0, 0.2, 0.35, 0.45, 1], outputRange: [0, 0, 1.15, 1, 1] })
   const lockOpacity = lock.interpolate({ inputRange: [0, 0.2, 0.35, 1], outputRange: [0, 0, 1, 1] })
   return (
-    <Fit h={H} label="Uninstalling PearGuard on the child's phone is locked, and the parent's phone gets an alert">
+    <Fit h={H} label={t('Uninstalling PearGuard on the child\'s phone is locked, and the parent\'s phone gets an alert')}>
       <Svg width={W} height={H}>
         <Line x1={100} y1={88} x2={200} y2={88} stroke={colors.border} strokeWidth={2} strokeDasharray="3 6" />
         <Rect x={32} y={34} width={60} height={98} rx={11} fill={colors.surface.tintedGreen} stroke={colors.primary} strokeWidth={2} />
@@ -197,9 +198,9 @@ export function KeepPicture () {
         <Rect x={234} y={46} width={40} height={40} rx={10} fill={colors.surface.base} stroke={colors.primary} strokeWidth={2} />
         <Path d="M254 54 l11 4 v8 c0 7 -5 11 -11 14 c-6 -3 -11 -7 -11 -14 v-8 z" fill="none" stroke={colors.primaryLight} strokeWidth={2} strokeLinejoin="round" />
         <Rect x={219} y={112} width={70} height={26} rx={13} fill={colors.surface.elevated} stroke={colors.border} strokeWidth={1.5} />
-        <SvgText x={254} y={129} fill={colors.text.muted} fontSize={11} textAnchor="middle">Uninstall</SvgText>
-        <SvgText x={62} y={152} fill={colors.text.secondary} fontSize={11} textAnchor="middle">Parent's phone</SvgText>
-        <SvgText x={254} y={182} fill={colors.text.secondary} fontSize={11} textAnchor="middle">Child's phone</SvgText>
+        <SvgText x={254} y={129} fill={colors.text.muted} fontSize={11} textAnchor="middle">{t('Uninstall')}</SvgText>
+        <SvgText x={62} y={152} fill={colors.text.secondary} fontSize={11} textAnchor="middle">{t('Parent\'s phone')}</SvgText>
+        <SvgText x={254} y={182} fill={colors.text.secondary} fontSize={11} textAnchor="middle">{t('Child\'s phone')}</SvgText>
       </Svg>
       <TravelDot v={a} x={196} y={88} dist={-90} />
       <Animated.View style={[styles.lock, { left: 279, top: 102, opacity: lockOpacity, transform: [{ scale: lockScale }] }]}>
@@ -225,7 +226,7 @@ export function SleepPicture () {
       transform: [{ translateX: v.interpolate({ inputRange: [0, 1], outputRange: [0, 14] }) }, { translateY: v.interpolate({ inputRange: [0, 1], outputRange: [0, -26] }) }] }]}>z</Animated.Text>
   )
   return (
-    <Fit h={H} label="The child's phone sleeps in a school bag and still sends updates to the parent's phone">
+    <Fit h={H} label={t('The child\'s phone sleeps in a school bag and still sends updates to the parent\'s phone')}>
       <Svg width={W} height={H}>
         <Line x1={88} y1={78} x2={226} y2={78} stroke={colors.border} strokeWidth={2} strokeDasharray="3 6" />
         <Path d="M236 70 v-10 a10 10 0 0 1 10 -10 h28 a10 10 0 0 1 10 10 v10" fill="none" stroke={colors.text.secondary} strokeWidth={2} />
@@ -239,8 +240,8 @@ export function SleepPicture () {
         <Path d="M48 70 l4 4 l8 -9" fill="none" stroke={colors.text.primary} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
         <Rect x={34} y={92} width={40} height={6} rx={3} fill={colors.primaryLight} opacity={0.6} />
         <Rect x={38} y={104} width={32} height={6} rx={3} fill={colors.primaryLight} opacity={0.35} />
-        <SvgText x={54} y={152} fill={colors.text.secondary} fontSize={11} textAnchor="middle">Parent's phone</SvgText>
-        <SvgText x={260} y={184} fill={colors.text.secondary} fontSize={11} textAnchor="middle">In a bag</SvgText>
+        <SvgText x={54} y={152} fill={colors.text.secondary} fontSize={11} textAnchor="middle">{t('Parent\'s phone')}</SvgText>
+        <SvgText x={260} y={184} fill={colors.text.secondary} fontSize={11} textAnchor="middle">{t('In a bag')}</SvgText>
       </Svg>
       <TravelDot v={a} x={222} y={78} dist={-118} />
       <TravelDot v={b} x={222} y={78} dist={-118} hidden={reduce} />

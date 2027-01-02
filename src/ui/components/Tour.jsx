@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { useTheme } from '../theme.js';
 import { useWindowKeys } from '../useWindowKeys.js';
 import Button from './primitives/Button.jsx';
+import { t } from '../../i18n.js'
 
 const TourContext = createContext(null);
 
@@ -202,16 +203,16 @@ function TourSpotlight() {
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: `${spacing.xs}px` }}>
-          <span style={{ ...typography.caption, color: colors.text.muted }}>{index + 1} of {total}</span>
+          <span style={{ ...typography.caption, color: colors.text.muted }}>{t('{visible} of {total}', { visible: index + 1, total })}</span>
           <button
             onClick={() => { window.callBare('haptic:tap'); skip(); }}
-            aria-label="Skip tutorial"
+            aria-label={t('Skip tutorial')}
             style={{
               background: 'none', border: 'none', cursor: 'pointer',
               ...typography.caption, color: colors.text.muted, minWidth: '44px', minHeight: '44px', padding: 0,
             }}
           >
-            Skip
+            {t('Skip')}
           </button>
         </div>
         <h3 id="tour-title" style={{ ...typography.subheading, fontWeight: '700', color: colors.text.primary, margin: 0, marginBottom: `${spacing.xs}px` }}>
@@ -222,12 +223,12 @@ function TourSpotlight() {
         </p>
         <div style={{ display: 'flex', gap: `${spacing.sm}px` }}>
           {!isFirst && (
-            <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); prev(); }} aria-label="Previous" style={{ flex: 1 }}>
-              Back
+            <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); prev(); }} aria-label={t('Previous')} style={{ flex: 1 }}>
+              {t('Back')}
             </Button>
           )}
-          <Button onClick={() => { window.callBare('haptic:tap'); next(); }} aria-label={isLast ? 'Finish tutorial' : 'Next'} style={{ flex: 1 }}>
-            {isLast ? (currentSlide.cta || 'Get Started') : 'Next'}
+          <Button onClick={() => { window.callBare('haptic:tap'); next(); }} aria-label={isLast ? t('Finish tutorial') : t('Next')} style={{ flex: 1 }}>
+            {isLast ? (currentSlide.cta || t('Get Started')) : t('Next')}
           </Button>
         </div>
       </div>

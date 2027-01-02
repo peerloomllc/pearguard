@@ -8,8 +8,9 @@ import Chip from './primitives/Chip.jsx';
 import { useErrorPopup } from './primitives/ErrorPopup.jsx';
 import { APP_CATEGORIES, CATEGORY_COLORS } from './appCategories.js';
 import PresetModal from './PresetModal.jsx';
+import { t } from '../../i18n.js'
 
-const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const DAY_LABELS = [t('Sun'), t('Mon'), t('Tue'), t('Wed'), t('Thu'), t('Fri'), t('Sat')];
 
 const BLANK_RULE = { label: '', days: [], start: '21:00', end: '07:00', exemptApps: [] };
 
@@ -20,7 +21,7 @@ function groupAppsByCategory(policy) {
   if (policy && policy.apps) {
     for (const [pkg, data] of Object.entries(policy.apps)) {
       const name = data.appName || pkg;
-      const cat = data.category || 'Other';
+      const cat = data.category || t('Other');
       if (!grouped[cat]) grouped[cat] = [];
       grouped[cat].push({ packageName: pkg, appName: name });
       total++;
@@ -43,7 +44,7 @@ function ExemptCategoryGroup({ categoryName, apps, exemptSet, onToggle, onSelect
         type="button"
         onClick={() => { window.callBare('haptic:tap'); onToggleExpanded(); }}
         aria-expanded={expanded}
-        aria-label={`${categoryName} category, ${selectedCount} of ${apps.length} exempt`}
+        aria-label={t('{category} category, {count} of {total} exempt', { category: t(categoryName), count: selectedCount, total: apps.length })}
         style={{
           width: '100%',
           display: 'flex',
@@ -59,7 +60,7 @@ function ExemptCategoryGroup({ categoryName, apps, exemptSet, onToggle, onSelect
           textAlign: 'left',
         }}
       >
-        <span style={{ flex: 1, ...typography.caption, fontWeight: '600', color: colors.text.primary }}>{categoryName}</span>
+        <span style={{ flex: 1, ...typography.caption, fontWeight: '600', color: colors.text.primary }}>{t(categoryName)}</span>
         <span style={{ ...typography.caption, color: selectedCount > 0 ? colors.primary : colors.text.muted, fontWeight: selectedCount > 0 ? '600' : '400' }}>
           {selectedCount}/{apps.length}
         </span>
@@ -72,10 +73,10 @@ function ExemptCategoryGroup({ categoryName, apps, exemptSet, onToggle, onSelect
         }}>
           <div style={{ display: 'flex', gap: `${spacing.xs}px` }}>
             <Button variant="secondary" disabled={allSelected} onClick={() => { window.callBare('haptic:tap'); onSelectAll(); }}>
-              Select all
+              {t('Select all')}
             </Button>
             <Button variant="secondary" disabled={selectedCount === 0} onClick={() => { window.callBare('haptic:tap'); onClear(); }}>
-              Clear
+              {t('Clear')}
             </Button>
           </div>
           {apps.map(({ packageName, appName }) => (
@@ -104,19 +105,19 @@ function RuleRow({ rule, onEdit, onDelete, colors, typography, spacing, radius }
     }}>
       <div style={{ flex: 1 }}>
         <span style={{ ...typography.body, fontWeight: '600', display: 'block', color: colors.text.primary }}>
-          {rule.label || '(no name)'}
+          {rule.label || t('(no name)')}
         </span>
         <span style={{ ...typography.caption, color: colors.text.secondary }}>
-          {activeDays || 'No days'} &bull; {clockOf(rule.start)}&ndash;{clockOf(rule.end)}
+          {activeDays || t('No days')} &bull; {clockOf(rule.start)}&ndash;{clockOf(rule.end)}
         </span>
         {exemptCount > 0 && (
           <span style={{ ...typography.caption, color: colors.primary, display: 'block', marginTop: '2px' }}>
-            {exemptCount} app{exemptCount === 1 ? '' : 's'} still open{exemptCount === 1 ? 's' : ''}
+            {t(exemptCount === 1 ? '1 app still opens' : '{n} apps still open', { n: exemptCount })}
           </span>
         )}
       </div>
-      <Button variant="secondary" onClick={onEdit} aria-label={`Edit ${rule.label}`}>Edit</Button>
-      <Button variant="danger" onClick={onDelete} aria-label={`Delete ${rule.label}`}>Delete</Button>
+      <Button variant="secondary" onClick={onEdit} aria-label={t('Edit {label}', { label: rule.label })}>{t('Edit')}</Button>
+      <Button variant="danger" onClick={onDelete} aria-label={t('Delete {label}', { label: rule.label })}>{t('Delete')}</Button>
     </div>
   );
 }
@@ -204,18 +205,18 @@ function ScreenTimeSection({ policy, savePolicy, childPublicKey, colors, typogra
     <div style={{ marginBottom: `${spacing.xl}px` }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: `${spacing.xs}px`, marginBottom: `${spacing.sm}px` }}>
         <h3 style={{ ...typography.subheading, fontWeight: '600', color: colors.text.primary, margin: 0 }}>
-          Daily Screen Time Limit
+          {t('Daily Screen Time Limit')}
         </h3>
         <IconButton
           name="Info"
-          label="About screen time limit"
+          label={t('About screen time limit')}
           color={colors.text.secondary}
           onClick={() => { window.callBare('haptic:tap'); setShowInfo((v) => !v); }}
         />
       </div>
       {showInfo && (
         <p style={{ ...typography.caption, color: colors.text.secondary, marginBottom: `${spacing.base}px`, lineHeight: '1.4', padding: `${spacing.sm}px`, background: colors.surface.elevated, borderRadius: `${radius.md}px` }}>
-          The most time your child can spend in all apps together each day. When it is used up, all apps are blocked until the next day. Phone, messages and PearGuard still open. Leave it empty for no limit.
+          {t('The most time your child can spend in all apps together each day. When it is used up, all apps are blocked until the next day. Phone, messages and PearGuard still open. Leave it empty for no limit.')}
         </p>
       )}
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: `${spacing.xs}px` }}>
@@ -227,19 +228,19 @@ function ScreenTimeSection({ policy, savePolicy, childPublicKey, colors, typogra
           onBlur={(e) => save(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter') e.target.blur(); }}
           placeholder="&#8734;"
-          aria-label="Daily screen time limit in minutes"
+          aria-label={t('Daily screen time limit in minutes')}
           style={inputStyle}
           min="1"
         />
-        <span style={{ ...typography.caption, color: colors.text.secondary }}>min/day</span>
+        <span style={{ ...typography.caption, color: colors.text.secondary }}>{t('min/day')}</span>
       </div>
 
       {/* Always visible, but exemptions only mean something once a cap is set
           and the child has reported apps to choose from. */}
       {(() => {
         const hint = savedSeconds > 0
-          ? (totalAppCount > 0 ? null : 'No apps yet')
-          : 'Set a limit first';
+          ? (totalAppCount > 0 ? null : t('No apps yet'))
+          : t('Set a limit first');
         const disabled = hint !== null;
         const expanded = showExempt && !disabled;
         return (
@@ -249,7 +250,7 @@ function ScreenTimeSection({ policy, savePolicy, childPublicKey, colors, typogra
             onClick={() => { window.callBare('haptic:tap'); setShowExempt((v) => !v); }}
             disabled={disabled}
             aria-expanded={expanded}
-            aria-label={disabled ? `Apps that always open, unavailable: ${hint}` : 'Apps that always open'}
+            aria-label={disabled ? t('Apps that always open, unavailable: {reason}', { reason: hint }) : t('Apps that always open')}
             style={{
               width: '100%',
               display: 'flex',
@@ -269,17 +270,17 @@ function ScreenTimeSection({ policy, savePolicy, childPublicKey, colors, typogra
             }}
           >
             <span style={{ flex: 1, ...typography.body, fontWeight: '600', color: disabled ? colors.text.muted : colors.text.primary }}>
-              Apps that always open
+              {t('Apps that always open')}
             </span>
             <span style={{ ...typography.caption, color: !disabled && exemptApps.length > 0 ? colors.primary : colors.text.muted, fontWeight: !disabled && exemptApps.length > 0 ? '600' : '400' }}>
-              {disabled ? hint : (exemptApps.length > 0 ? `${exemptApps.length} ${exemptApps.length === 1 ? 'app' : 'apps'}` : 'None')}
+              {disabled ? hint : (exemptApps.length > 0 ? `${exemptApps.length} ${exemptApps.length === 1 ? 'app' : 'apps'}` : t('None'))}
             </span>
             <span style={{ fontSize: '18px', color: disabled ? colors.text.muted : colors.text.secondary, lineHeight: 1 }}>{expanded ? '⌄' : '›'}</span>
           </button>
           {expanded && (
             <div style={{ marginTop: `${spacing.sm}px` }}>
               <p style={{ ...typography.caption, color: colors.text.secondary, marginBottom: `${spacing.sm}px`, lineHeight: '1.4' }}>
-                These apps do not use up the daily time and still open when it is gone. Their own limits still apply.
+                {t('These apps do not use up the daily time and still open when it is gone. Their own limits still apply.')}
               </p>
               {Object.keys(appsByCategory).sort().map((cat) => (
                 <ExemptCategoryGroup
@@ -353,8 +354,8 @@ function ScheduleSection({ policy, savePolicy, childPublicKey, footerEl, colors,
   }
 
   function handleSaveRule() {
-    if (!newRule.label.trim()) { showError('Give it a name'); return; }
-    if (newRule.days.length === 0) { showError('Select at least one day'); return; }
+    if (!newRule.label.trim()) { showError(t('Give it a name')); return; }
+    if (newRule.days.length === 0) { showError(t('Select at least one day')); return; }
     let schedules;
     if (editingIndex !== null) {
       schedules = policy.schedules.map((r, i) => i === editingIndex ? newRule : r);
@@ -421,22 +422,22 @@ function ScheduleSection({ policy, savePolicy, childPublicKey, footerEl, colors,
     <div>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: `${spacing.xs}px`, marginBottom: `${spacing.sm}px` }}>
         <h3 style={{ ...typography.subheading, fontWeight: '600', color: colors.text.primary, margin: 0 }}>
-          Blocked times
+          {t('Blocked times')}
         </h3>
         <IconButton
           name="Info"
-          label="About blocked times"
+          label={t('About blocked times')}
           color={colors.text.secondary}
           onClick={() => { window.callBare('haptic:tap'); setShowInfo((v) => !v); }}
         />
       </div>
       {showInfo && (
         <p style={{ ...typography.caption, color: colors.text.secondary, marginBottom: `${spacing.base}px`, lineHeight: '1.4', padding: `${spacing.sm}px`, background: colors.surface.elevated, borderRadius: `${radius.md}px` }}>
-          Apps are blocked during these times, for example at night or during school.
+          {t('Apps are blocked during these times, for example at night or during school.')}
         </p>
       )}
       {schedules.length === 0 && (
-        <p style={{ ...typography.body, color: colors.text.muted, textAlign: 'center' }}>No blocked times yet.</p>
+        <p style={{ ...typography.body, color: colors.text.muted, textAlign: 'center' }}>{t('No blocked times yet.')}</p>
       )}
       {schedules.map((rule, i) => (
         <RuleRow
@@ -454,29 +455,29 @@ function ScheduleSection({ policy, savePolicy, childPublicKey, footerEl, colors,
       {!showForm && (
         <div style={{ display: 'flex', justifyContent: 'center', marginTop: `${spacing.xl}px` }}>
           <Button icon="Plus" onClick={() => { window.callBare('haptic:tap'); setShowForm(true); }}>
-            Add blocked time
+            {t('Add blocked time')}
           </Button>
         </div>
       )}
 
       {showForm && (<>
       <h3 style={{ ...typography.subheading, fontWeight: '600', color: colors.text.primary, marginTop: `${spacing.xl}px`, marginBottom: `${spacing.sm}px` }}>
-        {editingIndex !== null ? 'Edit blocked time' : 'Add blocked time'}
+        {editingIndex !== null ? t('Edit blocked time') : t('Add blocked time')}
       </h3>
       <div style={{ display: 'flex', flexDirection: 'column', gap: `${spacing.md}px` }}>
         <label style={{ display: 'flex', flexDirection: 'column', gap: `${spacing.xs}px`, ...typography.caption, color: colors.text.secondary }}>
-          Name
+          {t('Name')}
           <input
             type="text"
             value={newRule.label}
             onChange={(e) => setNewRule({ ...newRule, label: e.target.value })}
-            placeholder="e.g. Bedtime"
+            placeholder={t('e.g. Bedtime')}
             style={inputStyle}
           />
         </label>
 
         <div>
-          <div style={{ ...typography.caption, color: colors.text.secondary, marginBottom: `${spacing.xs}px` }}>Days</div>
+          <div style={{ ...typography.caption, color: colors.text.secondary, marginBottom: `${spacing.xs}px` }}>{t('Days')}</div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: `${spacing.xs}px` }}>
             {DAY_LABELS.map((day, i) => (
               <Chip key={i} active={newRule.days.includes(i)} onClick={() => toggleDay(i)} aria-label={day}>
@@ -488,32 +489,32 @@ function ScheduleSection({ policy, savePolicy, childPublicKey, footerEl, colors,
 
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: `${spacing.base}px` }}>
           <label style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: `${spacing.xs}px`, ...typography.caption, color: colors.text.secondary }}>
-            Blocked from
+            {t('Blocked from')}
             <input
               type="time"
               value={newRule.start}
               onChange={(e) => setNewRule({ ...newRule, start: e.target.value })}
               style={inputStyle}
-              aria-label="Blocked from time"
+              aria-label={t('Blocked from time')}
             />
           </label>
           <label style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: `${spacing.xs}px`, ...typography.caption, color: colors.text.secondary }}>
-            Blocked until
+            {t('Blocked until')}
             <input
               type="time"
               value={newRule.end}
               onChange={(e) => setNewRule({ ...newRule, end: e.target.value })}
               style={inputStyle}
-              aria-label="Blocked until time"
+              aria-label={t('Blocked until time')}
             />
           </label>
         </div>
 
         {totalAppCount > 0 && (
           <div>
-            <div style={{ ...typography.caption, color: colors.text.secondary, marginBottom: `${spacing.xs}px` }}>Apps that still open</div>
+            <div style={{ ...typography.caption, color: colors.text.secondary, marginBottom: `${spacing.xs}px` }}>{t('Apps that still open')}</div>
             <p style={{ ...typography.caption, color: colors.text.muted, margin: `2px 0 ${spacing.sm}px` }}>
-              These apps still open during this time.
+              {t('These apps still open during this time.')}
             </p>
             <div style={{
               display: 'flex', flexDirection: 'column',
@@ -556,10 +557,10 @@ function ScheduleSection({ policy, savePolicy, childPublicKey, footerEl, colors,
           borderTop: `1px solid ${colors.divider}`,
         }}>
           <Button onClick={handleSaveRule} style={{ flex: 1 }}>
-            {editingIndex !== null ? 'Save Changes' : 'Add blocked time'}
+            {editingIndex !== null ? t('Save Changes') : t('Add blocked time')}
           </Button>
           <Button variant="secondary" onClick={handleCancelEdit} style={{ flex: 1 }}>
-            Cancel
+            {t('Cancel')}
           </Button>
         </div>,
         footerEl
@@ -602,17 +603,17 @@ function ContactsSection({ policy, savePolicy, childPublicKey, colors, typograph
     <div>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: `${spacing.sm}px` }}>
         <h3 style={{ ...typography.subheading, fontWeight: '600', color: colors.text.primary, margin: 0 }}>
-          Allowed Contacts
+          {t('Allowed Contacts')}
         </h3>
-        <Button onClick={handleAddContact} disabled={picking} aria-label="Add contact">
-          {picking ? 'Picking...' : '+ Add Contact'}
+        <Button onClick={handleAddContact} disabled={picking} aria-label={t('Add contact')}>
+          {picking ? t('Picking...') : t('+ Add Contact')}
         </Button>
       </div>
       <p style={{ ...typography.caption, color: colors.text.muted, marginBottom: `${spacing.base}px` }}>
-        These contacts can call and message the child even when the phone app is blocked.
+        {t('These contacts can call and message the child even when the phone app is blocked.')}
       </p>
       {contacts.length === 0 && (
-        <p style={{ ...typography.body, color: colors.text.muted }}>No contacts added yet.</p>
+        <p style={{ ...typography.body, color: colors.text.muted }}>{t('No contacts added yet.')}</p>
       )}
       {contacts.map((contact, i) => (
         <div key={i} style={{
@@ -623,7 +624,7 @@ function ContactsSection({ policy, savePolicy, childPublicKey, colors, typograph
             <span style={{ ...typography.body, fontWeight: '500', color: colors.text.primary }}>{contact.name}</span>
             <span style={{ ...typography.caption, color: colors.text.secondary }}>{contact.phone}</span>
           </div>
-          <Button variant="danger" onClick={() => handleRemove(i)} aria-label={`Remove ${contact.name}`}>Remove</Button>
+          <Button variant="danger" onClick={() => handleRemove(i)} aria-label={t('Remove {name}', { name: contact.name })}>{t('Remove')}</Button>
         </div>
       ))}
     </div>
@@ -671,7 +672,7 @@ export default function RulesTab({ childPublicKey }) {
   if (loading) {
     return (
       <div style={{ padding: `${spacing.base}px`, ...typography.body, color: colors.text.secondary }}>
-        Loading rules...
+        {t('Loading rules...')}
       </div>
     );
   }
@@ -679,7 +680,7 @@ export default function RulesTab({ childPublicKey }) {
   if (!policy) {
     return (
       <div style={{ padding: `${spacing.base}px`, ...typography.body, color: colors.text.secondary }}>
-        Could not load rules.
+        {t('Could not load rules.')}
       </div>
     );
   }
@@ -695,7 +696,7 @@ export default function RulesTab({ childPublicKey }) {
           onClick={() => { window.callBare('haptic:tap'); setPresetOpen(true); }}
           style={{ width: '100%', marginBottom: `${spacing.base}px` }}
         >
-          Quick setup by age
+          {t('Quick setup by age')}
         </Button>
         <ScreenTimeSection {...sectionProps} />
         <ScheduleSection {...sectionProps} />

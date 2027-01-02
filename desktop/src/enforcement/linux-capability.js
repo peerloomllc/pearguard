@@ -21,6 +21,7 @@
 // "installed but Shell hasn't loaded it yet" from "live", never as the sole
 // evidence of failure.
 
+const { t } = require('../i18n')
 const REASON_UNSUPPORTED = 'linux:unsupported-compositor'
 const REASON_NOT_LOADED = 'linux:extension-not-loaded'
 const REASON_OUT_OF_DATE = 'linux:extension-out-of-date'
@@ -64,9 +65,8 @@ function assessLinuxEnforcement({
       ok: false,
       reason: REASON_UNSUPPORTED,
       childMessage: {
-        title: "PearGuard can't block apps on this desktop",
-        body: 'This Linux desktop\'s window system is not supported, so app blocking is inactive. '
-          + 'Your parent has been notified.',
+        title: t('PearGuard can\'t block apps on this desktop'),
+        body: t('This Linux desktop\'s window system is not supported, so app blocking is inactive. Your parent has been notified.'),
       },
     }
   }
@@ -80,9 +80,8 @@ function assessLinuxEnforcement({
       ok: false,
       reason: REASON_OUT_OF_DATE,
       childMessage: {
-        title: "PearGuard can't block apps on this version of GNOME",
-        body: 'App blocking is inactive until PearGuard is updated. Logging out will not help. '
-          + 'Your parent has been notified.',
+        title: t('PearGuard can\'t block apps on this version of GNOME'),
+        body: t('App blocking is inactive until PearGuard is updated. Logging out will not help. Your parent has been notified.'),
       },
     }
   }
@@ -94,8 +93,8 @@ function assessLinuxEnforcement({
       ok: false,
       reason: REASON_NOT_LOADED,
       childMessage: {
-        title: 'PearGuard needs you to log out',
-        body: 'Log out and log back in to finish enabling app blocking. It is inactive until then.',
+        title: t('PearGuard needs you to log out'),
+        body: t('Log out and log back in to finish enabling app blocking. It is inactive until then.'),
       },
     }
   }
@@ -108,8 +107,8 @@ function assessLinuxEnforcement({
       ok: false,
       reason: REASON_NOT_LOADED,
       childMessage: {
-        title: 'PearGuard needs you to log out',
-        body: 'Log out and log back in to finish enabling app blocking. It is inactive until then.',
+        title: t('PearGuard needs you to log out'),
+        body: t('Log out and log back in to finish enabling app blocking. It is inactive until then.'),
       },
     }
   }

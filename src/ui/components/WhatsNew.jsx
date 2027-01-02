@@ -11,6 +11,7 @@ import Button from './primitives/Button.jsx';
 import BottomSheet from './primitives/BottomSheet.jsx';
 import { whatsNew, boldParts } from '../whatsNew.js';
 import RELEASE_NOTES from '../../../whats-new.json';
+import { t } from '../../i18n.js'
 
 const SEEN = 'whatsNew:seen';
 const version = () => window.__pearVersion || '';
@@ -51,8 +52,8 @@ export default function WhatsNew({ sections, onClose }) {
   return (
     <BottomSheet
       onClose={onClose}
-      title="What's new in PearGuard"
-      footer={(close) => <Button style={{ width: '100%' }} onClick={() => { window.callBare('haptic:tap'); close(); }}>OK</Button>}
+      title={t('What\'s new in PearGuard')}
+      footer={(close) => <Button style={{ width: '100%' }} onClick={() => { window.callBare('haptic:tap'); close(); }}>{t('OK')}</Button>}
     >
       {sections
         ? <Sections sections={sections} />

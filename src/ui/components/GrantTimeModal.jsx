@@ -4,6 +4,8 @@ import Modal from './primitives/Modal.jsx';
 import { useErrorPopup } from './primitives/ErrorPopup.jsx';
 import Button from './primitives/Button.jsx';
 import Chip from './primitives/Chip.jsx';
+import { t } from '../../i18n.js'
+import { tx } from '../tx.js';
 
 // Bonus-time durations offered when a parent hands out screen time.
 const GRANT_OPTIONS = [
@@ -49,22 +51,22 @@ export default function GrantTimeModal({ child, visible, onClose }) {
     <Modal
       visible={visible}
       onClose={close}
-      title={done ? 'Bonus time given' : `Give ${child?.displayName} bonus time?`}
+      title={done ? t('Bonus time given') : t('Give {name} bonus time?', { name: child?.displayName })}
       footer={done
-        ? <Button onClick={() => { window.callBare('haptic:tap'); close(); }} style={{ flex: 1 }}>Done</Button>
+        ? <Button onClick={() => { window.callBare('haptic:tap'); close(); }} style={{ flex: 1 }}>{t('Done')}</Button>
         : <>
-          <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); close(); }} style={{ flex: 1 }}>Cancel</Button>
-          {picked && <Button disabled={granting} onClick={handleGrant} style={{ flex: 1 }}>Give {picked.label}</Button>}
+          <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); close(); }} style={{ flex: 1 }}>{t('Cancel')}</Button>
+          {picked && <Button disabled={granting} onClick={handleGrant} style={{ flex: 1 }}>{t('Give {time}', { time: picked.label })}</Button>}
         </>}
     >
       {done ? (
         <div style={{ textAlign: 'center' }}>
-          {child?.displayName} has <strong>{picked.label}</strong> more screen time today.
+          {tx('{name} has {time} more screen time today.', { name: child?.displayName, time: <strong>{picked.label}</strong> })}
         </div>
       ) : (
         <>
           <div style={{ textAlign: 'center', marginBottom: `${spacing.md}px` }}>
-            Adds to today's screen time. Blocked times, app limits and blocked apps stay as they are.
+            {t('Adds to today\'s screen time. Blocked times, app limits and blocked apps stay as they are.')}
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: `${spacing.sm}px` }}>
             {GRANT_OPTIONS.map((opt) => (

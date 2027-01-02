@@ -6,6 +6,7 @@ import Collapsible from './primitives/Collapsible.jsx';
 import Icon from '../icons.js';
 import WhatsNew from './WhatsNew.jsx';
 import Licenses from './Licenses.jsx';
+import { t } from '../../i18n.js'
 
 const LIGHTNING_ADDRESS = 'peerloomllc@strike.me';
 const STRIKE_TIP_URL = 'https://strike.me/peerloomllc/';
@@ -17,10 +18,10 @@ const DONATE_OPTION_MIN_H = 56;
 const MONO_FAMILY = "'SF Mono', 'Roboto Mono', Menlo, Consolas, monospace";
 
 const WALLETS = [
-  { name: 'Strike', url: 'https://strike.me', desc: 'Simple Lightning payments' },
-  { name: 'Cash App', url: 'https://cash.app', desc: 'Send Bitcoin via Lightning' },
-  { name: 'Wallet of Satoshi', url: 'https://walletofsatoshi.com', desc: 'Beginner-friendly Lightning wallet' },
-  { name: 'Phoenix', url: 'https://phoenix.acinq.co', desc: 'Self-custodial Lightning wallet' },
+  { name: 'Strike', url: 'https://strike.me', desc: t('Simple Lightning payments') },
+  { name: 'Cash App', url: 'https://cash.app', desc: t('Send Bitcoin via Lightning') },
+  { name: 'Wallet of Satoshi', url: 'https://walletofsatoshi.com', desc: t('Beginner-friendly Lightning wallet') },
+  { name: 'Phoenix', url: 'https://phoenix.acinq.co', desc: t('Self-custodial Lightning wallet') },
 ];
 
 function openURL(url) {
@@ -91,7 +92,7 @@ function CopyField({ value, hint }) {
             gap: '4px',
           }}
         >
-          {copied ? <><Icon name="CheckCircle" size={14} weight="fill" color={colors.success} /> Copied</> : 'Copy'}
+          {copied ? <><Icon name="CheckCircle" size={14} weight="fill" color={colors.success} />{' '}{t('Copied')}</> : t('Copy')}
         </button>
       </div>
       {hint && (
@@ -152,34 +153,30 @@ export default function AboutTab() {
     <div style={{ padding: `${spacing.base}px`, overflowY: 'auto', flex: 1 }}>
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: `${spacing.xs}px`, marginBottom: `${spacing.lg}px` }}>
         <div style={{ fontSize: '20px', fontWeight: '600', color: colors.text.primary }}>PearGuard</div>
-        <div style={{ fontSize: '12px', color: colors.text.muted }}>Private. Peer-to-Peer. No Servers.</div>
+        <div style={{ fontSize: '12px', color: colors.text.muted }}>{t('Private. Peer-to-Peer. No Servers.')}</div>
       </div>
 
-      <Collapsible title="How it works" icon="Info" open={howOpen} onToggle={() => setHowOpen(v => !v)} {...collapsibleProps}>
+      <Collapsible title={t('How it works')} icon="Info" open={howOpen} onToggle={() => setHowOpen(v => !v)} {...collapsibleProps}>
         <p style={bodyStyle}>
-          PearGuard connects parent and child devices directly using peer-to-peer
-          technology. Your data never touches a server - rules, usage reports and
-          requests stay between your devices. No accounts. No subscriptions. No data
-          collection.
+          {t('PearGuard connects parent and child devices directly using peer-to-peer technology. Your data never touches a server - rules, usage reports and requests stay between your devices. No accounts. No subscriptions. No data collection.')}
         </p>
         <Button onClick={() => openURL('https://pears.com/')} style={fullWidth}>
-          Learn about P2P <Icon name="ArrowSquareOut" size={14} color={colors.text.onColor} />
+          {t('Learn about P2P')}{' '}<Icon name="ArrowSquareOut" size={14} color={colors.text.onColor} />
         </Button>
       </Collapsible>
 
-      <Collapsible title="Tutorial" icon="BookOpen" open={tutorialOpen} onToggle={() => setTutorialOpen(v => !v)} {...collapsibleProps}>
+      <Collapsible title={t('Tutorial')} icon="BookOpen" open={tutorialOpen} onToggle={() => setTutorialOpen(v => !v)} {...collapsibleProps}>
         <p style={bodyStyle}>
-          Replay the in-app walkthrough that introduces the Dashboard, Apps, Rules, and Activity tabs.
+          {t('Replay the in-app walkthrough that introduces the Dashboard, Apps, Rules, and Activity tabs.')}
         </p>
         <Button onClick={() => { window.callBare('haptic:tap'); window.__pearReplayTour?.(); }} style={fullWidth}>
-          <Icon name="BookOpen" size={16} color={colors.text.onColor} /> Replay Tutorial
+          <Icon name="BookOpen" size={16} color={colors.text.onColor} />{' '}{t('Replay Tutorial')}
         </Button>
       </Collapsible>
 
-      <Collapsible title="Support development" icon="Lightning" open={valueOpen} onToggle={() => setValueOpen(v => !v)} {...collapsibleProps}>
+      <Collapsible title={t('Support development')} icon="Lightning" open={valueOpen} onToggle={() => setValueOpen(v => !v)} {...collapsibleProps}>
         <p style={bodyStyle}>
-          PearGuard is free and open source. If you receive value from it, please
-          consider returning value.
+          {t('PearGuard is free and open source. If you receive value from it, please consider returning value.')}
         </p>
         <div style={{ display: 'flex', gap: `${spacing.sm}px` }}>
           <Button onClick={handleDonateBTC} style={flexOne}>
@@ -191,37 +188,35 @@ export default function AboutTab() {
         </div>
       </Collapsible>
 
-      <Collapsible title="Learn about Bitcoin" icon="BookOpen" open={bitcoinOpen} onToggle={() => setBitcoinOpen(v => !v)} {...collapsibleProps}>
+      <Collapsible title={t('Learn about Bitcoin')} icon="BookOpen" open={bitcoinOpen} onToggle={() => setBitcoinOpen(v => !v)} {...collapsibleProps}>
         <p style={bodyStyle}>
-          New to Bitcoin? The Satoshi Nakamoto Institute has a free, concise crash
-          course explaining how Bitcoin works and why it matters.
+          {t('New to Bitcoin? The Satoshi Nakamoto Institute has a free, concise crash course explaining how Bitcoin works and why it matters.')}
         </p>
         <Button onClick={() => openURL('https://nakamotoinstitute.org/crash-course/')} style={fullWidth}>
-          <Icon name="BookOpen" size={16} color={colors.text.onColor} /> Bitcoin Crash Course <Icon name="ArrowSquareOut" size={14} color={colors.text.onColor} />
+          <Icon name="BookOpen" size={16} color={colors.text.onColor} />{' '}{t('Bitcoin Crash Course')}{' '}<Icon name="ArrowSquareOut" size={14} color={colors.text.onColor} />
         </Button>
       </Collapsible>
 
-      <Collapsible title="Share the app" icon="ShareNetwork" open={shareOpen} onToggle={() => setShareOpen(v => !v)} {...collapsibleProps}>
+      <Collapsible title={t('Share the app')} icon="ShareNetwork" open={shareOpen} onToggle={() => setShareOpen(v => !v)} {...collapsibleProps}>
         <p style={bodyStyle}>
-          Know someone who could use private, serverless parental controls? Share
-          PearGuard with them.
+          {t('Know someone who could use private, serverless parental controls? Share PearGuard with them.')}
         </p>
         <Button onClick={shareApp} style={fullWidth}>
-          <Icon name="ShareNetwork" size={16} color={colors.text.onColor} /> Share PearGuard
+          <Icon name="ShareNetwork" size={16} color={colors.text.onColor} />{' '}{t('Share PearGuard')}
         </Button>
       </Collapsible>
 
-      <Collapsible title="Contact" icon="EnvelopeSimple" open={contactOpen} onToggle={() => setContactOpen(v => !v)} {...collapsibleProps}>
+      <Collapsible title={t('Contact')} icon="EnvelopeSimple" open={contactOpen} onToggle={() => setContactOpen(v => !v)} {...collapsibleProps}>
         <div style={{ display: 'flex', gap: `${spacing.sm}px`, justifyContent: 'center' }}>
           <Button
             onClick={() => openURL('mailto:peerloomllc@proton.me?subject=%5BPearGuard%5D%20Feedback')}
           >
-            <Icon name="EnvelopeSimple" size={14} color={colors.text.onColor} /> Send Email <Icon name="ArrowSquareOut" size={13} color={colors.text.onColor} />
+            <Icon name="EnvelopeSimple" size={14} color={colors.text.onColor} />{' '}{t('Send Email')}{' '}<Icon name="ArrowSquareOut" size={13} color={colors.text.onColor} />
           </Button>
           <Button
             onClick={() => openURL('https://github.com/peerloomllc/pearguard/issues')}
           >
-            <Icon name="Bug" size={14} color={colors.text.onColor} /> Report Issue <Icon name="ArrowSquareOut" size={13} color={colors.text.onColor} />
+            <Icon name="Bug" size={14} color={colors.text.onColor} />{' '}{t('Report Issue')}{' '}<Icon name="ArrowSquareOut" size={13} color={colors.text.onColor} />
           </Button>
         </div>
       </Collapsible>
@@ -238,13 +233,13 @@ export default function AboutTab() {
       >
         <span style={{ display: 'flex', alignItems: 'center', gap: `${spacing.sm}px` }}>
           <Icon name="Code" size={18} color={colors.text.secondary} />
-          Open source licenses
+          {t('Open source licenses')}
         </span>
         <span aria-hidden="true" style={{ fontSize: '16px', color: colors.text.muted }}>&rsaquo;</span>
       </button>
 
       <div style={{ textAlign: 'center', fontSize: '12px', color: colors.text.muted, paddingTop: `${spacing.md}px`, paddingBottom: `${spacing.sm}px` }}>
-        v{window.__pearVersion || ''} · <button onClick={() => { window.callBare('haptic:tap'); setNotesOpen(true); }} style={{ background: 'none', border: 'none', minHeight: '44px', padding: '8px 4px', color: colors.primary, font: 'inherit', cursor: 'pointer' }}>What's new</button>
+        v{window.__pearVersion || ''} · <button onClick={() => { window.callBare('haptic:tap'); setNotesOpen(true); }} style={{ background: 'none', border: 'none', minHeight: '44px', padding: '8px 4px', color: colors.primary, font: 'inherit', cursor: 'pointer' }}>{t('What\'s new')}</button>
       </div>
 
       {notesOpen && <WhatsNew onClose={() => setNotesOpen(false)} />}
@@ -255,48 +250,48 @@ export default function AboutTab() {
           onClose={() => setWalletModal(false)}
           title={<><Icon name="Lightning" size={18} color={colors.primary} /> Bitcoin Lightning <Icon name="Lightning" size={18} color={colors.primary} /></>}
           footer={(close) => (
-            <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); close(); }} style={fullWidth}>Close</Button>
+            <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); close(); }} style={fullWidth}>{t('Close')}</Button>
           )}
         >
           {(close) => (
             <>
               <p style={{ lineHeight: '1.7', textAlign: 'center', marginTop: 0, marginBottom: `${spacing.base}px` }}>
-                Support PearGuard with Bitcoin over Lightning (fast and low-fee)
-                {BTC_ONCHAIN_ADDRESS ? ' or on-chain' : ''}.
+                {t('Support PearGuard with Bitcoin over Lightning (fast and low-fee)')}
+                {BTC_ONCHAIN_ADDRESS ? ' ' + t('or on-chain') : ''}.
               </p>
 
               {lnDetected && (
                 <>
                   <Button onClick={() => { openURL('lightning:' + LIGHTNING_ADDRESS); close(); }} style={optionBox}>
-                    <Icon name="Lightning" size={16} color={colors.text.onColor} /> Open in your Lightning wallet <Icon name="Lightning" size={16} color={colors.text.onColor} />
+                    <Icon name="Lightning" size={16} color={colors.text.onColor} />{' '}{t('Open in your Lightning wallet')}{' '}<Icon name="Lightning" size={16} color={colors.text.onColor} />
                   </Button>
-                  <p style={{ lineHeight: '1.7', textAlign: 'center', margin: `${spacing.base}px 0 0` }}>or use another method:</p>
+                  <p style={{ lineHeight: '1.7', textAlign: 'center', margin: `${spacing.base}px 0 0` }}>{t('or use another method:')}</p>
                 </>
               )}
 
-              <p style={{ ...secLabel, marginTop: `${lnDetected ? spacing.base : spacing.md}px` }}>Lightning address</p>
-              <CopyField value={LIGHTNING_ADDRESS} hint="Paste into any Lightning, ecash or web wallet." />
+              <p style={{ ...secLabel, marginTop: `${lnDetected ? spacing.base : spacing.md}px` }}>{t('Lightning address')}</p>
+              <CopyField value={LIGHTNING_ADDRESS} hint={t('Paste into any Lightning, ecash or web wallet.')} />
 
               <div style={{ marginTop: `${spacing.base}px` }}>
                 <Button onClick={() => { openURL(STRIKE_TIP_URL); close(); }} style={optionBox}>
-                  <Icon name="Lightning" size={16} color={colors.text.onColor} /> Show a QR / pay in a browser <Icon name="Lightning" size={16} color={colors.text.onColor} />
+                  <Icon name="Lightning" size={16} color={colors.text.onColor} />{' '}{t('Show a QR / pay in a browser')}{' '}<Icon name="Lightning" size={16} color={colors.text.onColor} />
                 </Button>
                 <p style={{ ...typography.caption, color: colors.text.muted, margin: `${spacing.xs}px 0 0`, textAlign: 'center', lineHeight: '1.5' }}>
-                  Scan from another device or on desktop.
+                  {t('Scan from another device or on desktop.')}
                 </p>
               </div>
 
               {BTC_ONCHAIN_ADDRESS && (
                 <>
-                  <p style={secLabel}>On-chain Bitcoin</p>
-                  <CopyField value={BTC_ONCHAIN_ADDRESS} hint="On-chain BTC. Higher fees, so Lightning is cheaper for small tips." />
+                  <p style={secLabel}>{t('On-chain Bitcoin')}</p>
+                  <CopyField value={BTC_ONCHAIN_ADDRESS} hint={t('On-chain BTC. Higher fees, so Lightning is cheaper for small tips.')} />
                 </>
               )}
 
               {!lnDetected && (
                 <>
                   <p style={{ lineHeight: '1.7', textAlign: 'center', margin: `${spacing.lg}px 0 ${spacing.sm}px` }}>
-                    Don't have a Lightning wallet?
+                    {t('Don\'t have a Lightning wallet?')}
                   </p>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: `${spacing.sm}px` }}>
                     {WALLETS.map((w) => (
@@ -310,7 +305,7 @@ export default function AboutTab() {
                     ))}
                   </div>
                   <p style={{ lineHeight: '1.7', textAlign: 'center', marginTop: `${spacing.base}px`, marginBottom: 0 }}>
-                    After installing, return here and tap BTC again.
+                    {t('After installing, return here and tap BTC again.')}
                   </p>
                 </>
               )}

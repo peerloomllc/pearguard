@@ -2,12 +2,13 @@ import { useState, useEffect } from 'react';
 import { initTheme, useTheme } from './theme.js';
 import ParentApp from './components/ParentApp.jsx';
 import ChildApp from './components/ChildApp.jsx';
+import { t } from '../i18n.js';
 
 function ModeSetup() {
   const { colors, typography } = useTheme();
   return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', backgroundColor: colors.surface.base }}>
-      <p style={{ ...typography.body, color: colors.text.secondary }}>Waiting for setup...</p>
+      <p style={{ ...typography.body, color: colors.text.secondary }}>{t('Waiting for setup...')}</p>
     </div>
   );
 }

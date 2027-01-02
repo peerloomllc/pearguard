@@ -4,6 +4,7 @@ import Button from './primitives/Button.jsx';
 import IconButton from './primitives/IconButton.jsx';
 import QRCode from 'qrcode';
 import { useInviteEnded } from './useInviteEnded.js';
+import { t } from '../../i18n.js'
 
 export default function ChildInviteCard({ invite, onRenew, onConnected, onDismiss }) {
   const { colors, typography, spacing, radius, shadow } = useTheme();
@@ -49,10 +50,10 @@ export default function ChildInviteCard({ invite, onRenew, onConnected, onDismis
   if (ended) {
     return (
       <div style={cardStyle}>
-        <p style={{ ...typography.body, color: colors.text.primary, margin: 0, marginBottom: `${spacing.md}px`, textAlign: 'center' }}>This code has ended.</p>
+        <p style={{ ...typography.body, color: colors.text.primary, margin: 0, marginBottom: `${spacing.md}px`, textAlign: 'center' }}>{t('This code has ended.')}</p>
         <div style={{ display: 'flex', gap: `${spacing.sm}px` }}>
-          <Button variant="secondary" style={{ flex: 1 }} onClick={onDismiss}>Cancel</Button>
-          <Button style={{ flex: 1 }} onClick={onRenew}>New code</Button>
+          <Button variant="secondary" style={{ flex: 1 }} onClick={onDismiss}>{t('Cancel')}</Button>
+          <Button style={{ flex: 1 }} onClick={onRenew}>{t('New code')}</Button>
         </div>
       </div>
     );
@@ -61,18 +62,18 @@ export default function ChildInviteCard({ invite, onRenew, onConnected, onDismis
   return (
     <div style={cardStyle}>
       <h3 style={{ ...typography.subheading, color: colors.text.primary, fontWeight: '600', margin: 0, marginBottom: `${spacing.sm}px`, textAlign: 'center' }}>
-        Pair with Parent
+        {t('Pair with Parent')}
       </h3>
       <IconButton
         name="X"
-        label="Dismiss invite"
+        label={t('Dismiss invite')}
         color={colors.text.muted}
         onClick={onDismiss}
         style={{ position: 'absolute', top: `${spacing.xs}px`, right: `${spacing.xs}px` }}
       />
 
       <p style={{ ...typography.caption, color: colors.text.secondary, margin: 0, marginBottom: `${spacing.base}px`, textAlign: 'center' }}>
-        Scan this QR code on the parent's device.
+        {t('Scan this QR code on the parent\'s device.')}
       </p>
 
       <div style={{
@@ -84,15 +85,15 @@ export default function ChildInviteCard({ invite, onRenew, onConnected, onDismis
       </div>
 
       <p style={{ ...typography.caption, color: colors.text.secondary, margin: 0, marginBottom: `${spacing.sm}px`, textAlign: 'center' }}>
-        Or share the link directly (for devices without a camera):
+        {t('Or share the link directly (for devices without a camera):')}
       </p>
 
       <div style={{ display: 'flex', justifyContent: 'center', marginBottom: `${spacing.base}px` }}>
-        <Button variant="secondary" icon="ShareNetwork" onClick={handleShare}>Share Link</Button>
+        <Button variant="secondary" icon="ShareNetwork" onClick={handleShare}>{t('Share Link')}</Button>
       </div>
 
       <p style={{ ...typography.caption, color: colors.text.muted, fontStyle: 'italic', margin: 0, textAlign: 'center' }}>
-        Waiting for parent to scan... Works once, for 15 minutes.
+        {t('Waiting for parent to scan... Works once, for 15 minutes.')}
       </p>
     </div>
   );

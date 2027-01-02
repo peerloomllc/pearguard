@@ -7,6 +7,7 @@ import { useEffect } from 'react'
 import { View, StyleSheet } from 'react-native'
 import { Text } from '../src/rn-text'
 import { useRouter } from 'expo-router'
+import { t } from '../src/rn-i18n'
 
 export default function NotFound () {
   const router = useRouter()
@@ -17,7 +18,7 @@ export default function NotFound () {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.text}>Connecting…</Text>
+      <Text style={styles.text}>{t('Connecting…')}</Text>
     </View>
   )
 }

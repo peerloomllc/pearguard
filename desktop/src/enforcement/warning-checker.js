@@ -5,6 +5,7 @@
 // checkScheduleWarnings / checkTimeLimitWarnings so both platforms warn with
 // the same cadence and wording.
 
+const { t } = require('../i18n')
 const DEFAULT_WARNING_THRESHOLDS_MIN = [10, 5, 1]
 // Android uses a 6s grace against a 5s poll so exactly one tick lands inside
 // the window per threshold crossing. We poll every 5s too; keep parity.
@@ -68,7 +69,7 @@ class WarningChecker {
       // (+1 min slack), no threshold can fire this tick.
       if (secondsUntil > maxThresholdSec + 60) continue
 
-      const label = sched.label || 'Scheduled block'
+      const label = sched.label || t('Scheduled block')
       for (const threshMin of thresholds) {
         const threshSec = threshMin * 60
         if (secondsUntil > threshSec) continue
@@ -82,8 +83,8 @@ class WarningChecker {
           threshold: threshMin,
           scheduleIndex: i,
           label,
-          title: label + ' starts in ' + threshMin + ' minute' + (threshMin > 1 ? 's' : ''),
-          body: 'Apps will be restricted when "' + label + '" begins.',
+          title: t(threshMin > 1 ? '{label} starts in {n} minutes' : '{label} starts in 1 minute', { label, n: threshMin }),
+          body: t('Apps will be restricted when "{label}" begins.', { label }),
         })
       }
     }
@@ -114,8 +115,8 @@ class WarningChecker {
         threshold: threshMin,
         packageName,
         appName,
-        title: appName + ': ' + threshMin + ' minute' + (threshMin > 1 ? 's' : '') + ' remaining',
-        body: 'Your daily limit for ' + appName + ' is almost up.',
+        title: t(threshMin > 1 ? '{app}: {n} minutes remaining' : '{app}: 1 minute remaining', { app: appName, n: threshMin }),
+        body: t('Your daily limit for {app} is almost up.', { app: appName }),
       })
     }
   }

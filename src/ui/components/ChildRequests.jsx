@@ -3,15 +3,16 @@ import { useTheme } from '../theme.js'
 import { clock } from '../time.js'
 import Button from './primitives/Button.jsx'
 import { useErrorPopup } from './primitives/ErrorPopup.jsx'
+import { t } from '../../i18n.js'
 
 function statusBadge(status, colors) {
   switch (status) {
-    case 'approved': return { label: 'Approved!', color: colors.success }
-    case 'denied':   return { label: 'Denied',    color: colors.error }
+    case 'approved': return { label: t('Approved!'), color: colors.success }
+    case 'denied':   return { label: t('Denied'),    color: colors.error }
     // Nobody answered inside the window. Saying so beats a "Pending..." that
     // would sit there forever, and the child can ask again now.
-    case 'expired':  return { label: 'No answer',  color: colors.text.muted }
-    default:         return { label: 'Pending...', color: colors.text.muted }
+    case 'expired':  return { label: t('No answer'),  color: colors.text.muted }
+    default:         return { label: t('Pending...'), color: colors.text.muted }
   }
 }
 
@@ -48,7 +49,7 @@ export default function ChildRequests({ embedded = false } = {}) {
       await window.callBare('requests:clear')
       await loadRequests()
     } catch {
-      if (mountedRef.current) showError(undefined, 'Requests not cleared')
+      if (mountedRef.current) showError(undefined, t('Requests not cleared'))
     } finally {
       if (mountedRef.current) setClearing(false)
     }
@@ -69,7 +70,7 @@ export default function ChildRequests({ embedded = false } = {}) {
   if (loading) {
     return (
       <div style={{ padding: `${spacing.xl}px`, color: colors.text.muted, ...typography.body }}>
-        Loading...
+        {t('Loading...')}
       </div>
     )
   }
@@ -82,16 +83,16 @@ export default function ChildRequests({ embedded = false } = {}) {
         marginBottom: `${spacing.base}px`,
         display: 'flex', alignItems: 'center', justifyContent: embedded ? 'center' : 'space-between',
       }}>
-        {!embedded && <h2 style={{ ...typography.display, color: colors.text.primary, margin: 0 }}>My Requests</h2>}
+        {!embedded && <h2 style={{ ...typography.display, color: colors.text.primary, margin: 0 }}>{t('My Requests')}</h2>}
         {hasResolved && (
           <Button variant="secondary" disabled={clearing} onClick={() => { window.callBare('haptic:tap'); handleClearResolved(); }}>
-            {clearing ? 'Clearing...' : 'Clear resolved'}
+            {clearing ? t('Clearing...') : t('Clear resolved')}
           </Button>
         )}
       </div>
 
       {requests.length === 0 && (
-        <p style={{ ...typography.body, color: colors.text.muted, ...(embedded && { textAlign: 'center' }) }}>No requests yet.</p>
+        <p style={{ ...typography.body, color: colors.text.muted, ...(embedded && { textAlign: 'center' }) }}>{t('No requests yet.')}</p>
       )}
 
       {requests.map((req) => {
@@ -112,7 +113,7 @@ export default function ChildRequests({ embedded = false } = {}) {
           >
             <div>
               <div style={{ ...typography.body, fontWeight: '600', color: colors.text.primary }}>
-                {req.packageName === 'general' ? 'More screen time' : (req.appName || req.packageName)}
+                {req.packageName === 'general' ? t('More screen time') : (req.appName || req.packageName)}
               </div>
               <div style={{ ...typography.caption, color: colors.text.muted, marginTop: `${spacing.xs}px` }}>
                 {clock(req.requestedAt)}

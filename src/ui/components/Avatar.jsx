@@ -1,6 +1,7 @@
 import React from 'react'
 import { useTheme } from '../theme.js'
 import { PRESETS } from './presetAvatars.js'
+import { t } from '../../i18n.js'
 
 function getInitials(name) {
   return name && name.trim()
@@ -45,7 +46,7 @@ export default function Avatar({ avatar, name, size = 48, onClick }) {
     ...(onClick && { cursor: 'pointer', border: 'none', padding: 0, background: 'none', font: 'inherit' }),
   }
   const Circle = onClick ? 'button' : 'div'
-  const props = onClick ? { onClick, 'aria-label': 'Choose Avatar' } : {}
+  const props = onClick ? { onClick, 'aria-label': t('Choose Avatar') } : {}
 
   if (resolved && resolved.type === 'preset' && PRESETS[resolved.id]) {
     return (

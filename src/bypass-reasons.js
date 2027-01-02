@@ -17,6 +17,7 @@
 
 // Reasons that mean "PearGuard cannot enforce here", NOT "the child defeated it".
 // Kept exported so the UI can style/prioritise them differently from real tampering.
+const { t } = require('./i18n.js')
 const NON_TAMPER_REASONS = new Set([
   'linux:unsupported-compositor',
   'linux:extension-not-loaded',
@@ -41,34 +42,33 @@ function isTamperReason(reason) {
  * @returns {{ title: string, body: string, tamper: boolean }}
  */
 function describeBypassReason(reason, childName) {
-  const who = childName || 'Your child'
+  const who = childName || t('Your child')
   const r = String(reason || '')
 
   switch (r) {
     // --- The child actively defeated enforcement -----------------------------
     case 'accessibility_disabled':
       return {
-        title: who + "'s parental controls disabled",
-        body: who + ' turned off the PearGuard Accessibility Service.',
+        title: t('{child}\'s parental controls disabled', { child: who }),
+        body: t('{child} turned off the PearGuard Accessibility Service.', { child: who }),
         tamper: true,
       }
     case 'device_admin_disabled':
       return {
-        title: 'PearGuard can be uninstalled by ' + who,
-        body: who + ' switched off the protection against uninstalling. PearGuard can now be removed.',
+        title: t('PearGuard can be uninstalled by {child}', { child: who }),
+        body: t('{child} switched off the protection against uninstalling. PearGuard can now be removed.', { child: who }),
         tamper: true,
       }
     case 'usage_access_disabled':
       return {
-        title: 'Time limits are off for ' + who,
-        body: who + ' turned off Usage access, so PearGuard cannot count time. '
-          + 'Apps with a time limit stay closed until it is back on.',
+        title: t('Time limits are off for {child}', { child: who }),
+        body: t('{child} turned off Usage access, so PearGuard cannot count time. Apps with a time limit stay closed until it is back on.', { child: who }),
         tamper: true,
       }
     case 'force_stopped':
       return {
-        title: 'PearGuard was stopped on ' + who + "'s device",
-        body: 'PearGuard was stopped on ' + who + "'s device. App blocking was off until it started again.",
+        title: t('PearGuard was stopped on {child}\'s device', { child: who }),
+        body: t('PearGuard was stopped on {child}\'s device. App blocking was off until it started again.', { child: who }),
         tamper: true,
       }
 
@@ -80,62 +80,54 @@ function describeBypassReason(reason, childName) {
     // 'force_stopped'). No blame.
     case 'accessibility_not_connected':
       return {
-        title: 'App blocking paused on ' + who + "'s device",
-        body: "PearGuard's protection service was stopped by the device and is "
-          + 'restarting. Blocking is inactive until it reconnects — this is not '
-          + 'something ' + who + ' did.',
+        title: t('App blocking paused on {child}\'s device', { child: who }),
+        body: t('PearGuard\'s protection service was stopped by the device and is restarting. Blocking is inactive until it reconnects — this is not something {child} did.', { child: who }),
         tamper: false,
       }
     case 'clock_changed':
       return {
-        title: 'Device clock changed',
-        body: who + ' changed the device clock, which can defeat daily limits and schedules.',
+        title: t('Device clock changed'),
+        body: t('{child} changed the device clock, which can defeat daily limits and schedules.', { child: who }),
         tamper: true,
       }
     case 'timezone_changed':
       return {
-        title: 'Device time zone changed',
-        body: who + ' changed the device time zone, which can defeat daily limits and schedules.',
+        title: t('Device time zone changed'),
+        body: t('{child} changed the device time zone, which can defeat daily limits and schedules.', { child: who }),
         tamper: true,
       }
 
     // --- PearGuard can't enforce here. NOT the child's fault. -----------------
     case 'linux:unsupported-compositor':
       return {
-        title: "App blocking isn't working on " + who + "'s PC",
-        body: "PearGuard can't monitor apps on this Linux desktop — its window system isn't supported. "
-          + 'Blocking is inactive until this is resolved. This is a PearGuard limitation, not something '
-          + who + ' did.',
+        title: t("App blocking isn't working on {child}'s PC", { child: who }),
+        body: t('PearGuard can\'t monitor apps on this Linux desktop — its window system isn\'t supported. Blocking is inactive until this is resolved. This is a PearGuard limitation, not something {child} did.', { child: who }),
         tamper: false,
       }
     case 'linux:extension-not-loaded':
       return {
-        title: 'Action needed on ' + who + "'s PC",
-        body: who + ' needs to log out and back in to finish enabling app blocking. '
-          + 'Blocking is inactive until then.',
+        title: t("Action needed on {child}'s PC", { child: who }),
+        body: t('{child} needs to log out and back in to finish enabling app blocking. Blocking is inactive until then.', { child: who }),
         tamper: false,
       }
     case 'linux:extension-out-of-date':
       return {
-        title: "App blocking is off on " + who + "'s PC",
-        body: "PearGuard's app-blocking extension isn't compatible with the version of GNOME on this PC, "
-          + 'so blocking is inactive. A PearGuard update is needed — ' + who + ' did not do this.',
+        title: t("App blocking is off on {child}'s PC", { child: who }),
+        body: t('PearGuard\'s app-blocking extension isn\'t compatible with the version of GNOME on this PC, so blocking is inactive. A PearGuard update is needed — {child} did not do this.', { child: who }),
         tamper: false,
       }
     case 'linux:extension-error':
       return {
-        title: "App blocking is off on " + who + "'s PC",
-        body: "PearGuard's app-blocking extension crashed, so blocking is inactive. "
-          + 'Restarting the PC usually fixes it. This is a PearGuard fault, not something ' + who + ' did.',
+        title: t("App blocking is off on {child}'s PC", { child: who }),
+        body: t('PearGuard\'s app-blocking extension crashed, so blocking is inactive. Restarting the PC usually fixes it. This is a PearGuard fault, not something {child} did.', { child: who }),
         tamper: false,
       }
     case 'linux:extension-missing':
       // Could be a destructive child OR a failed install — we genuinely cannot
       // tell from here, so state the fact and assign no blame.
       return {
-        title: "App blocking is off on " + who + "'s PC",
-        body: "PearGuard's app-blocking extension is missing, so blocking is inactive. "
-          + 'PearGuard will try to reinstall it.',
+        title: t("App blocking is off on {child}'s PC", { child: who }),
+        body: t('PearGuard\'s app-blocking extension is missing, so blocking is inactive. PearGuard will try to reinstall it.'),
         tamper: false,
       }
 
@@ -145,26 +137,22 @@ function describeBypassReason(reason, childName) {
     // child does deliberately, so neither may read as an accusation.
     case 'desktop:enforcement-init-failed':
       return {
-        title: "App blocking isn't running on " + who + "'s PC",
-        body: "PearGuard couldn't start its app-blocking service on this PC, so nothing is being "
-          + 'blocked. Restarting the PC usually fixes it. This is a PearGuard fault, not something '
-          + who + ' did.',
+        title: t("App blocking isn't running on {child}'s PC", { child: who }),
+        body: t('PearGuard couldn\'t start its app-blocking service on this PC, so nothing is being blocked. Restarting the PC usually fixes it. This is a PearGuard fault, not something {child} did.', { child: who }),
         tamper: false,
       }
     case 'desktop:foreground-monitor-stalled':
       return {
-        title: 'App blocking has stopped on ' + who + "'s PC",
-        body: 'PearGuard can no longer tell which app is open on this PC, so blocking is inactive. '
-          + 'Restarting the PC usually fixes it. This is a PearGuard fault, not something '
-          + who + ' did.',
+        title: t("App blocking has stopped on {child}'s PC", { child: who }),
+        body: t('PearGuard can no longer tell which app is open on this PC, so blocking is inactive. Restarting the PC usually fixes it. This is a PearGuard fault, not something {child} did.', { child: who }),
         tamper: false,
       }
 
     // The one Linux extension case we CAN attribute: the switch was turned off.
     case 'linux:extension-disabled':
       return {
-        title: who + "'s parental controls disabled",
-        body: who + " turned off PearGuard's app-blocking extension.",
+        title: t('{child}\'s parental controls disabled', { child: who }),
+        body: t('{child} turned off PearGuard\'s app-blocking extension.', { child: who }),
         tamper: true,
       }
 
@@ -173,8 +161,8 @@ function describeBypassReason(reason, childName) {
       // cause — inventing "your child disabled protection" for a reason we don't
       // recognise is exactly the false accusation this module exists to prevent.
       return {
-        title: 'App blocking is off',
-        body: 'App blocking is not running on ' + who + "'s device.",
+        title: t('App blocking is off'),
+        body: t('App blocking is not running on {child}\'s device.', { child: who }),
         tamper: false,
       }
   }

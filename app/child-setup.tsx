@@ -26,6 +26,7 @@ import { pendingInvite } from '../src/shell/pendingInvite'
 import NativeIcon from './NativeIcon'
 import { BlockPicture, UsagePicture, KeepPicture, SleepPicture } from '../src/rn-setup-pictures'
 import { colors, spacing, radius, typography, fontFamily } from '../src/rn-theme'
+import { t } from '../src/rn-i18n'
 
 type Permissions = { accessibility: boolean; usageStats: boolean; deviceAdmin: boolean; batteryOptimization: boolean; batteryOptAsked: boolean }
 
@@ -43,51 +44,51 @@ function IconPair() {
 const PERMISSION_STEPS = {
   1: {
     Picture: BlockPicture,
-    title: 'Block apps',
-    lead: 'When your child opens an app you blocked, PearGuard covers it with a screen where they can ask you for more time.',
+    title: t('Block apps'),
+    lead: t('When your child opens an app you blocked, PearGuard covers it with a screen where they can ask you for more time.'),
     description:
-      "PearGuard uses Android's Accessibility Service to see which app is open, so it can cover an app you blocked. The name of the open app and the time spent in it are sent, encrypted, to the paired parents and to nobody else. PearGuard does not read what is on the screen and does not record what is typed.",
+      t('PearGuard uses Android\'s Accessibility Service to see which app is open, so it can cover an app you blocked. The name of the open app and the time spent in it are sent, encrypted, to the paired parents and to nobody else. PearGuard does not read what is on the screen and does not record what is typed.'),
     points: [],
-    hint: 'If you agree, Android opens its Accessibility settings. Find PearGuard in the list and turn it on, then come back.',
-    buttonLabel: 'Agree',
+    hint: t('If you agree, Android opens its Accessibility settings. Find PearGuard in the list and turn it on, then come back.'),
+    buttonLabel: t('Agree'),
     settingsAction: 'android.settings.ACCESSIBILITY_SETTINGS',
   },
   2: {
     Picture: UsagePicture,
-    title: 'Count time in each app',
-    lead: 'PearGuard adds up how long each app is open, so the daily limits you set end on time. You see the totals on your phone.',
+    title: t('Count time in each app'),
+    lead: t('PearGuard adds up how long each app is open, so the daily limits you set end on time. You see the totals on your phone.'),
     description: '',
     points: [
-      { icon: 'Clock', text: 'Only which app and for how long' },
-      { icon: 'EyeSlash', text: 'Not what they watch, read or send' },
+      { icon: 'Clock', text: t('Only which app and for how long') },
+      { icon: 'EyeSlash', text: t('Not what they watch, read or send') },
     ],
-    hint: 'Android calls this "Usage access". Find PearGuard in the list and turn it on, then come back.',
-    buttonLabel: 'Open Usage Access Settings',
+    hint: t('Android calls this "Usage access". Find PearGuard in the list and turn it on, then come back.'),
+    buttonLabel: t('Open Usage Access Settings'),
     settingsAction: 'android.settings.USAGE_ACCESS_SETTINGS',
   },
   3: {
     Picture: KeepPicture,
-    title: 'Keep PearGuard installed',
-    lead: 'With this on, Android asks for one more step before PearGuard can be uninstalled. A child can still switch it off. An alert then goes to your phone. On an iPhone you may only see it when you open PearGuard.',
+    title: t('Keep PearGuard installed'),
+    lead: t('With this on, Android asks for one more step before PearGuard can be uninstalled. A child can still switch it off. An alert then goes to your phone. On an iPhone you may only see it when you open PearGuard.'),
     description: '',
     points: [
-      { icon: 'Shield', text: 'Only protects PearGuard from being uninstalled' },
-      { icon: 'EyeSlash', text: 'Gives PearGuard no other rights on this phone' },
+      { icon: 'Shield', text: t('Only protects PearGuard from being uninstalled') },
+      { icon: 'EyeSlash', text: t('Gives PearGuard no other rights on this phone') },
     ],
-    hint: 'Android calls this "Device admin app". Tap the button, then tap Activate. You come back here by yourself.',
-    buttonLabel: 'Protect PearGuard',
+    hint: t('Android calls this "Device admin app". Tap the button, then tap Activate. You come back here by yourself.'),
+    buttonLabel: t('Protect PearGuard'),
     settingsAction: '',
   },
   4: {
     Picture: SleepPicture,
-    title: 'Keep working while it sleeps',
-    lead: 'When the phone sits in a bag at school, Android pauses apps to save battery. Allowing this keeps the rules working and your phone up to date.',
+    title: t('Keep working while it sleeps'),
+    lead: t('When the phone sits in a bag at school, Android pauses apps to save battery. Allowing this keeps the rules working and your phone up to date.'),
     description: '',
     points: [
-      { icon: 'Shield', text: 'Without it, your phone may stop getting updates after a few hours' },
+      { icon: 'Shield', text: t('Without it, your phone may stop getting updates after a few hours') },
     ],
-    hint: 'Tap the button, then tap Allow. You come back here by yourself.',
-    buttonLabel: 'Allow Background Running',
+    hint: t('Tap the button, then tap Allow. You come back here by yourself.'),
+    buttonLabel: t('Allow Background Running'),
     settingsAction: '',
   },
 } as const
@@ -99,8 +100,8 @@ function StepHead ({ step, total, config }: { step: number; total: number; confi
   return (
     <>
       <View style={styles.progressHead}>
-        <Text style={styles.progressText}>Setting up your child's phone</Text>
-        <Text style={styles.progressText}>{step} of {total}</Text>
+        <Text style={styles.progressText}>{t('Setting up your child\'s phone')}</Text>
+        <Text style={styles.progressText}>{t('{visible} of {total}', { visible: step, total })}</Text>
       </View>
       <View style={styles.progressBar}>
         {Array.from({ length: total }, (_, i) => (
@@ -202,7 +203,7 @@ export default function ChildSetupScreen() {
     if (!childInvite) return
     const timer = setTimeout(() => {
       hideChildInvite()
-      setPairError('That code has ended. Show a new one.')
+      setPairError(t('That code has ended. Show a new one.'))
     }, Math.max(0, childInvite.expiresAt - Date.now()))
     return () => clearTimeout(timer)
   }, [childInvite])
@@ -272,7 +273,7 @@ export default function ChildSetupScreen() {
   async function handleScanned(url: string) {
     setShowScanner(false)
     if (!url.startsWith('pear://pearguard/join')) {
-      setPairError('That QR code is not a valid PearGuard invite. Ask your parent to share their invite again.')
+      setPairError(t('That QR code is not a valid PearGuard invite. Ask your parent to share their invite again.'))
       return
     }
     setPairError(null)
@@ -280,15 +281,15 @@ export default function ChildSetupScreen() {
     const callBare = getBareCaller()
     if (!callBare) {
       setPairState('error')
-      setPairError('PearGuard is still starting. Please try again in a moment.')
+      setPairError(t('PearGuard is still starting. Please try again in a moment.'))
       return
     }
     try {
       const result = await callBare('acceptInvite', [url])
-      if (result?.ok === false) throw new Error('This device already has a parent. Add another one from Profile.')
+      if (result?.ok === false) throw new Error(t('This device already has a parent. Add another one from Profile.'))
     } catch (e: any) {
       setPairState('error')
-      setPairError(e.message || 'Failed to process invite. Please try again.')
+      setPairError(e.message || t('Failed to process invite. Please try again.'))
       return
     }
     waitForParent(callBare)
@@ -298,7 +299,7 @@ export default function ChildSetupScreen() {
     setPairError(null)
     const callBare = getBareCaller()
     if (!callBare) {
-      setPairError('PearGuard is still starting. Please try again in a moment.')
+      setPairError(t('PearGuard is still starting. Please try again in a moment.'))
       return
     }
     setChildInviteLoading(true)
@@ -308,7 +309,7 @@ export default function ChildSetupScreen() {
       setChildInvite({ link: inviteLink, svg, expiresAt })
       waitForParent(callBare)
     } catch (_e) {
-      setPairError('Failed to generate invite. Please try again.')
+      setPairError(t('Failed to generate invite. Please try again.'))
     } finally {
       setChildInviteLoading(false)
     }
@@ -322,7 +323,7 @@ export default function ChildSetupScreen() {
 
   function shareChildInvite() {
     if (!childInvite) return
-    Share.share({ message: `Tap this link on the parent device to pair with PearGuard:\n\n${childInvite.link}` }).catch(() => {})
+    Share.share({ message: t('Tap this link on the parent device to pair with PearGuard:') + `\n\n${childInvite.link}` }).catch(() => {})
   }
 
   function openSettings() {
@@ -350,13 +351,13 @@ export default function ChildSetupScreen() {
         </TouchableOpacity>
 
         <TouchableOpacity accessibilityRole="button" style={styles.skipButton} onPress={skipBatteryOpt} activeOpacity={0.8}>
-          <Text style={styles.skipButtonText}>Skip for now</Text>
+          <Text style={styles.skipButtonText}>{t('Skip for now')}</Text>
         </TouchableOpacity>
 
         {polling ? (
           <View style={styles.waitingRow}>
             <ActivityIndicator size="small" color={colors.text.muted} />
-            <Text style={styles.waitingText}>Waiting for permission…</Text>
+            <Text style={styles.waitingText}>{t('Waiting for permission…')}</Text>
           </View>
         ) : null}
       </ScrollView>
@@ -366,11 +367,11 @@ export default function ChildSetupScreen() {
   if (step === 5 && childInvite) {
     return (
       <ScrollView style={scrollStyle} contentContainerStyle={styles.container}>
-        <Text style={styles.stepLabel}>Step 5 of 5</Text>
+        <Text style={styles.stepLabel}>{t('Step 5 of 5')}</Text>
 
-        <Text style={styles.title} accessibilityRole="header">Pair with your parent</Text>
+        <Text style={styles.title} accessibilityRole="header">{t('Pair with your parent')}</Text>
         <Text style={styles.description}>
-          On the parent's device, open PearGuard, tap "Add Child" on the Dashboard and choose Scan. Then scan this code.
+          {t('On the parent\'s device, open PearGuard, tap "Add Child" on the Dashboard and choose Scan. Then scan this code.')}
         </Text>
 
         <View style={styles.qrBox}>
@@ -378,16 +379,16 @@ export default function ChildSetupScreen() {
         </View>
 
         <TouchableOpacity accessibilityRole="button" style={styles.buttonPair} onPress={shareChildInvite} activeOpacity={0.8}>
-          <Text style={styles.buttonPairText}>Share Link Instead</Text>
+          <Text style={styles.buttonPairText}>{t('Share Link Instead')}</Text>
         </TouchableOpacity>
 
         <View style={styles.waitingRow}>
           <ActivityIndicator size="small" color={colors.text.muted} />
-          <Text style={styles.waitingText}>Waiting for parent to scan... Works once, for 15 minutes.</Text>
+          <Text style={styles.waitingText}>{t('Waiting for parent to scan... Works once, for 15 minutes.')}</Text>
         </View>
 
         <TouchableOpacity accessibilityRole="button" style={styles.skipButton} onPress={hideChildInvite} activeOpacity={0.8}>
-          <Text style={styles.skipButtonText}>Back</Text>
+          <Text style={styles.skipButtonText}>{t('Back')}</Text>
         </TouchableOpacity>
       </ScrollView>
     )
@@ -396,13 +397,13 @@ export default function ChildSetupScreen() {
   if (step === 5) {
     return (
       <ScrollView style={scrollStyle} contentContainerStyle={styles.container}>
-        <Text style={styles.stepLabel}>Step 5 of 5</Text>
+        <Text style={styles.stepLabel}>{t('Step 5 of 5')}</Text>
 
         <IconPair />
 
-        <Text style={styles.title} accessibilityRole="header">Pair with your parent</Text>
+        <Text style={styles.title} accessibilityRole="header">{t('Pair with your parent')}</Text>
         <Text style={styles.description}>
-          Ask your parent to open PearGuard and tap "Add Child" on their Dashboard. Then scan the QR code they show you.
+          {t('Ask your parent to open PearGuard and tap "Add Child" on their Dashboard. Then scan the QR code they show you.')}
         </Text>
 
         <ErrorPopup text={pairError} onClose={() => setPairError(null)} />
@@ -410,8 +411,8 @@ export default function ChildSetupScreen() {
         {pairState === 'connecting' ? (
           <View style={styles.connectingBox}>
             <ActivityIndicator size="large" color={colors.accent} />
-            <Text style={styles.connectingText}>Connecting to parent...</Text>
-            <Text style={styles.connectingSubText}>This may take up to 30 seconds.</Text>
+            <Text style={styles.connectingText}>{t('Connecting to parent...')}</Text>
+            <Text style={styles.connectingSubText}>{t('This may take up to 30 seconds.')}</Text>
             <TouchableOpacity accessibilityRole="button"
               style={styles.skipButton}
               onPress={() => {
@@ -420,7 +421,7 @@ export default function ChildSetupScreen() {
               }}
               activeOpacity={0.8}
             >
-              <Text style={styles.skipButtonText}>Cancel</Text>
+              <Text style={styles.skipButtonText}>{t('Cancel')}</Text>
             </TouchableOpacity>
           </View>
         ) : (
@@ -430,7 +431,7 @@ export default function ChildSetupScreen() {
               onPress={() => { setPairError(null); setShowScanner(true) }}
               activeOpacity={0.8}
             >
-              <Text style={styles.buttonPairText}>Scan Parent's QR Code</Text>
+              <Text style={styles.buttonPairText}>{t('Scan Parent\'s QR Code')}</Text>
             </TouchableOpacity>
             <TouchableOpacity accessibilityRole="button"
               style={styles.skipButton}
@@ -440,7 +441,7 @@ export default function ChildSetupScreen() {
             >
               {childInviteLoading
                 ? <ActivityIndicator size="small" color={colors.text.muted} />
-                : <Text style={styles.skipButtonText}>No camera? Show a code for your parent to scan</Text>}
+                : <Text style={styles.skipButtonText}>{t('No camera? Show a code for your parent to scan')}</Text>}
             </TouchableOpacity>
           </>
         )}
@@ -451,7 +452,7 @@ export default function ChildSetupScreen() {
           onCancel={() => setShowScanner(false)}
           onPermissionDenied={() => {
             setShowScanner(false)
-            setPairError('Camera permission denied. Enable it in Settings or show a code for your parent to scan.')
+            setPairError(t('Camera permission denied. Enable it in Settings or show a code for your parent to scan.'))
           }}
         />
       </ScrollView>
@@ -461,10 +462,10 @@ export default function ChildSetupScreen() {
   if (step === 1 && declined) {
     return (
       <ScrollView style={scrollStyle} contentContainerStyle={styles.container}>
-        <Text style={styles.title} accessibilityRole="header">Blocking is off</Text>
-        <Text style={styles.lead}>PearGuard can't cover blocked apps on this phone until you agree. You can do that at any time.</Text>
+        <Text style={styles.title} accessibilityRole="header">{t('Blocking is off')}</Text>
+        <Text style={styles.lead}>{t('PearGuard can\'t cover blocked apps on this phone until you agree. You can do that at any time.')}</Text>
         <TouchableOpacity accessibilityRole="button" style={styles.button} onPress={() => setDeclined(false)} activeOpacity={0.8}>
-          <Text style={styles.buttonText}>Show it again</Text>
+          <Text style={styles.buttonText}>{t('Show it again')}</Text>
         </TouchableOpacity>
       </ScrollView>
     )
@@ -477,7 +478,7 @@ export default function ChildSetupScreen() {
 
       {isBypassRecovery && step === 1 && (
         <View style={styles.notifyBanner}>
-          <Text style={styles.notifyText}>Your parent has been notified of this change.</Text>
+          <Text style={styles.notifyText}>{t('Your parent has been notified of this change.')}</Text>
         </View>
       )}
 
@@ -485,10 +486,10 @@ export default function ChildSetupScreen() {
 
       {step === 1 ? (
         <>
-          <Text style={styles.lead}>Do you agree that PearGuard uses the Accessibility Service for this?</Text>
+          <Text style={styles.lead}>{t('Do you agree that PearGuard uses the Accessibility Service for this?')}</Text>
           <View style={styles.choice}>
             <TouchableOpacity accessibilityRole="button" style={[styles.button, styles.choiceButton, styles.declineButton]} onPress={() => { setPolling(false); setDeclined(true) }} activeOpacity={0.8}>
-              <Text style={[styles.buttonText, styles.declineText]}>Not now</Text>
+              <Text style={[styles.buttonText, styles.declineText]}>{t('Not now')}</Text>
             </TouchableOpacity>
             <TouchableOpacity accessibilityRole="button" style={[styles.button, styles.choiceButton]} onPress={openSettings} activeOpacity={0.8}>
               <Text style={styles.buttonText}>{config.buttonLabel}</Text>
@@ -504,10 +505,10 @@ export default function ChildSetupScreen() {
       {polling ? (
         <View style={styles.waitingRow}>
           <ActivityIndicator size="small" color={colors.text.muted} />
-          <Text style={styles.waitingText}>Waiting for permission…</Text>
+          <Text style={styles.waitingText}>{t('Waiting for permission…')}</Text>
         </View>
       ) : (
-        <Text style={styles.waitingText}>{step === 2 ? 'Tap the button above to open Settings' : ''}</Text>
+        <Text style={styles.waitingText}>{step === 2 ? t('Tap the button above to open Settings') : ''}</Text>
       )}
     </ScrollView>
   )

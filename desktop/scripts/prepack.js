@@ -83,6 +83,9 @@ function main() {
   }
   ensureDir(vendorSrc)
   const jsFiles = copyTopLevelJs()
+  for (const name of fs.readdirSync(path.join(repoRoot, 'i18n'))) {
+    if (name.endsWith('.json')) copyFile(path.join(repoRoot, 'i18n', name), path.join(vendorDir, 'i18n', name))
+  }
   copyFile(bundlePath, path.join(vendorDir, 'app-ui.bundle'))
   // Linux uses xprop/xwininfo via execFile (no native binding loaded); only
   // Windows cross-binding has to be fetched explicitly when building from Linux.

@@ -11,6 +11,7 @@ import { View, TouchableOpacity, StyleSheet, Modal, Platform, PermissionsAndroid
 import { Text } from '../src/rn-text'
 import { WebView } from 'react-native-webview'
 import { Asset } from 'expo-asset'
+import { t } from '../src/rn-i18n'
 
 let _pageHtml: string | null = null
 
@@ -89,13 +90,13 @@ export default function QrScannerModal ({
           />
           <View style={styles.overlay} pointerEvents="box-none">
             <TouchableOpacity accessibilityRole="button" style={styles.cancelBtn} onPress={onCancel}>
-              <Text style={styles.cancelText}>Cancel</Text>
+              <Text style={styles.cancelText}>{t('Cancel')}</Text>
             </TouchableOpacity>
           </View>
         </View>
       ) : (
         <View style={styles.waiting}>
-          <Text style={{ color: '#fff' }}>Opening the camera…</Text>
+          <Text style={{ color: '#fff' }}>{t('Opening the camera…')}</Text>
         </View>
       )}
     </Modal>

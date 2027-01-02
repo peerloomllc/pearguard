@@ -96,6 +96,7 @@ const { GnomeExtensionWatchdog, extractState } = require('./gnome-extension-watc
 const { migrateUserData } = require('./userdata-migrate')
 const { shouldAlert, recordAlert } = require('./alert-dedupe')
 const { isSessionLocked } = require('../enforcement/session-lock')
+const { t, setLocale, locale } = require('../i18n')
 
 // One quiet-window record per alert source. Kept apart so a capability alert at
 // launch and a watchdog alert mid-session can't suppress each other — they
@@ -178,17 +179,17 @@ shim.onBareOut((buf) => {
     }
     if (msg.method === 'native:showDecisionNotification') {
       const { appName, decision, note } = msg.args || {}
-      const label = appName || 'the app'
+      const label = appName || t('the app')
       // Was "Solitaire: denied". Same words the Android child shows, since this
       // is read by a child, not by us.
-      const body = decision === 'approved' ? `Your parent allowed more time on ${label}`
-        : decision === 'denied' && note ? `Your parent said no to ${label}: "${note}"`
-        : decision === 'denied' ? `Your parent denied the request for ${label}`
-        : decision === 'expired' ? `Your parent has not answered about ${label}. You can ask again.`
+      const body = decision === 'approved' ? t('Your parent allowed more time on {app}', { app: label })
+        : decision === 'denied' && note ? t('Your parent said no to {app}: "{note}"', { app: label, note })
+        : decision === 'denied' ? t('Your parent denied the request for {app}', { app: label })
+        : decision === 'expired' ? t('Your parent has not answered about {app}. You can ask again.', { app: label })
         : `${label}: ${decision || ''}`
       try {
         new Notification({
-          title: decision === 'expired' ? 'No answer yet' : 'PearGuard',
+          title: decision === 'expired' ? t('No answer yet') : 'PearGuard',
           body,
           icon: NOTIFICATION_ICON_PATH,
         }).show()
@@ -372,13 +373,13 @@ async function handleShellMethod(method, args) {
     // Pair, at which point we read it back here.
     const text = (await clipboard.readText()).trim()
     if (!text || !text.startsWith('pear://pearguard/join')) {
-      throw new Error('Copy the invite link from the parent device, then try again.')
+      throw new Error(t('Copy the invite link from the parent device, then try again.'))
     }
     return text
   }
   if (method === 'avatar:pickPhoto') {
     const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, {
-      title: 'Choose a profile photo',
+      title: t('Choose a profile photo'),
       properties: ['openFile'],
       filters: [{ name: 'Images', extensions: ['jpg', 'jpeg', 'png', 'gif', 'webp'] }],
     })
@@ -436,7 +437,7 @@ function createTray() {
   }
   tray.setToolTip('PearGuard')
   const menu = Menu.buildFromTemplate([
-    { label: 'Open PearGuard', click: showMainWindow },
+    { label: t('Open PearGuard'), click: showMainWindow },
   ])
   tray.setContextMenu(menu)
   tray.on('click', showMainWindow)
@@ -588,6 +589,7 @@ function createWindow() {
 Menu.setApplicationMenu(null)
 
 app.whenReady().then(() => {
+  setLocale(app.getLocale())
   setClock24h(regionClock24h())
   powerMonitor.on('shutdown', () => markSessionEnd('shutdown'))
   // Migrate the userData root if we're running on top of an old install that
@@ -944,12 +946,12 @@ app.whenReady().then(() => {
       try {
         if (closedNotification) closedNotification.close()
         closedNotification = new Notification({
-          title: `${appName} was closed`,
-          body: 'Your parent blocked it. Click here to ask for approval or enter the PIN.',
+          title: t('{app} was closed', { app: appName }),
+          body: t('Your parent blocked it. Click here to ask for approval or enter the PIN.'),
           icon: NOTIFICATION_ICON_PATH,
         })
         closedNotification.on('click', () => overlay.showCard({
-          packageName, appName, reason: 'Not approved by your parent.', category: 'status',
+          packageName, appName, reason: t('Not approved by your parent.'), category: 'status',
         }))
         closedNotification.show()
       } catch (e) {
@@ -998,16 +1000,16 @@ app.whenReady().then(() => {
           ok: false,
           locked: true,
           retryAfterMs: result.retryAfterMs,
-          error: 'Too many attempts. Try again in ' + formatLockRemaining(result.retryAfterMs) + '.',
+          error: t('Too many attempts. Try again in {time}.', { time: formatLockRemaining(result.retryAfterMs) }),
         })
       } else {
         const tries = result.attemptsRemaining
         const reason = result.reason === 'wrong-pin'
-          ? (tries === 1 ? 'Wrong PIN. 1 try left.' : 'Wrong PIN. ' + tries + ' tries left.')
-          : result.reason === 'no-pin' ? 'No PIN set on this device.'
-          : result.reason === 'no-policy' ? 'Policy not loaded yet.'
-          : result.reason === 'no-sodium' ? 'PIN verification unavailable.'
-          : 'Could not verify PIN.'
+          ? (tries === 1 ? t('Wrong PIN. 1 try left.') : t('Wrong PIN. {n} tries left.', { n: tries }))
+          : result.reason === 'no-pin' ? t('No PIN set on this device.')
+          : result.reason === 'no-policy' ? t('Policy not loaded yet.')
+          : result.reason === 'no-sodium' ? t('PIN verification unavailable.')
+          : t('Could not verify PIN.')
         overlay.notifyResult('overlay:pin-verify-result', { ok: false, error: reason })
       }
     })
@@ -1057,8 +1059,8 @@ app.whenReady().then(() => {
           console.warn('[main] pin:used audit relay failed:', e.message)
         }
       } else {
-        const reason = result.reason === 'pin-not-verified' ? 'PIN verification expired. Try again.'
-          : result.reason === 'invalid-duration' ? 'Unsupported duration.'
+        const reason = result.reason === 'pin-not-verified' ? t('PIN verification expired. Try again.')
+          : result.reason === 'invalid-duration' ? t('Unsupported duration.')
           : 'That did not work. Please try again.'
         overlay.notifyResult('overlay:pin-override-result', { ok: false, error: reason })
       }
@@ -1082,7 +1084,7 @@ app.whenReady().then(() => {
   // Gate the worklet's verbose logs in packaged builds. They're tee'd to the
   // rolling 5 MB pearguard.log, where per-heartbeat chatter otherwise evicts the
   // crash forensics the rotation exists to keep. warn/error still come through.
-  sendToBare({ method: 'init', dataDir, debug: !app.isPackaged })
+  sendToBare({ method: 'init', dataDir, debug: !app.isPackaged, locale: locale() })
 
   const onReady = async () => {
     // This Windows client is child-only. If no mode is persisted yet, pin it
@@ -1343,8 +1345,8 @@ async function reportLinuxEnforcementCapability() {
 function reportEnforcementInitFailure(err) {
   try {
     new Notification({
-      title: "App blocking isn't running on this PC",
-      body: 'PearGuard could not start its app-blocking service. Your parent has been notified.',
+      title: t('App blocking isn\'t running on this PC'),
+      body: t('PearGuard could not start its app-blocking service. Your parent has been notified.'),
       icon: NOTIFICATION_ICON_PATH,
       urgency: 'critical',
     }).show()

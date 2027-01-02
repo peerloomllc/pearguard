@@ -1,0 +1,3 @@
+<resources>
+  <string name="accessibility_service_description">Wendet auf diesem Gerät die Regeln gekoppelter Eltern an. PearGuard sieht, welche App offen ist, um eine gesperrte zu verdecken. Es liest nicht, was auf dem Bildschirm steht, und zeichnet keine Eingaben auf. Der Name der genutzten App und die darin verbrachte Zeit werden verschlüsselt an die gekoppelten Eltern gesendet und an niemanden sonst.</string>
+</resources>

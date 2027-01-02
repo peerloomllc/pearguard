@@ -9,22 +9,23 @@ import Input from './primitives/Input.jsx';
 import Badge from './primitives/Badge.jsx';
 import Modal from './primitives/Modal.jsx';
 import { useErrorPopup } from './primitives/ErrorPopup.jsx';
+import { t } from '../../i18n.js'
 
 const TYPE_META = {
-  bypass:          { label: 'Bypass Attempt',  icon: 'Warning' },
+  bypass:          { label: t('Bypass Attempt'),  icon: 'Warning' },
   // Enforcement is off, but the child did not do it (an extension that failed to
   // load, an unsupported compositor). Same urgency, no accusation - badging these
   // as a "Bypass Attempt" in red told parents their kid defeated protection when
   // PearGuard had simply failed. See src/bypass-reasons.js.
-  enforcement_off: { label: 'Protection Off',   icon: 'Warning' },
-  pin_use:         { label: 'PIN Used',         icon: 'LockSimpleOpen' },
-  time_request:    { label: 'Time Request',     icon: 'Clock' },
-  app_installed:   { label: 'App Installed',    icon: 'Plus' },
-  app_uninstalled: { label: 'App Uninstalled',  icon: 'Trash' },
-  pin_override:    { label: 'Opened with PIN',    icon: 'LockSimpleOpen' },
-  pin_failure:     { label: 'PIN Guessing',     icon: 'Warning' },
-  grant_undelivered: { label: 'Time Not Delivered', icon: 'Clock' },
-  parent_added:    { label: 'Parent Added',     icon: 'User' },
+  enforcement_off: { label: t('Protection Off'),   icon: 'Warning' },
+  pin_use:         { label: t('PIN Used'),         icon: 'LockSimpleOpen' },
+  time_request:    { label: t('Time Request'),     icon: 'Clock' },
+  app_installed:   { label: t('App Installed'),    icon: 'Plus' },
+  app_uninstalled: { label: t('App Uninstalled'),  icon: 'Trash' },
+  pin_override:    { label: t('Opened with PIN'),    icon: 'LockSimpleOpen' },
+  pin_failure:     { label: t('PIN Guessing'),     icon: 'Warning' },
+  grant_undelivered: { label: t('Time Not Delivered'), icon: 'Clock' },
+  parent_added:    { label: t('Parent Added'),     icon: 'User' },
 };
 
 // A request row's badge depends on what is actually being asked, not just on the
@@ -33,7 +34,7 @@ const TYPE_META = {
 // more screen time.
 function metaFor(item) {
   if (item.type === 'time_request' && (item.requestType || 'approval') === 'approval') {
-    return { label: item.origin === 'install' ? 'New App' : 'App Request', icon: 'Plus' };
+    return { label: item.origin === 'install' ? t('New App') : t('App Request'), icon: 'Plus' };
   }
   return TYPE_META[item.type] || { label: item.type, icon: 'Bell' };
 }
@@ -125,17 +126,17 @@ function PendingRequestCard({ req, childPublicKey, onResolved }) {
   }
 
   function approveLabel() {
-    if (!isExtraTime) return 'Approve';
-    if (!req.extraSeconds) return 'Grant Time';
+    if (!isExtraTime) return t('Approve');
+    if (!req.extraSeconds) return t('Grant Time');
     const mins = req.extraSeconds / 60;
-    return mins >= 60 ? `Grant ${mins / 60}h` : `Grant ${mins}m`;
+    return mins >= 60 ? t('Grant {n}h', { n: mins / 60 }) : t('Grant {n}m', { n: mins });
   }
 
   // A general-time request is about the whole day's budget, so lead with that
   // and demote the app that happened to trigger it to context.
-  const appLabel = req.appDisplayName || req.packageName || 'Unknown app';
-  const title = isGeneralTime ? 'More screen time'
-    : isBedtime ? 'Bedtime extension (all apps)'
+  const appLabel = req.appDisplayName || req.packageName || t('Unknown app');
+  const title = isGeneralTime ? t('More screen time')
+    : isBedtime ? t('Bedtime extension (all apps)')
     : appLabel;
   // Requests raised from the child's home screen carry no real app, just the
   // 'general' sentinel — there is no "blocked while opening X" to show.
@@ -147,8 +148,8 @@ function PendingRequestCard({ req, childPublicKey, onResolved }) {
   // still answer it, so say which it is rather than showing a bare card.
   const lapsed = req.status === 'expired';
 
-  const askedBecause = req.origin === 'install' ? 'just installed, not yet approved'
-    : lapsed ? 'no answer yet, they can ask again'
+  const askedBecause = req.origin === 'install' ? t('just installed, not yet approved')
+    : lapsed ? t('no answer yet, they can ask again')
     : null;
 
   const badgeColor = typeColor(req.type, colors);
@@ -163,7 +164,7 @@ function PendingRequestCard({ req, childPublicKey, onResolved }) {
           </div>
           {triggeredBy && (
             <div style={{ ...typography.caption, color: colors.text.secondary, marginBottom: '4px' }}>
-              blocked while opening {triggeredBy}
+              {t('blocked while opening {app}', { app: triggeredBy })}
             </div>
           )}
           {askedBecause && (
@@ -175,7 +176,7 @@ function PendingRequestCard({ req, childPublicKey, onResolved }) {
             <Badge color={badgeColor}>{meta.label}</Badge>
             {isExtraTime && (req.requestedSeconds || req.extraSeconds)
               ? <span style={{ ...typography.caption, color: colors.text.secondary }}>
-                  requesting {formatSeconds(req.requestedSeconds || req.extraSeconds)}
+                  {t('requesting {time}', { time: formatSeconds(req.requestedSeconds || req.extraSeconds) })}
                 </span>
               : null}
           </div>
@@ -187,7 +188,7 @@ function PendingRequestCard({ req, childPublicKey, onResolved }) {
             style={{ flex: 1 }}
             disabled={acting}
             onClick={handleApprove}
-            aria-label={`Approve request for ${req.packageName}`}
+            aria-label={t('Approve request for {app}', { app: req.packageName })}
           >
             {approveLabel()}
           </Button>
@@ -196,9 +197,9 @@ function PendingRequestCard({ req, childPublicKey, onResolved }) {
             style={{ flex: 1 }}
             disabled={acting}
             onClick={isExtraTime ? () => setNoteOpen(true) : handleDeny}
-            aria-label={`Deny request for ${req.packageName}`}
+            aria-label={t('Deny request for {app}', { app: req.packageName })}
           >
-            Deny
+            {t('Deny')}
           </Button>
         </div>
       </div>
@@ -206,30 +207,30 @@ function PendingRequestCard({ req, childPublicKey, onResolved }) {
       <Modal
         visible={noteOpen}
         onClose={() => setNoteOpen(false)}
-        title="Add a note to this denial?"
+        title={t('Add a note to this denial?')}
         footer={<>
-          <Button variant="secondary" onClick={() => setNoteOpen(false)} style={{ flex: 1 }}>Cancel</Button>
+          <Button variant="secondary" onClick={() => setNoteOpen(false)} style={{ flex: 1 }}>{t('Cancel')}</Button>
           <Button
             variant="danger"
             disabled={acting}
             onClick={() => { setNoteOpen(false); handleDeny(); }}
-            aria-label="Confirm deny"
+            aria-label={t('Confirm deny')}
             style={{ flex: 1 }}
           >
-            Deny
+            {t('Deny')}
           </Button>
         </>}
       >
         <div style={{ ...typography.caption, color: colors.text.secondary, marginBottom: `${spacing.sm}px`, textAlign: 'center' }}>
-          Your child sees it with the answer. Leave it empty to just say no.
+          {t('Your child sees it with the answer. Leave it empty to just say no.')}
         </div>
         <Input
           type="text"
           value={note}
           maxLength={140}
           autoFocus
-          placeholder="e.g. Homework first"
-          aria-label="Reason for saying no"
+          placeholder={t('e.g. Homework first')}
+          aria-label={t('Reason for saying no')}
           onChange={(e) => setNote(e.target.value)}
         />
       </Modal>
@@ -265,27 +266,27 @@ function ActivityRow({ item, onDismiss }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', marginBottom: '2px' }}>
           <Badge color={iconColor}>{meta.label}</Badge>
           <span style={{ ...typography.body, color: colors.text.primary }}>
-            {item.appDisplayName || item.packageName || 'Unknown app'}
+            {item.appDisplayName || item.packageName || t('Unknown app')}
           </span>
           {item.type === 'time_request' && item.requestedSeconds
             ? <span style={{ ...typography.caption, color: colors.text.secondary }}>
-                requested {formatSeconds(item.requestedSeconds)}
+                {t('requested {time}', { time: formatSeconds(item.requestedSeconds) })}
               </span>
             : null}
           {item.type === 'app_installed' && item.autoApproved
             ? <span style={{ ...typography.caption, color: colors.text.secondary }}>
-                allowed automatically
+                {t('allowed automatically')}
               </span>
             : null}
           {item.type === 'app_installed' && item.keptStatus && item.keptStatus !== 'pending'
             ? <span style={{ ...typography.caption, color: colors.text.secondary }}>
-                its old rules are back
+                {t('its old rules are back')}
               </span>
             : null}
           {item.type === 'pin_failure' && item.failCount
             ? <span style={{ ...typography.caption, color: colors.text.secondary }}>
-                {item.failCount} wrong attempts
-                {item.lockoutMs ? ', locked ' + Math.max(1, Math.round(item.lockoutMs / 60000)) + ' min' : ''}
+                {t('{count} wrong attempts', { count: item.failCount })}
+                {item.lockoutMs ? t(', locked {minutes} min', { minutes: Math.max(1, Math.round(item.lockoutMs / 60000)) }) : ''}
               </span>
             : null}
         </div>
@@ -296,16 +297,16 @@ function ActivityRow({ item, onDismiss }) {
             : null}
           {item.type === 'time_request' && item.resolved
             ? <span style={{ ...typography.micro, color: colors.text.muted, fontStyle: 'italic' }}>
-                {item.status === 'approved' ? 'Approved'
-                  : item.status === 'denied' ? 'Denied'
-                  : item.status === 'expired' ? 'No answer'
-                  : 'Resolved'}
+                {item.status === 'approved' ? t('Approved')
+                  : item.status === 'denied' ? t('Denied')
+                  : item.status === 'expired' ? t('No answer')
+                  : t('Resolved')}
               </span>
             : null}
         </div>
       </div>
       {isDismissible(item) && (
-        <IconButton name="X" label={`Dismiss ${meta.label}`} size={16} color={colors.text.muted} onClick={() => onDismiss(item)} />
+        <IconButton name="X" label={t('Dismiss {label}', { label: meta.label })} size={16} color={colors.text.muted} onClick={() => onDismiss(item)} />
       )}
     </div>
   );
@@ -378,7 +379,7 @@ export default function ActivityTab({ childPublicKey }) {
   if (loading) {
     return (
       <div style={{ padding: `${spacing.base}px`, ...typography.body, color: colors.text.muted }}>
-        Loading activity...
+        {t('Loading activity...')}
       </div>
     );
   }
@@ -389,7 +390,7 @@ export default function ActivityTab({ childPublicKey }) {
       {pendingRequests.length > 0 && (
         <div style={{ marginBottom: `${spacing.lg}px` }}>
           <div style={{ ...typography.subheading, color: colors.text.primary, marginBottom: `${spacing.sm}px` }}>
-            Pending Requests
+            {t('Pending Requests')}
           </div>
           {pendingRequests.map((req) => (
             <PendingRequestCard
@@ -410,20 +411,20 @@ export default function ActivityTab({ childPublicKey }) {
           {/* Spacer keeps the title optically centred against the button. */}
           <div style={{ width: '60px', flexShrink: 0 }} />
           <div style={{ ...typography.subheading, color: colors.text.primary, textAlign: 'center' }}>
-            Activity Log
+            {t('Activity Log')}
           </div>
           <div style={{ width: '60px', flexShrink: 0, textAlign: 'right' }}>
             {clearableCount > 0 && !clearing && (
               <button
                 onClick={() => { window.callBare('haptic:tap'); setClearing(true); }}
-                aria-label="Clear activity log"
+                aria-label={t('Clear activity log')}
                 style={{
                   background: 'none', border: 'none', cursor: 'pointer', padding: 0,
                   minWidth: '44px', minHeight: '44px',
                   ...typography.caption, color: colors.text.secondary,
                 }}
               >
-                Clear
+                {t('Clear')}
               </button>
             )}
           </div>
@@ -440,21 +441,20 @@ export default function ActivityTab({ childPublicKey }) {
             borderRadius: `${spacing.xs}px`,
           }}>
             <span style={{ ...typography.caption, color: colors.text.secondary }}>
-              Clear {clearableCount} activity {clearableCount === 1 ? 'entry' : 'entries'}?
-              Pending requests are kept.
+              {t(clearableCount === 1 ? 'Clear 1 activity entry? Pending requests are kept.' : 'Clear {n} activity entries? Pending requests are kept.', { n: clearableCount })}
             </span>
             <div style={{ display: 'flex', gap: `${spacing.xs}px`, flexShrink: 0 }}>
               <Button variant="secondary" onClick={() => setClearing(false)}>
-                Cancel
+                {t('Cancel')}
               </Button>
               <Button variant="danger" onClick={handleClearAll}>
-                Clear
+                {t('Clear')}
               </Button>
             </div>
           </div>
         )}
         {history.length === 0 ? (
-          <div style={{ ...typography.body, color: colors.text.muted, textAlign: 'center' }}>No activity yet.</div>
+          <div style={{ ...typography.body, color: colors.text.muted, textAlign: 'center' }}>{t('No activity yet.')}</div>
         ) : (
           history.map((item) => (
             <ActivityRow key={item.id} item={item} onDismiss={handleDismiss} />

@@ -8,17 +8,18 @@ import Modal from './primitives/Modal.jsx';
 import Button from './primitives/Button.jsx';
 import { TourProvider, useTour } from './Tour.jsx';
 import { CHILD_TOUR_AFTER_PAIR_SLIDES } from './childTourSlides.js';
+import { t } from '../../i18n.js'
 
 const TABS = [
-  { key: 'home', label: 'Home', icon: 'House', Component: () => <ChildHome openDetail /> },
-  { key: 'profile', label: 'Profile', icon: 'User', Component: () => <Profile mode="child" /> },
+  { key: 'home', label: t('Home'), icon: 'House', Component: () => <ChildHome openDetail /> },
+  { key: 'profile', label: t('Profile'), icon: 'User', Component: () => <Profile mode="child" /> },
 ];
 
 function WelcomeCard({ onDismiss }) {
   return (
-    <Modal visible onClose={onDismiss} title="Welcome to PearGuard" footer={<Button onClick={onDismiss} style={{ flex: 1 }}>Got it</Button>}>
+    <Modal visible onClose={onDismiss} title={t('Welcome to PearGuard')} footer={<Button onClick={onDismiss} style={{ flex: 1 }}>{t('Got it')}</Button>}>
       <div style={{ textAlign: 'center' }}>
-        Your parent uses PearGuard to help manage screen time on this device. Once you pair with them, we'll show you around.
+        {t('Your parent uses PearGuard to help manage screen time on this device. Once you pair with them, we\'ll show you around.')}
       </div>
     </Modal>
   );

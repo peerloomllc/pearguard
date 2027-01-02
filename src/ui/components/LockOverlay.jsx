@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTheme } from '../theme.js';
 import Icon from '../icons.js';
+import { t } from '../../i18n.js'
 
 export default function LockOverlay({ parentName }) {
   const { colors, typography, spacing } = useTheme();
@@ -15,10 +16,10 @@ export default function LockOverlay({ parentName }) {
     }}>
       <Icon name="LockSimple" size={64} color={colors.error} />
       <h2 style={{ ...typography.heading, color: colors.text.primary, marginTop: `${spacing.xl}px` }}>
-        Device locked{parentName ? ` by ${parentName}` : ''}
+        {parentName ? t('Device locked by {name}', { name: parentName }) : t('Device locked')}
       </h2>
       <p style={{ ...typography.body, color: colors.text.secondary, marginTop: `${spacing.sm}px` }}>
-        Contact your parent to unlock
+        {t('Contact your parent to unlock')}
       </p>
     </div>
   );

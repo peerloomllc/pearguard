@@ -14,6 +14,7 @@ import GrantTimeModal from './GrantTimeModal.jsx';
 import UnlockModal from './UnlockModal.jsx';
 import InviteCard from './InviteCard.jsx';
 import { useLocalDate } from '../useLocalDate.js';
+import { t } from '../../i18n.js'
 
 export default forwardRef(function Dashboard(_props, ref) {
   const { colors, typography, spacing } = useTheme();
@@ -189,7 +190,7 @@ export default forwardRef(function Dashboard(_props, ref) {
   // "Lock all" reuses the single-child lock dialog with this stand-in target.
   // Each child still gets its own policy:setLock, which the worklet serialises
   // per child, so nothing new crosses the wire.
-  const ALL = { all: true, displayName: 'every child' };
+  const ALL = { all: true, displayName: t('every child') };
   const allLocked = children.length > 0 && children.every((c) => c.locked);
   const allPaused = children.length > 0 && children.every((c) => c.pauseUntil && Date.now() < c.pauseUntil);
   const [pauseAllOpen, setPauseAllOpen] = useState(false);
@@ -271,7 +272,7 @@ export default forwardRef(function Dashboard(_props, ref) {
       <div style={{ display: 'flex', alignItems: 'center', marginBottom: `${spacing.base}px` }}>
         <div style={{ flex: 1 }} />
         <h2 style={{ ...typography.heading, color: colors.text.primary, margin: 0, textAlign: 'center' }}>
-          Dashboard
+          {t('Dashboard')}
         </h2>
         <div style={{ flex: 1, display: 'flex', justifyContent: 'flex-end' }}>
           {!inviteActive && !loading && children.length > 0 && (
@@ -286,25 +287,25 @@ export default forwardRef(function Dashboard(_props, ref) {
               }}
             >
               <Icon name="Plus" size={16} color={colors.primary} />
-              Add Child
+              {t('Add Child')}
             </button>
           )}
         </div>
       </div>
 
-      {loading && <p style={{ ...typography.body, color: colors.text.secondary }}>Loading...</p>}
+      {loading && <p style={{ ...typography.body, color: colors.text.secondary }}>{t('Loading...')}</p>}
 
       {!loading && children.length === 0 && !inviteActive && (
         <div style={{ textAlign: 'center', padding: `${spacing.xxxl}px ${spacing.base}px` }}>
           <Icon name="Users" size={48} color={colors.text.muted} />
           <p style={{ ...typography.body, color: colors.text.secondary, marginTop: `${spacing.md}px` }}>
-            Welcome to PearGuard
+            {t('Welcome to PearGuard')}
           </p>
           <p style={{ ...typography.caption, color: colors.text.muted, marginBottom: `${spacing.xl}px` }}>
-            Add your first child to get started
+            {t('Add your first child to get started')}
           </p>
           <Button data-tour-id="dashboard-add-child" variant="primary" icon="Plus" onClick={() => setInviteActive(true)} style={{ width: '220px' }}>
-            Add Child
+            {t('Add Child')}
           </Button>
         </div>
       )}
@@ -319,10 +320,10 @@ export default forwardRef(function Dashboard(_props, ref) {
       {children.length > 1 && (
         <div style={{ display: 'flex', gap: `${spacing.sm}px`, marginBottom: `${spacing.md}px` }}>
           <Button variant="secondary" icon={allLocked ? 'LockSimpleOpen' : 'LockSimple'} onClick={handleLockAll} style={{ flex: 1 }}>
-            {allLocked ? 'Unlock all children' : 'Lock all children'}
+            {allLocked ? t('Unlock all children') : t('Lock all children')}
           </Button>
           <Button variant="secondary" icon="SunDim" onClick={() => { window.callBare('haptic:tap'); setPauseAllOpen(true); }} style={{ flex: 1 }}>
-            {allPaused ? 'Free time on' : 'Pause all children'}
+            {allPaused ? t('Free time on') : t('Pause all children')}
           </Button>
         </div>
       )}
@@ -363,29 +364,29 @@ export default forwardRef(function Dashboard(_props, ref) {
       <Modal
         visible={!!lockTarget}
         onClose={() => { setLockTarget(null); setLockMessage(''); setLockMinutes(null); }}
-        title={`Lock ${lockTarget?.displayName}'s device?`}
+        title={t('Lock {name}\'s device?', { name: lockTarget?.displayName })}
         footer={<>
-          <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); setLockTarget(null); setLockMessage(''); setLockMinutes(null); }} style={{ flex: 1 }}>Cancel</Button>
-          <Button variant="danger" icon="LockSimple" onClick={(e) => { if (e.detail > 1) return; window.callBare('haptic:tap'); confirmLock(); }} style={{ flex: 1 }}>Lock</Button>
+          <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); setLockTarget(null); setLockMessage(''); setLockMinutes(null); }} style={{ flex: 1 }}>{t('Cancel')}</Button>
+          <Button variant="danger" icon="LockSimple" onClick={(e) => { if (e.detail > 1) return; window.callBare('haptic:tap'); confirmLock(); }} style={{ flex: 1 }}>{t('Lock')}</Button>
         </>}
       >
         <div style={{ textAlign: 'center', marginBottom: `${spacing.md}px` }}>
           {lockMinutes
-            ? `This will block all apps on ${lockTarget?.displayName}'s device until ${clock(Date.now() + lockMinutes * 60000)}, then unlock on its own.`
-            : `This will immediately block all apps on ${lockTarget?.displayName}'s device until you unlock it.`}
+            ? t('This will block all apps on {name}\'s device until {time}, then unlock on its own.', { name: lockTarget?.displayName, time: clock(Date.now() + lockMinutes * 60000) })
+            : t('This will immediately block all apps on {name}\'s device until you unlock it.', { name: lockTarget?.displayName })}
         </div>
         {/* A lock with no end runs until someone remembers to clear it, which is
             easy to forget on a school night. */}
         <div style={{ display: 'flex', gap: `${spacing.sm}px`, flexWrap: 'wrap', marginBottom: `${spacing.md}px`, justifyContent: 'center' }}>
-          {[{ label: 'Until I unlock', value: null }, { label: '30 min', value: 30 }, { label: '1 hour', value: 60 }, { label: '2 hours', value: 120 }].map((opt) => (
+          {[{ label: t('Until I unlock'), value: null }, { label: '30 min', value: 30 }, { label: '1 hour', value: 60 }, { label: '2 hours', value: 120 }].map((opt) => (
             <Chip key={opt.label} active={lockMinutes === opt.value} onClick={() => { window.callBare('haptic:tap'); setLockMinutes(opt.value); }}>
               {opt.label}
             </Chip>
           ))}
         </div>
         <Input
-          label="Message (optional)"
-          placeholder="Shown to your child on the block screen"
+          label={t('Message (optional)')}
+          placeholder={t('Shown to your child on the block screen')}
           value={lockMessage}
           onChange={(e) => setLockMessage(e.target.value.slice(0, 280))}
           maxLength={280}

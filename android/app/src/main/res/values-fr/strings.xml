@@ -1,0 +1,3 @@
+<resources>
+  <string name="accessibility_service_description">Applique sur cet appareil les règles d\'un parent associé. PearGuard voit quelle appli est ouverte pour pouvoir recouvrir une appli bloquée. Il ne lit pas le contenu de l\'écran et n\'enregistre pas la saisie. Le nom de l\'appli utilisée et le temps passé dedans sont envoyés, chiffrés, aux parents associés et à personne d\'autre.</string>
+</resources>

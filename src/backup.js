@@ -9,6 +9,7 @@
 // Hyperbee reads/writes happen in the caller.
 
 const { sign, verify } = require('./identity')
+const { t } = require('./i18n.js')
 
 const BACKUP_VERSION = 1
 const KIND_BACKUP = 'device-backup'
@@ -98,20 +99,20 @@ function buildRulesExport (policy, childPubKey, identity) {
  */
 function parseAndVerify (jsonString, expectedKind) {
   let envelope
-  try { envelope = JSON.parse(jsonString) } catch { throw new Error(NOT_OURS) }
+  try { envelope = JSON.parse(jsonString) } catch { throw new Error(t(NOT_OURS)) }
   const { payload, signature, signerPublicKey } = envelope || {}
-  if (!payload || !signature || !signerPublicKey) throw new Error(NOT_OURS)
-  if (payload.version > BACKUP_VERSION) throw new Error('This file is from a newer PearGuard. Update PearGuard and try again.')
-  if (payload.version !== BACKUP_VERSION) throw new Error(NOT_OURS)
+  if (!payload || !signature || !signerPublicKey) throw new Error(t(NOT_OURS))
+  if (payload.version > BACKUP_VERSION) throw new Error(t('This file is from a newer PearGuard. Update PearGuard and try again.'))
+  if (payload.version !== BACKUP_VERSION) throw new Error(t(NOT_OURS))
   if (expectedKind && payload.kind !== expectedKind) {
-    throw new Error('This is a different kind of PearGuard file.')
+    throw new Error(t('This is a different kind of PearGuard file.'))
   }
   const canonical = stableStringify(payload)
   const ok = verify(Buffer.from(canonical), hexToBuf(signature), hexToBuf(signerPublicKey))
-  if (!ok) throw new Error(NOT_OURS)
+  if (!ok) throw new Error(t(NOT_OURS))
   // For device-backup, the signer must be the embedded identity.
   if (payload.kind === KIND_BACKUP && payload.identity?.publicKey !== signerPublicKey) {
-    throw new Error(NOT_OURS)
+    throw new Error(t(NOT_OURS))
   }
   return { payload, signerPublicKey }
 }

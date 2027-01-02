@@ -1212,6 +1212,70 @@ function createDispatch (ctx) {
         }
       }
 
+      case 'child:listParents': {
+        const { childPublicKey } = args || {}
+        if (!childPublicKey) throw new Error('child:listParents requires childPublicKey')
+        const myPublicKey = ctx.identity ? Buffer.from(ctx.identity.publicKey).toString('hex') : null
+        const stored = await ctx.db.get('childParents:' + childPublicKey).catch(() => null)
+        const pendingKeys = new Set()
+        for await (const { value } of ctx.db.createReadStream({
+          gt: 'parentRemovePending:' + childPublicKey + ':',
+          lt: 'parentRemovePending:' + childPublicKey + ':~',
+        })) {
+          if (value && value.targetParentKey) pendingKeys.add(value.targetParentKey)
+        }
+        const parents = ((stored && stored.value && Array.isArray(stored.value.parents)) ? stored.value.parents : []).map((p) => ({
+          ...p,
+          removalPending: pendingKeys.has(p.publicKey),
+        }))
+        return { myPublicKey, synced: !!stored, parents }
+      }
+
+      case 'parent:remove': {
+        const liveMode = ctx.getMode ? ctx.getMode() : ctx.mode
+        if (liveMode && liveMode !== 'parent') {
+          throw new Error('parent:remove requires parent mode')
+        }
+        const { childPublicKey, targetParentKey } = args || {}
+        if (!childPublicKey || typeof childPublicKey !== 'string') {
+          throw new Error('parent:remove requires childPublicKey')
+        }
+        if (!targetParentKey || typeof targetParentKey !== 'string') {
+          throw new Error('parent:remove requires targetParentKey')
+        }
+        const myPublicKey = ctx.identity ? Buffer.from(ctx.identity.publicKey).toString('hex') : null
+        if (myPublicKey && targetParentKey === myPublicKey) {
+          return { ok: false, reason: 'cannot-remove-self' }
+        }
+        const stored = await ctx.db.get('childParents:' + childPublicKey).catch(() => null)
+        if (stored && stored.value && Array.isArray(stored.value.parents)) {
+          const remaining = stored.value.parents.filter((p) => p.publicKey !== targetParentKey)
+          if (remaining.length < 1) {
+            return { ok: false, reason: 'last-parent' }
+          }
+        }
+        const requestedAt = Date.now()
+        await ctx.db.put('parentRemovePending:' + childPublicKey + ':' + targetParentKey, {
+          childPublicKey,
+          targetParentKey,
+          requestedAt,
+        })
+        try {
+          const peerRecord = await ctx.db.get('peers:' + childPublicKey).catch(() => null)
+          const noiseKey = peerRecord && peerRecord.value && peerRecord.value.noiseKey
+          if (noiseKey) {
+            ctx.sendToPeer(noiseKey, {
+              type: 'parent:remove',
+              payload: { targetParentKey, requestedAt },
+            })
+          }
+        } catch (_e) {
+          // Child offline: parentRemovePending stays stored until handleHello replays it.
+        }
+        ctx.send({ type: 'event', event: 'parents:updated', data: { childPublicKey } })
+        return { ok: true, pending: true }
+      }
+
       case 'child:cancelLeave': {
         // Parent side: call off a leave the child scheduled. Persist a pending
         // cancel before sending so an offline child or a ~15s dead socket still
@@ -2786,7 +2850,11 @@ async function handlePolicyUpdateUnlocked (payload, db, send, sendToAllParents, 
   }
   const existingPinHashes = (existing && existing.value && existing.value.pinHashes) || {}
   const incomingPinHashes = payload.pinHashes || {}
-  payload.pinHashes = { ...existingPinHashes, ...incomingPinHashes }
+  const mergedPinHashes = { ...existingPinHashes, ...incomingPinHashes }
+  for (const key of Object.keys(mergedPinHashes)) {
+    if (await db.get('blocked:' + key).catch(() => null)) delete mergedPinHashes[key]
+  }
+  payload.pinHashes = mergedPinHashes
   delete payload.pinHash  // ensure legacy field is cleaned up
 
   // A parent on current code never sends icons, but an older parent does, and
@@ -3414,6 +3482,7 @@ const CHILD_RECORDS = [
   'peers', 'policy', 'policyAck', 'removedApp', 'icon', 'protection', 'alert', 'alertsSeen',
   'usageReport', 'usageExclusions', 'sessions', 'dailyTotals', 'childZone',
   'override', 'screentime:grant', 'leavePending', 'leaveCancelPending',
+  'childParents', 'parentRemovePending',
 ]
 
 // Set while deleted records are still in the storage file. Hyperbee only appends, so a
@@ -3438,7 +3507,7 @@ async function forgetChild (db, childPublicKey) {
 // Parent side: is this record about a child that is no longer paired? The alert that a
 // child ended supervision stays its 7 days, so the parent can read it.
 function isLeftover (key, value, pairedKeys) {
-  if (value && value.type === 'leave_committed') return false
+  if (value && (value.type === 'leave_committed' || value.type === 'parent_removed')) return false
   let child = null
   if (key.startsWith('request:')) {
     child = value && value.childPublicKey
@@ -3810,13 +3879,13 @@ async function countOpenRequests (db, now) {
  * the child's Activity is opened (alerts:markSeen). It is compared by the time it
  * arrived here, since its own time comes from the child's clock.
  */
-const UNREAD_ALERT_TYPES = new Set(['bypass', 'enforcement_off', 'pin_failure', 'parent_added'])
+const UNREAD_ALERT_TYPES = new Set(['bypass', 'enforcement_off', 'pin_failure', 'parent_added', 'parent_removed'])
 async function childAttention (db, childPublicKey, openRequests) {
   const seenRaw = await db.get('alertsSeen:' + childPublicKey).catch(() => null)
   const seenAt = (seenRaw && seenRaw.value && seenRaw.value.at) || 0
   let bypassAlerts = 0
   for await (const { value } of db.createReadStream({ gt: 'alert:' + childPublicKey + ':', lt: 'alert:' + childPublicKey + ':~' })) {
-    if (value && UNREAD_ALERT_TYPES.has(value.type) && value.receivedAt > seenAt) bypassAlerts++
+    if (value && UNREAD_ALERT_TYPES.has(value.type) && !value.silent && value.receivedAt > seenAt) bypassAlerts++
   }
   const protectionRaw = await db.get('protection:' + childPublicKey).catch(() => null)
   return {
@@ -4166,17 +4235,26 @@ async function handleRequestResolved (payload, db, send, childPublicKey) {
  * @param {object} ctx — { peerIdentityKeyHex, incomingTopic, isChildHello, blockedAt }
  * @returns {Promise<boolean>}
  */
-async function isBlockClearedByFreshInvite (db, { peerIdentityKeyHex, incomingTopic, isChildHello, blockedAt }) {
-  // 1. pendingInviteTopic matching this connection's topic (parent-hosted invite the
-  //    peer actually joined).
+async function isBlockClearedByFreshInvite (db, { peerIdentityKeyHex, incomingTopic, inviteCode, isChildHello, blockedAt }) {
+  // 1. pendingInviteTopic matching this connection's topic or declared invite code
+  //    (the peer actually joined the fresh invite topic).
   if (incomingTopic) {
     const pending = await db.get('pendingInviteTopic:' + incomingTopic).catch(() => null)
+    if (pending && (pending.value?.createdAt || 0) > blockedAt) return true
+  }
+  if (inviteCode) {
+    const pending = await db.get('pendingInviteTopic:' + inviteCode).catch(() => null)
     if (pending && (pending.value?.createdAt || 0) > blockedAt) return true
   }
   // 2. pendingChild bound to THIS peer (parent accepted this child's own QR invite).
   if (isChildHello) {
     const pendingChild = await db.get('pendingChild:' + peerIdentityKeyHex).catch(() => null)
     if (pendingChild && (pendingChild.value?.ts || 0) > blockedAt) return true
+  }
+  // 3. pendingParent bound to THIS peer (child accepted this parent's invite with a parent PIN).
+  if (!isChildHello) {
+    const pendingParent = await db.get('pendingParent:' + peerIdentityKeyHex).catch(() => null)
+    if (pendingParent && (pendingParent.value?.ts || 0) > blockedAt) return true
   }
   return false
 }
@@ -4202,6 +4280,23 @@ async function replayPendingLeaveCancel (db, childPublicKey, sendToPeer, remoteK
   return true
 }
 
+async function replayPendingParentRemovals (db, childPublicKey, sendToPeer, remoteKeyHex) {
+  const pending = []
+  for await (const { value } of db.createReadStream({
+    gt: 'parentRemovePending:' + childPublicKey + ':',
+    lt: 'parentRemovePending:' + childPublicKey + ':~',
+  })) {
+    if (value && value.targetParentKey) pending.push(value)
+  }
+  for (const item of pending) {
+    sendToPeer(remoteKeyHex, {
+      type: 'parent:remove',
+      payload: { targetParentKey: item.targetParentKey, requestedAt: item.requestedAt || Date.now() },
+    })
+  }
+  return pending.length
+}
+
 async function shouldAcceptLeaveScheduled (db, childPublicKey, requestedAt) {
   const raw = await db.get('leaveCancelPending:' + childPublicKey).catch(() => null)
   if (!raw || !raw.value) return true
@@ -4219,4 +4314,4 @@ async function handleChildLeaveCancel (db, send) {
   return true
 }
 
-module.exports = { keepRemovedRules, recordProtection, getAppIcon, getAppIcons, forgetChild, isLeftover, ERASE_DELETED, migrateIconsOut, createDispatch, lapseUndeliveredGrants, pruneRuleArchives, leaveLockoutForFailCount, leaveLockRemainingMs, dateStrInZone, childZoneOffset, withPolicyLock, settleDeliveredGrant, recordPolicyAck, isLockActive, appsSignature, verifyParentPin, advanceScheduledLeave, replayPendingLeaveCancel, shouldAcceptLeaveScheduled, handleChildLeaveCancel, isRequestUnanswered, expireUnansweredRequests, stripAppIcons, shouldAcceptRelayedPolicy, handleAppDecision, handlePolicyUpdate, handleTimeExtend, handleTimeExtendGeneral, replayActiveGrants, applyScreenTimeBonus, bonusSecondsForToday, handleIncomingAppInstalled, handleIncomingAppUninstalled, handleIncomingAppsSync, handleIncomingTimeRequest, handleRequestResolved, appendPinUseLog, getPinUseLog, queueMessage, flushMessageQueue, mergeSessions, groupSessionsByLocalDate, pruneStaleKeys, dailyTotalsSignature, getExclusions, applyExclusionsToReport, resolveAppName, applyPolicyNamesToReport, isBlockClearedByFreshInvite, expireInvites, findOpenInvite, INVITE_TTL_MS }
+module.exports = { keepRemovedRules, recordProtection, getAppIcon, getAppIcons, forgetChild, isLeftover, ERASE_DELETED, migrateIconsOut, createDispatch, lapseUndeliveredGrants, pruneRuleArchives, leaveLockoutForFailCount, leaveLockRemainingMs, dateStrInZone, childZoneOffset, withPolicyLock, settleDeliveredGrant, recordPolicyAck, isLockActive, appsSignature, verifyParentPin, advanceScheduledLeave, replayPendingLeaveCancel, replayPendingParentRemovals, shouldAcceptLeaveScheduled, handleChildLeaveCancel, isRequestUnanswered, expireUnansweredRequests, stripAppIcons, shouldAcceptRelayedPolicy, handleAppDecision, handlePolicyUpdate, handleTimeExtend, handleTimeExtendGeneral, replayActiveGrants, applyScreenTimeBonus, bonusSecondsForToday, handleIncomingAppInstalled, handleIncomingAppUninstalled, handleIncomingAppsSync, handleIncomingTimeRequest, handleRequestResolved, appendPinUseLog, getPinUseLog, queueMessage, flushMessageQueue, mergeSessions, groupSessionsByLocalDate, pruneStaleKeys, dailyTotalsSignature, getExclusions, applyExclusionsToReport, resolveAppName, applyPolicyNamesToReport, isBlockClearedByFreshInvite, expireInvites, findOpenInvite, INVITE_TTL_MS }

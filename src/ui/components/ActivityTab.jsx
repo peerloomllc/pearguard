@@ -25,6 +25,7 @@ const TYPE_META = {
   pin_failure:     { label: 'PIN Guessing',     icon: 'Warning' },
   grant_undelivered: { label: 'Time Not Delivered', icon: 'Clock' },
   parent_added:    { label: 'Parent Added',     icon: 'User' },
+  parent_removed:  { label: 'Parent Removed',   icon: 'User' },
 };
 
 // A request row's badge depends on what is actually being asked, not just on the
@@ -40,7 +41,7 @@ function metaFor(item) {
 
 function typeColor(type, colors) {
   // Amber, not red: the parent must still act, but nobody is being accused.
-  if (type === 'enforcement_off' || type === 'grant_undelivered' || type === 'parent_added') return colors.secondary;
+  if (type === 'enforcement_off' || type === 'grant_undelivered' || type === 'parent_added' || type === 'parent_removed') return colors.secondary;
   if (type === 'bypass' || type === 'app_uninstalled' || type === 'pin_failure') return colors.error;
   if (type === 'time_request' || type === 'pin_use' || type === 'pin_override') return colors.secondary;
   if (type === 'app_installed') return colors.success;
@@ -345,7 +346,8 @@ export default function ActivityTab({ childPublicKey }) {
     const unsubFailure     = window.onBareEvent('alert:pin_failure',     reload);
     const unsubUndelivered = window.onBareEvent('alert:grant_undelivered', reload);
     const unsubParent      = window.onBareEvent('alert:parent_added',    reload);
-    return () => { unsubBypass(); unsubRequest(); unsubInstalled(); unsubUninstalled(); unsubUpdated(); unsubOverride(); unsubFailure(); unsubUndelivered(); unsubParent(); };
+    const unsubParentRem   = window.onBareEvent('alert:parent_removed',  reload);
+    return () => { unsubBypass(); unsubRequest(); unsubInstalled(); unsubUninstalled(); unsubUpdated(); unsubOverride(); unsubFailure(); unsubUndelivered(); unsubParent(); unsubParentRem(); };
   }, [childPublicKey]);
 
   function handleDismiss(item) {

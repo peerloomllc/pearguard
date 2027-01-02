@@ -10,6 +10,9 @@ export default function AdvancedTab({ child, onUnpair }) {
   const { colors, spacing, typography, radius } = useTheme();
   const [transferMode, setTransferMode] = useState(null);
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const [parentsState, setParentsState] = useState({ myPublicKey: null, synced: false, parents: [] });
+  const [removeParentTarget, setRemoveParentTarget] = useState(null);
+  const [removingParentKey, setRemovingParentKey] = useState(null);
   const [errorPopup, showError] = useErrorPopup();
 
   function openTransfer(mode) {
@@ -41,6 +44,47 @@ export default function AdvancedTab({ child, onUnpair }) {
       .then((r) => setArchives((r && r.archives) || []))
       .catch(() => {});
   }, [child.publicKey]);
+
+  useEffect(() => {
+    let active = true;
+    const loadParents = () => {
+      window.callBare('child:listParents', { childPublicKey: child.publicKey })
+        .then((res) => {
+          if (active && res) setParentsState(res);
+        })
+        .catch(() => {});
+    };
+    loadParents();
+    const unsub = window.onBareEvent('parents:updated', (data) => {
+      if (!data || !data.childPublicKey || data.childPublicKey === child.publicKey) loadParents();
+    });
+    return () => { active = false; unsub(); };
+  }, [child.publicKey]);
+
+  async function handleRemoveCoParent() {
+    if (!removeParentTarget) return;
+    window.callBare('haptic:tap');
+    const target = removeParentTarget;
+    setRemovingParentKey(target.publicKey);
+    try {
+      const res = await window.callBare('parent:remove', {
+        childPublicKey: child.publicKey,
+        targetParentKey: target.publicKey,
+      });
+      if (!res || !res.ok) {
+        if (res && res.reason === 'last-parent') showError('You cannot remove the last parent on this device.');
+        else showError('Could not remove that parent. Please try again.');
+        return;
+      }
+      setRemoveParentTarget(null);
+      const refreshed = await window.callBare('child:listParents', { childPublicKey: child.publicKey }).catch(() => null);
+      if (refreshed) setParentsState(refreshed);
+    } catch {
+      showError('Could not remove that parent. Please try again.');
+    } finally {
+      setRemovingParentKey(null);
+    }
+  }
 
   async function restoreArchive(a) {
     setRestoring(a.key);
@@ -104,6 +148,45 @@ export default function AdvancedTab({ child, onUnpair }) {
         </Section>
       )}
 
+      {parentsState.synced && parentsState.parents.length > 0 && (
+        <Section title="Parents" colors={colors} spacing={spacing} typography={typography} radius={radius}>
+          <p style={{ ...typography.body, color: colors.text.muted, margin: 0, marginBottom: `${spacing.md}px`, textAlign: 'center' }}>
+            Parents paired with {child.displayName}'s device. Removing another parent cuts off their access right away.
+          </p>
+          {parentsState.parents.map((p) => {
+            const isSelf = p.publicKey === parentsState.myPublicKey;
+            const canRemove = !isSelf && parentsState.parents.length > 1 && !p.removalPending && removingParentKey !== p.publicKey;
+            const statusText = p.isOnline ? 'Online' : 'Offline';
+            const pairedText = p.pairedAt ? `paired ${new Date(p.pairedAt).toLocaleDateString()}` : '';
+            const meta = [statusText, pairedText, p.removalPending ? 'Removal pending' : ''].filter(Boolean).join(' \u00b7 ');
+            return (
+              <div key={p.publicKey} style={{
+                display: 'flex', alignItems: 'center', gap: `${spacing.sm}px`,
+                padding: `${spacing.sm}px 0`, borderTop: `1px solid ${colors.divider}`,
+              }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ ...typography.body, color: colors.text.primary, wordBreak: 'break-word' }}>
+                    {p.displayName}{isSelf ? ' (You)' : ''}
+                  </div>
+                  <div style={{ ...typography.caption, color: colors.text.muted }}>
+                    {meta}
+                  </div>
+                </div>
+                {!isSelf && (
+                  <Button
+                    variant="danger"
+                    disabled={!canRemove}
+                    onClick={() => { window.callBare('haptic:tap'); setRemoveParentTarget(p); }}
+                  >
+                    {p.removalPending ? 'Pending...' : 'Remove'}
+                  </Button>
+                )}
+              </div>
+            );
+          })}
+        </Section>
+      )}
+
       <Section title="Unpair" colors={colors} spacing={spacing} typography={typography} radius={radius}>
         <p style={{ ...typography.body, color: colors.text.muted, margin: 0, marginBottom: `${spacing.md}px`, textAlign: 'center' }}>
           Removing {child.displayName} unpairs this device. You'll need to re-pair to monitor it again.
@@ -126,6 +209,24 @@ export default function AdvancedTab({ child, onUnpair }) {
         </>}
       >
         This removes {child.displayName} from your dashboard and deletes their app history, alerts and requests from this phone. The rules are kept. To monitor this device again, you need to pair it again.
+      </Modal>
+
+      <Modal
+        visible={removeParentTarget !== null}
+        onClose={() => setRemoveParentTarget(null)}
+        title={removeParentTarget ? `Remove ${removeParentTarget.displayName}?` : ''}
+        footer={<>
+          <Button variant="secondary" onClick={() => { window.callBare('haptic:tap'); setRemoveParentTarget(null); }} style={{ flex: 1 }}>Cancel</Button>
+          <Button variant="danger" icon="Trash" disabled={removingParentKey !== null} onClick={handleRemoveCoParent} style={{ flex: 1 }}>Remove</Button>
+        </>}
+      >
+        {removeParentTarget && (
+          <span>
+            {removeParentTarget.displayName} will immediately lose access to {child.displayName}'s device
+            {removeParentTarget.pairedAt ? ` (paired ${new Date(removeParentTarget.pairedAt).toLocaleDateString()})` : ''}.
+            {' '}If you shared a PIN with them, change yours after removing them.
+          </span>
+        )}
       </Modal>
 
       <RulesTransferModal
